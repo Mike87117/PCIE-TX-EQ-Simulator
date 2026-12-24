@@ -619,8 +619,28 @@ class NrzControllerMixin:
         self.wave_plot.setYRange(-ymax, ymax)
 
     def update_eye(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
-        # Density eye is not implemented; always render the line eye diagram.
-        self.update_eye_line(wave, sampling_phase, max_traces=max_traces)
+        if self.density_eye:
+            self.update_eye_density(wave, sampling_phase)
+        else:
+            self.eye_density.hide()
+            self.update_eye_line(wave, sampling_phase, max_traces=max_traces)
+
+    def update_eye_density(self, wave, sampling_phase):
+        """Draw every bit after the warm-up, not only the max_traces of the line eye."""
+        starts = select_phase_centered_trace_starts(
+            len(wave), SPB, sampling_phase, BIT_COUNT, NRZ_WARMUP_SYMBOLS
+        )
+        self.eye_curve.setData([], [])
+        self.eye_curve.hide()
+        if hasattr(self, 'eye_zero_line'):
+            self.eye_zero_line.hide()
+        self.eye_sample_line.show()
+        self.eye_plot.setLabel("bottom", "UI")
+        self.eye_plot.setLabel("left", "Voltage")
+        ymax = max(1.3, float(np.max(np.abs(wave)))) * 1.1
+        self.eye_density.show_traces(wave, starts, ymax)
+        self.eye_plot.setXRange(0, EYE_UI)
+        self.eye_plot.setYRange(-ymax, ymax)
 
     def update_eye_line(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
         self.eye_curve.show()
@@ -661,6 +681,7 @@ class NrzControllerMixin:
 
     def update_dfe_sample_plot(self, rx_results, max_symbols=200):
         self.eye_curve.show()
+        self.eye_density.hide()
         self.eye_sample_line.hide()
         self.eye_plot.setLabel("bottom", "Symbol Index")
         self.eye_plot.setLabel("left", "Corrected Sample Value")

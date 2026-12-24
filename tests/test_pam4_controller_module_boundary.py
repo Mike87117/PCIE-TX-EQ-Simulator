@@ -38,6 +38,8 @@ PAM4_METHODS = [
     "update_pam4_eye",
     "update_pam4_eye_raw",
     "update_pam4_eye_centered",
+    "draw_pam4_eye",
+    "on_pam4_alpha_slider_change",
     "calc_pam4_eye_openings_at_phase",
     "estimate_pam4_common_t_center_phase",
     "update_pam4_eye_metrics",

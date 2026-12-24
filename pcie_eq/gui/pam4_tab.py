@@ -14,6 +14,7 @@ from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import ChannelMenu
+from pcie_eq.gui.density_eye import DensityEyeImage
 
 __all__ = ["build_pam4_tab"]
 
@@ -38,6 +39,8 @@ def build_pam4_tab(owner):
     owner.pam4_tx_curve = owner.pam4_wave_plot.plot(pen=pg.mkPen(width=2))
     owner.pam4_ch_curve = owner.pam4_wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
     owner.pam4_eye_curve = owner.pam4_eye_plot.plot(pen=pg.mkPen(width=1))
+    owner.pam4_eye_density = DensityEyeImage()
+    owner.pam4_eye_density.add_to(owner.pam4_eye_plot)
     owner.pam4_tx_curve.setDownsampling(auto=True)
     owner.pam4_ch_curve.setDownsampling(auto=True)
     owner.pam4_tx_curve.setClipToView(True)
@@ -170,7 +173,7 @@ def build_pam4_tab(owner):
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cp1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
-    owner.pam4_slider_alpha["slider"].valueChanged.connect(owner.on_pam4_slider_change)
+    owner.pam4_slider_alpha["slider"].valueChanged.connect(owner.on_pam4_alpha_slider_change)
 
     owner.pam4_slider_cm2["edit"].editingFinished.connect(lambda: owner.on_pam4_edit_change("cm2"))
     owner.pam4_slider_cm1["edit"].editingFinished.connect(lambda: owner.on_pam4_edit_change("cm1"))

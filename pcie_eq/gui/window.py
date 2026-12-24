@@ -18,6 +18,7 @@ from pcie_eq.gui.constants import (
     REALTIME_EYE_INTERVAL_MS,
     PAM4_SYMBOL_COUNT,
 )
+from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
@@ -42,8 +43,6 @@ __all__ = [
     "validate_gen6_presets",
     "PCIeTxEqSimulator",
 ]
-
-# Density eye rendering is not implemented; line eye rendering is always used.
 
 # Every window starts from the same patterns and never touches the NumPy global RNG.
 INITIAL_PATTERN_SEED = 7
@@ -72,11 +71,17 @@ class PCIeTxEqSimulator(
 
         self.init_ui()
         build_file_menu(self)
+        build_view_menu(self)
         self.full_refresh()
         self.pam4_full_refresh()
 
     def init_ui(self):
         build_main_window_ui(self)
+
+    def on_density_eye_toggled(self, checked):
+        self.density_eye = checked
+        self.redraw_all()
+        self.pam4_redraw_all()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)

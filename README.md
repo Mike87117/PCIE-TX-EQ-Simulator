@@ -17,6 +17,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation. **Auto DFE** sets the taps from the first three post-cursors and fine-tunes them for eye height.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
+- **Density Eye**: **View > Density Eye** (Ctrl+D) colors both eye diagrams by how often the signal passes each point, on a logarithmic scale. It changes only the drawing, not the measured values.
 - **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.
 
@@ -95,4 +96,4 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 - **Preset 10 Is Clipped**: Its -9.5 dB de-emphasis target exceeds the simulator's 0.3 tap limit, so the waveform uses about -7.96 dB. The status panel shows both values.
 - **Simplified Channel**: Channel loss is modeled using a simple first-order low-pass filter, not Touchstone S-parameter matrices or empirical loss curves.
 - **Teaching CTLE & DFE Models**: CTLE is a simplified high-frequency boost model, and DFE is a manual symbol-rate model (not adaptive LMS).
-- **Approximate Visualization Metrics**: Eye height, eye margin, and PAM4 eye openings are visual approximations for learning. They do NOT represent compliance-grade Eye Width, Bathtub curves, BER/SER models, Density Eye, or formal PCIe reference receiver metrics.
+- **Approximate Visualization Metrics**: Eye height, eye margin, and PAM4 eye openings are visual approximations for learning. They do NOT represent compliance-grade Eye Width, Bathtub curves, BER/SER models, or formal PCIe reference receiver metrics.

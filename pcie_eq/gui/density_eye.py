@@ -1,0 +1,76 @@
+"""Density eye image and the View menu entry that switches to it."""
+
+import numpy as np
+import pyqtgraph as pg
+
+from pcie_eq.eye_density import accumulate_eye_density
+from pcie_eq.gui.constants import EYE_UI, SPB
+
+__all__ = ["DensityEyeImage", "build_view_menu"]
+
+# One hue from dark to light. Zero is transparent, and the first step is already visible on black.
+_COLORS = pg.ColorMap([0.0, 0.5, 1.0], [(20, 55, 130), (45, 135, 245), (240, 248, 255)])
+# Brightness follows the logarithm of the count, so that rare traces stay visible.
+_LOG_RANGE = 20.0
+_MAX_ROWS = 400
+
+
+def _brightness(density):
+    """Map counts to 0..1. Any trace at all gives at least 1/255, the first visible color."""
+    peak = density.max()
+    if peak <= 0.0:
+        return density
+    level = np.log1p(_LOG_RANGE * density / peak) / np.log1p(_LOG_RANGE)
+    return np.where(density > 0.0, np.maximum(level, 1.0 / 255.0), 0.0)
+
+
+class DensityEyeImage(pg.ImageItem):
+    """Eye diagram colored by how often the traces pass each point."""
+
+    def __init__(self):
+        super().__init__()
+        table = _COLORS.getLookupTable(nPts=256, alpha=True)
+        table[0] = 0
+        self.setLookupTable(table)
+        self.setZValue(-10)
+        self.hide()
+        self._traces = None
+
+    def add_to(self, plot):
+        plot.addItem(self)
+        plot.getViewBox().sigResized.connect(self._on_resized)
+
+    def show_traces(self, wave, starts, y_limit):
+        self._traces = wave, starts, y_limit
+        self._draw()
+        self.show()
+
+    def _row_count(self):
+        """Rows are a little taller than a pixel. Otherwise shrinking the image could drop thin lines."""
+        return int(np.clip(0.9 * self.getViewBox().height(), 1, _MAX_ROWS))
+
+    def _on_resized(self):
+        if self.isVisible() and self.image is not None and self.image.shape[1] != self._row_count():
+            self._draw()
+
+    def _draw(self):
+        wave, starts, y_limit = self._traces
+        length = EYE_UI * SPB
+        density = accumulate_eye_density(wave, starts, length, y_limit, rows=self._row_count())
+        levels = np.rint(_brightness(density) * 255).astype(np.uint8)
+        self.setImage(levels, autoLevels=False, levels=(0, 255))
+        self.setRect(0.0, -y_limit, (length - 1) / SPB, 2 * y_limit)
+
+
+def build_view_menu(window):
+    menu = window.menuBar().addMenu("&View")
+    menu.setToolTipsVisible(True)
+    action = menu.addAction("&Density Eye")
+    action.setCheckable(True)
+    action.setShortcut("Ctrl+D")
+    action.setToolTip(
+        "Color both eye diagrams by how often the signal passes each point.\n"
+        "Brighter means more often, on a logarithmic scale. The DFE view is not affected."
+    )
+    action.toggled.connect(window.on_density_eye_toggled)
+    window.action_density_eye = action

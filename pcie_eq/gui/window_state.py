@@ -15,6 +15,7 @@ __all__ = ["initialize_window_state"]
 def initialize_window_state(window, initial_bits, initial_symbols):
     """Initialize initial NRZ and PAM4 state attributes on window instance."""
     window.syncing_ui = False
+    window.density_eye = False
     window.control_mode = "db"
     window.current_preset = "Custom"
     window.channel_alpha_current = 0.08
