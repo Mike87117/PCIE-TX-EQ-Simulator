@@ -49,7 +49,19 @@ class StatisticalWindow(QDialog):
         self._job, self._is_outdated = None, False
         self.eye = None
         self._stage = self._job_stage = ""
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(UPDATE_DELAY_MS)
+        self._timer.timeout.connect(self.update_now)
+        self._poll = QTimer(self)
+        self._poll.setInterval(POLL_MS)
+        self._poll.timeout.connect(self._check_job)
+        # An open window would otherwise outlive the main window and keep the program running.
+        main_window.installEventFilter(self)
 
+    def _build(self):
+        """Create the plots. They would slow down the start of the program, so this waits for the first use."""
+        is_pam4 = self._eyes is PAM4_EYES
         self.target_combo = QComboBox()
         self.target_combo.addItems(TARGETS)
         default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
@@ -106,17 +118,7 @@ class StatisticalWindow(QDialog):
         layout.addWidget(self.bathtub_plot, stretch=2)
         layout.addWidget(self.summary)
         layout.addWidget(note)
-        resize_within_screen(self, 760, 820, main_window.screen())
-
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(UPDATE_DELAY_MS)
-        self._timer.timeout.connect(self.update_now)
-        self._poll = QTimer(self)
-        self._poll.setInterval(POLL_MS)
-        self._poll.timeout.connect(self._check_job)
-        # An open window would otherwise outlive the main window and keep the program running.
-        main_window.installEventFilter(self)
+        resize_within_screen(self, 760, 820, self.parent().screen())
 
     def eventFilter(self, watched, event):
         if watched is self.parent() and event.type() == QEvent.Close:
@@ -124,6 +126,8 @@ class StatisticalWindow(QDialog):
         return super().eventFilter(watched, event)
 
     def show_eye(self):
+        if self.layout() is None:
+            self._build()
         self.show()
         self.raise_()
         self.activateWindow()

@@ -81,7 +81,7 @@ pip install -r requirements-dev.txt
 Run automated baseline test suite:
 
 ```powershell
-python -m pytest
+python -m pytest -n auto
 ```
 
 See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke test checklist and verification results.
