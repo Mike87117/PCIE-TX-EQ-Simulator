@@ -1,4 +1,4 @@
-"""Window showing a channel's impulse response and gain against frequency."""
+"""Window showing a channel's impulse response, gain against frequency, and pulse cursors."""
 
 import numpy as np
 import pyqtgraph as pg
@@ -11,10 +11,16 @@ from pcie_eq.gui.constants import SPB
 __all__ = ["ChannelChart"]
 
 MAX_FREQUENCY = 1.0
+FIRST_CURSOR, LAST_CURSOR = -3, 10
+STAGE_COLORS = ((50, 150, 255), (255, 165, 0), (90, 200, 90))
 
 
-def _two_decimals(value):
-    return f"{round(float(value), 2) + 0.0:.2f}"  # Adding 0.0 turns -0.0 into 0.0.
+def _fixed(value, digits):
+    return f"{round(float(value), digits) + 0.0:.{digits}f}"  # Adding 0.0 turns -0.0 into 0.0.
+
+
+def _cursor_name(k):
+    return "Main" if k == 0 else f"Pre{-k}" if k < 0 else f"Post{k}"
 
 
 class ChannelChart(QDialog):
@@ -24,7 +30,7 @@ class ChannelChart(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self.resize(700, 600)
+        self.resize(760, 820)
 
         self.summary = QLabel()
         self.impulse_plot = pg.PlotWidget(title="Impulse Response")
@@ -33,7 +39,20 @@ class ChannelChart(QDialog):
         self.gain_plot = pg.PlotWidget(title="Channel Gain (insertion loss is the drop below 0 dB)")
         self.gain_plot.setLabel("bottom", "Frequency / Symbol Rate")
         self.gain_plot.setLabel("left", "Gain (dB)")
-        for plot in (self.impulse_plot, self.gain_plot):
+        self.cursor_plot = pg.PlotWidget(title="Pulse Cursors (after TX EQ)")
+        self.cursor_plot.setLabel("left", "Amplitude")
+        ticks = [(k, _cursor_name(k)) for k in range(FIRST_CURSOR, LAST_CURSOR + 1)]
+        self.cursor_plot.getAxis("bottom").setTicks([ticks])
+        self.cursor_plot.addLegend(offset=(-10, 10))
+        self.cursor_plot.setXRange(FIRST_CURSOR - 0.6, LAST_CURSOR + 0.6, padding=0)
+        self.cursor_bars = {}
+        self.cursor_summary = QLabel()
+        self.cursor_summary.setToolTip(
+            "ISI sum adds the size of every cursor except Main. Smaller is better.\n"
+            "The DFE stage assumes that all earlier decisions are correct.\n"
+            "NRZ TX EQ is not a linear filter, so NRZ cursors use its best linear fit for random bits."
+        )
+        for plot in (self.impulse_plot, self.gain_plot, self.cursor_plot):
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
         self.impulse_curve = self.impulse_plot.plot(pen=pg.mkPen((50, 150, 255), width=2))
@@ -46,6 +65,8 @@ class ChannelChart(QDialog):
         layout.addWidget(self.summary)
         layout.addWidget(self.impulse_plot)
         layout.addWidget(self.gain_plot)
+        layout.addWidget(self.cursor_plot)
+        layout.addWidget(self.cursor_summary)
 
         # An open chart would otherwise outlive the main window and keep the program running.
         self._main_window = parent.window()
@@ -56,11 +77,13 @@ class ChannelChart(QDialog):
             self.close()
         return super().eventFilter(watched, event)
 
-    def show_channel(self, description, config):
+    def show_channel(self, description, config, cursor_stages):
+        """Draw the channel. cursor_stages turns its response into {stage name: {k: cursor}}."""
         response = measure_channel_response(config, SPB)
+        self._show_cursors(cursor_stages(response))
         self.summary.setText(
-            f"Channel: {description}    DC gain: {_two_decimals(response.gain_db[0])} dB    "
-            f"Loss at Nyquist: {_two_decimals(response.nyquist_loss_db)} dB"
+            f"Channel: {description}    DC gain: {_fixed(response.gain_db[0], 2)} dB    "
+            f"Loss at Nyquist: {_fixed(response.nyquist_loss_db, 2)} dB"
         )
 
         # Leave out the flat ends, but always show at least 1 UI on each side of the response.
@@ -76,3 +99,20 @@ class ChannelChart(QDialog):
         self.gain_curve.setData(response.frequency[shown], gain)
         self.gain_plot.setXRange(0, MAX_FREQUENCY, padding=0)
         self.gain_plot.setYRange(max(-60.0, min(-10.0, gain.min())), max(3.0, gain.max() + 3.0))
+
+    def _show_cursors(self, stages):
+        shown = np.arange(FIRST_CURSOR, LAST_CURSOR + 1)
+        width = 0.8 / len(stages)
+        lines = []
+        for index, (name, cursors) in enumerate(stages.items()):
+            if name not in self.cursor_bars:
+                bars = pg.BarGraphItem(x=[0], height=[0], width=width, brush=STAGE_COLORS[index], pen=None, name=name)
+                self.cursor_plot.addItem(bars)
+                self.cursor_bars[name] = bars
+            self.cursor_bars[name].setOpts(
+                x=shown + (index - (len(stages) - 1) / 2) * width, height=[cursors[k] for k in shown], width=width
+            )
+            isi = sum(abs(value) for k, value in cursors.items() if k != 0)
+            values = "   ".join(f"{_cursor_name(k)} {_fixed(cursors[k], 3)}" for k in range(-1, 4))
+            lines.append(f"{name}:   {values}   ISI sum {isi:.3f}")
+        self.cursor_summary.setText("\n".join(lines))

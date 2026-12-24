@@ -226,6 +226,14 @@ def build_nrz_tab(owner):
     owner.btn_reset_rx.setFixedHeight(24)
     owner.btn_reset_rx.clicked.connect(owner.on_reset_rx)
     rx_control_layout.addWidget(owner.btn_reset_rx)
+    owner.btn_auto_dfe = QPushButton("Auto DFE")
+    owner.btn_auto_dfe.setFixedHeight(24)
+    owner.btn_auto_dfe.setToolTip(
+        "Set the three DFE taps from the first three post-cursors, fine-tune them for eye height,\n"
+        "and show the DFE view. Press again after changing TX EQ, the channel, or CTLE."
+    )
+    owner.btn_auto_dfe.clicked.connect(owner.on_auto_dfe)
+    rx_control_layout.addWidget(owner.btn_auto_dfe)
     rx_layout.addLayout(rx_control_layout)
 
     owner.slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.ctle_boost_current * 1000))

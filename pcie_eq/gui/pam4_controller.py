@@ -13,6 +13,7 @@ from pcie_eq.tx_eq import (
     constrain_gen6_taps,
     calc_gen6_levels,
 )
+from pcie_eq.cursors import measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
     estimate_pam4_common_t_center_phase,
@@ -230,8 +231,12 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def pam4_cursor_stages(self, response):
+        """Cursors at the common t_center phase. The PAM4 tab has no receiver EQ."""
+        taps = pam4_tx_taps(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)
+        return {"Channel": measure_cursors(response, taps, self.pam4_t_center_phase, SPB)}
+
     def pam4_redraw_all(self):
-        self.pam4_channel_menu.update_chart(self.pam4_alpha_current)
         config = Pam4SimulationConfig(
             symbols=self.pam4_symbols,
             spb=SPB,
@@ -249,6 +254,7 @@ class Pam4ControllerMixin:
         self.pam4_t_center_score = res.t_center_score
         self.pam4_eye_metrics = res.pam4_eye_metrics
 
+        self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages)
         self.update_pam4_waveform(res.tx_wave, res.ch_wave)
         self.update_pam4_eye(res.ch_wave)
         self.update_pam4_info()
