@@ -63,7 +63,8 @@ def _table(table):
         cells = [f"<td>{escape(text)}</td>" for text in row]
         if not head:
             cells[0] = f'<th scope="row">{escape(row[0])}</th>'
-        lines.append(f"<tr{' class=\"best\"' if index == table.best else ''}>{''.join(cells)}</tr>")
+        start = '<tr class="best">' if index == table.best else "<tr>"
+        lines.append(start + "".join(cells) + "</tr>")
     lines.append("</tbody>")
     return '<div class="wide"><table>\n' + "\n".join(lines) + "\n</table></div>"
 
