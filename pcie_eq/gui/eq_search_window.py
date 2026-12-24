@@ -8,8 +8,9 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.eq_search import search_equalization, search_key
+from pcie_eq.gui.background_job import BackgroundJob
 from pcie_eq.gui.constants import SPB
-from pcie_eq.gui.preset_table import format_numbers, make_item
+from pcie_eq.gui.preset_table import format_numbers, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 
@@ -26,24 +27,6 @@ NOTE = (
     "This is a simplified model: small differences are not meaningful, "
     "and these are not recommended settings for real hardware."
 )
-
-
-class _Stopped(Exception):
-    pass
-
-
-class _Search:
-    """One search in the background. The window reads the progress, and nothing here belongs to Qt."""
-
-    def __init__(self, config, target):
-        self.key = search_key(config, target)
-        self.done, self.total, self.is_stopped = 0, 1, False
-        self.job = _WORKER.submit(search_equalization, config, target, self._report)
-
-    def _report(self, done, total):
-        if self.is_stopped:
-            raise _Stopped
-        self.done, self.total = done, total
 
 
 class EqSearchWindow(QDialog):
@@ -120,8 +103,9 @@ class EqSearchWindow(QDialog):
     def start_search(self):
         self._stop()
         self.found = []
-        self._search = _Search(self._config(), self._target())
-        self._key = self._search.key
+        config = self._config()
+        self._key = search_key(config, self._target())
+        self._search = BackgroundJob(_WORKER, search_equalization, config, self._target())
         self._poll.start()
         self._draw()
 
@@ -151,11 +135,11 @@ class EqSearchWindow(QDialog):
         search = self._search
         self.progress.setRange(0, search.total)
         self.progress.setValue(search.done)
-        if not search.job.done():
+        if not search.future.done():
             return
         self._stop()
-        error = search.job.exception()
-        self.found = [] if error else search.job.result()
+        error = search.future.exception()
+        self.found = [] if error else search.future.result()
         self._draw()
         if error:
             self.summary.setText(f"{type(error).__name__}: {error}")
@@ -174,8 +158,7 @@ class EqSearchWindow(QDialog):
             is_open = opening.height > 0.0
             texts = [
                 self._preset(result), format_numbers(result.tx, 3 if self._is_pam4 else 2), self._ctle(result),
-                format_numbers([opening.height], 4) if is_open else "closed",
-                format_numbers([opening.width_ui], 3) if is_open else "closed",
+                *opening_texts(opening),
                 format_numbers([result.eye], 4), f"{result.errors} of {result.measured}", format_numbers([result.phase / SPB], 3),
                 format_numbers(result.dfe_taps, 3),
             ]

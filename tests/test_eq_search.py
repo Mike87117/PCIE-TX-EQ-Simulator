@@ -13,6 +13,7 @@ from main import PCIeTxEqSimulator
 from pcie_eq import eq_search
 from pcie_eq.eq_search import KEPT, SIMPLIFIED_BOOSTS, ctle_choices, search_equalization, search_key
 from pcie_eq.gui import eq_search_window
+from pcie_eq.gui.background_job import Stopped
 from pcie_eq.gui.channel_menu import build_reflection_channel
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.preset_compare import (
@@ -198,7 +199,7 @@ def test_change_during_a_search_stops_it(win):
     assert window.is_busy() and window.progress.isVisible()
     win.slider_noise["slider"].setValue(20)
     assert search.is_stopped and not window.is_busy() and not window.progress.isVisible()
-    assert isinstance(search.job.exception(timeout=60), eq_search_window._Stopped)
+    assert isinstance(search.future.exception(timeout=60), Stopped)
     assert window.found == [] and "Press Search Again" in window.summary.text()
 
 

@@ -21,6 +21,7 @@ __all__ = [
     "best_preset",
     "compare_nrz_presets",
     "compare_pam4_presets",
+    "measure_nrz_stage",
     "preset_statistical_eye",
     "smallest_opening",
     "statistical_config",
@@ -63,6 +64,19 @@ def statistical_config(tuned, stage, phase):
     return replace(tuned, symbols=(), dfe_taps=taps, **{phase_name: phase})
 
 
+def measure_nrz_stage(result, config, stage):
+    """Return the eye height, the wrong decisions and the number of measured bits of a simulation of config."""
+    measured = max(0, len(result.dfe_input_samples) - NRZ_WARMUP_SYMBOLS)
+    if stage == "DFE":
+        return result.dfe_eye_metrics["eye_height"], result.dfe_eye_metrics["error_count"], measured
+    is_ctle = stage == "CTLE"
+    wave = result.ctle_wave if is_ctle else result.ch_wave
+    eye = (result.ctle_eye_metrics if is_ctle else result.channel_eye_metrics)["eye_height"]
+    samples = wave[config.sampling_phase::config.spb]
+    errors = calculate_dfe_eye_metrics(samples, np.sign(samples), config.symbols)["error_count"]
+    return eye, errors, measured
+
+
 def compare_nrz_presets(config, stage):
     """
     Measure all NRZ presets after the channel, the CTLE or the DFE.
@@ -82,18 +96,9 @@ def compare_nrz_presets(config, stage):
         if stage == "DFE":
             tuned = replace(tuned, dfe_taps=auto_dfe_taps(tuned, response))
         result = run_simulation(tuned)
-        if stage == "DFE":
-            eye = result.dfe_eye_metrics["eye_height"]
-            errors = result.dfe_eye_metrics["error_count"]
-        else:
-            is_ctle = stage == "CTLE"
-            wave = result.ctle_wave if is_ctle else result.ch_wave
-            eye = (result.ctle_eye_metrics if is_ctle else result.channel_eye_metrics)["eye_height"]
-            samples = wave[tuned.sampling_phase::config.spb]
-            errors = calculate_dfe_eye_metrics(samples, np.sign(samples), config.symbols)["error_count"]
+        eye, errors, measured = measure_nrz_stage(result, tuned, stage)
         results.append(PresetResult(
-            preset=preset, tx=(pre_db, de_db), eye=eye, errors=errors,
-            measured=max(0, len(result.dfe_input_samples) - NRZ_WARMUP_SYMBOLS), phase=tuned.sampling_phase,
+            preset=preset, tx=(pre_db, de_db), eye=eye, errors=errors, measured=measured, phase=tuned.sampling_phase,
             dfe_taps=tuple(tuned.dfe_taps) if stage == "DFE" else None,
             stage=stage, config=statistical_config(tuned, stage, tuned.sampling_phase),
         ))

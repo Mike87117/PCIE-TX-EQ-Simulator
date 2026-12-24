@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
 
-__all__ = ["POLL_MS", "TARGETS", "StatisticalWindow", "format_rate", "make_target_combo"]
+__all__ = ["NRZ_EYES", "PAM4_EYES", "POLL_MS", "TARGETS", "StatisticalWindow", "format_rate", "make_target_combo"]
 
 UPDATE_DELAY_MS = 200
 POLL_MS = 20
@@ -137,6 +137,13 @@ class StatisticalWindow(QDialog):
         self.raise_()
         self.activateWindow()
         self.update_now()
+
+    def show_result(self, eye, stage):
+        """Draw an eye that was calculated elsewhere."""
+        if self.layout() is None:
+            self._build()
+        self.eye, self._stage = eye, stage
+        self._draw()
 
     def is_busy(self):
         return self._job is not None or self._timer.isActive()

@@ -18,6 +18,7 @@ from pcie_eq.gui.channel_menu import (
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
 from pcie_eq.sampling import sampling_phase_count
@@ -387,18 +388,20 @@ def build_file_menu(window):
     menu = window.menuBar().addMenu("&File")
     window.action_open_settings = menu.addAction("&Open Settings...", window.on_open_settings, "Ctrl+O")
     window.action_save_settings = menu.addAction("&Save Settings...", window.on_save_settings, "Ctrl+S")
+    menu.addSeparator()
+    window.action_export_report = menu.addAction("&Export Report...", lambda: on_export_report(window), "Ctrl+R")
 
 
 class SettingsFileMixin:
     """File menu actions for PCIeTxEqSimulator."""
 
-    def _finish_editing(self):
+    def finish_editing(self):
         """Apply text still being typed. Otherwise a focused box would keep it and overwrite loaded settings."""
         if self.focusWidget() is not None:
             self.focusWidget().clearFocus()
 
     def save_settings(self, path):
-        self._finish_editing()
+        self.finish_editing()
         text = json.dumps(collect_settings(self), indent=2, ensure_ascii=False)
         with open(path, "w", encoding="utf-8") as file:
             file.write(text + "\n")
@@ -413,7 +416,7 @@ class SettingsFileMixin:
         except (ValueError, RecursionError) as error:
             raise ValueError(f"The file is not valid JSON: {error}") from None
         settings = check_settings(data, self)
-        self._finish_editing()
+        self.finish_editing()
         apply_settings(self, settings)
 
     def on_save_settings(self):
