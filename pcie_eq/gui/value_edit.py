@@ -1,7 +1,7 @@
 """Number box used next to every slider."""
 
-from PyQt5.QtCore import QPoint, QTimer, pyqtSignal
-from PyQt5.QtGui import QDoubleValidator
+from PyQt5.QtCore import QEvent, QPoint, QTimer, pyqtSignal
+from PyQt5.QtGui import QDoubleValidator, QKeySequence
 from PyQt5.QtWidgets import QLineEdit, QToolTip
 
 __all__ = ["ValueEdit"]
@@ -55,6 +55,14 @@ class ValueEdit(QLineEdit):
 
     def is_being_typed(self):
         return self.hasFocus() and self.isModified()
+
+    def event(self, event):
+        # While typing, undo works on the text. Afterwards it must reach the window's Undo.
+        if event.type() in (QEvent.ShortcutOverride, QEvent.KeyPress) and not self.isModified():
+            if event.matches(QKeySequence.Undo) or event.matches(QKeySequence.Redo):
+                event.ignore()
+                return False
+        return super().event(event)
 
     def explain(self, text):
         self._explanation = text

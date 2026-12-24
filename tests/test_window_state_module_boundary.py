@@ -109,17 +109,20 @@ def test_window_ast_delegates_state_initialization():
 
     assert "initialize_window_state" in called_names, "initialize_window_state not called in __init__"
 
-    # Verify order: setWindowTitle -> resize -> initialize_window_state -> init_ui -> build_file_menu -> build_view_menu -> full_refresh -> pam4_full_refresh
+    # Verify order: setWindowTitle -> resize -> initialize_window_state -> init_ui -> build_auto_hints -> menus -> full_refresh -> pam4_full_refresh -> undo_history.start
     assert called_names == [
         "__init__",
         "setWindowTitle",
         "resize",
         "initialize_window_state",
         "init_ui",
+        "build_auto_hints",
         "build_file_menu",
+        "build_edit_menu",
         "build_view_menu",
         "full_refresh",
         "pam4_full_refresh",
+        "start",
     ]
 
     # Verify no extracted attributes are directly assigned inside __init__

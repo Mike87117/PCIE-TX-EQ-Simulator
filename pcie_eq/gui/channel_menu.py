@@ -74,7 +74,7 @@ class ChannelMenu(QWidget):
         super().__init__()
         self._alpha_row = alpha_row
         self._custom_channel = None
-        self._custom_name = ""
+        self._custom_name = self._custom_origin = ""
         self._rates = rates
         self._s21 = None
         self._s21_name = self._s21_origin = ""
@@ -257,7 +257,7 @@ class ChannelMenu(QWidget):
 
     def _set_custom(self, source, name, origin):
         """Use an impulse response as the custom channel. None removes it."""
-        self._custom_name = name
+        self._custom_name, self._custom_origin = name, origin
         if source is None:
             self._custom_channel = None
             self.file_label.setText("No file loaded. Using Low-pass.")
@@ -330,6 +330,24 @@ class ChannelMenu(QWidget):
             combo.setCurrentText(text)
         finally:
             combo.blockSignals(False)
+
+    def state(self):
+        """Return everything that restore_state() needs. The loaded files are not copied."""
+        source = self._custom_channel.impulse_source if self._custom_channel is not None else None
+        return (
+            self.model, self.strength_row["slider"].value(), self.delay_row["slider"].value(), self.rate,
+            (source, self._custom_name, self._custom_origin), (self._s21, self._s21_name, self._s21_origin),
+        )
+
+    def restore_state(self, state):
+        model, strength, delay, rate, custom, s21 = state
+        self._set_custom(*custom)
+        self._select_silently(self.rate_combo, rate)
+        self._set_s21(*s21)
+        self.strength_row["slider"].setValue(strength)
+        self.delay_row["slider"].setValue(delay)
+        self.combo.setCurrentText(model)
+        self._sync()
 
     def settings(self):
         """Return the menu's settings as JSON-ready values, including the loaded files' data."""

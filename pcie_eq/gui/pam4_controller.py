@@ -256,6 +256,7 @@ class Pam4ControllerMixin:
                 return
             self.pam4_ctle_boost_current = 0.0
             self.pam4_dfe_taps_current = [0.0, 0.0, 0.0]
+            self.pam4_dfe_hint.forget()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -264,6 +265,7 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.pam4_dfe_taps_current = auto_pam4_dfe_taps(self.pam4_config())
+            self.pam4_dfe_hint.remember()
             self.pam4_rx_view_mode = "DFE (Sample Margin)"
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -380,6 +382,7 @@ class Pam4ControllerMixin:
             self.apply_gen6_preset(result.preset)
             if result.dfe_taps is not None:
                 self.pam4_dfe_taps_current = list(result.dfe_taps)
+                self.pam4_dfe_hint.remember()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -427,6 +430,7 @@ class Pam4ControllerMixin:
             )
             self.update_pam4_eye(res.ctle_wave if stage == "CTLE" else res.ch_wave)
         self.update_pam4_info()
+        self.after_redraw()
 
     @staticmethod
     def pam4_y_limit(wave):
@@ -461,9 +465,10 @@ class Pam4ControllerMixin:
             line.setValue(value)
         for line in self.pam4_threshold_lines:
             line.setVisible(thresholds is not None)
-        self.pam4_eye_plot.setXRange(PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5, padding=0)
         ymax = self.pam4_y_limit(samples)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        self.pam4_eye_zoom.show(
+            "dfe", (PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5), (-ymax, ymax), x_padding=0
+        )
 
     def update_pam4_waveform(self, tx_wave, ch_wave, rx_wave=None):
         length = PLOT_BITS * SPB
@@ -471,12 +476,11 @@ class Pam4ControllerMixin:
 
         self.pam4_tx_curve.setData(t, tx_wave[:length])
         self.pam4_ch_curve.setData(t, ch_wave[:length])
-        self.pam4_wave_plot.setXRange(0, PLOT_BITS)
         self.pam4_rx_curve.setData(*(([], []) if rx_wave is None else (t, rx_wave[:length])))
         ymax = self.pam4_y_limit(ch_wave[:length])
         if rx_wave is not None:
             ymax = max(ymax, self.pam4_y_limit(rx_wave[:length]))
-        self.pam4_wave_plot.setYRange(-ymax, ymax)
+        self.pam4_wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
 
     def update_pam4_eye(self, wave):
         if self.pam4_eye_mode == "centered":
@@ -501,16 +505,15 @@ class Pam4ControllerMixin:
 
     def draw_pam4_eye(self, wave, trace_starts):
         """Draw all traces as a density image, or up to MAX_EYE_TRACES of them as lines."""
-        self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
         self.pam4_eye_density.hide()
         self.pam4_eye_curve.setVisible(not self.density_eye)
         if trace_starts.size == 0:
             self.pam4_eye_curve.setData([], [])
-            self.pam4_eye_plot.setYRange(-1.4, 1.4)
+            self.pam4_eye_zoom.show("eye", (0, EYE_UI), (-1.4, 1.4), x_padding=0)
             return
 
         ymax = self.pam4_y_limit(wave)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        self.pam4_eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax), x_padding=0)
         if self.density_eye:
             self.pam4_eye_curve.setData([], [])
             self.pam4_eye_density.show_traces(wave, trace_starts, ymax)

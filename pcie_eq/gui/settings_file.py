@@ -338,6 +338,8 @@ def apply_settings(window, settings):
         window.pam4_rx_view_mode = pam4["rx_view"]
         window.pam4_ctle_boost_current = pam4["ctle_boost"]
         window.pam4_dfe_taps_current = pam4["dfe_taps"]
+        for hint in window.auto_hints:
+            hint.forget()
         window.pam4_symbols = PAM4_LEVELS[np.array(list(map(int, pam4["symbols"])))]
         window.tabs.setCurrentWidget(window.pam4_tab if settings["active_tab"] == "PAM4" else window.nrz_tab)
     window.full_refresh()

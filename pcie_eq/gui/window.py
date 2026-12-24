@@ -18,12 +18,15 @@ from pcie_eq.gui.constants import (
     REALTIME_EYE_INTERVAL_MS,
     PAM4_SYMBOL_COUNT,
 )
+from pcie_eq.gui.auto_hint import build_auto_hints
 from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
+from pcie_eq.gui.undo import UndoHistory, build_edit_menu
+from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.patterns import generate_random_nrz_bits
@@ -80,14 +83,25 @@ class PCIeTxEqSimulator(
             self, "Compare PAM4 Presets", True, self.compare_pam4_presets_now, self.apply_compared_pam4_preset,
             lambda: self.gen6_preset_current,
         )
+        self.undo_history = UndoHistory(self)
         self.init_ui()
+        build_auto_hints(self)
         build_file_menu(self)
+        build_edit_menu(self)
         build_view_menu(self)
+        self.wheel_guard = WheelGuard(self)
         self.full_refresh()
         self.pam4_full_refresh()
+        self.undo_history.start()
 
     def init_ui(self):
         build_main_window_ui(self)
+
+    def after_redraw(self):
+        """Every change of a setting ends in a redraw."""
+        self.undo_history.record()
+        for hint in self.auto_hints:
+            hint.schedule_check()
 
     def on_density_eye_toggled(self, checked):
         self.density_eye = checked

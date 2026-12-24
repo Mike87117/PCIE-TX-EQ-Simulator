@@ -128,8 +128,10 @@ class NrzControllerMixin:
                 return
             self.apply_preset(result.preset)
             self.sampling_phase_current = result.phase
+            self.phase_hint.remember()
             if result.dfe_taps is not None:
                 self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = result.dfe_taps
+                self.dfe_hint.remember()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -356,6 +358,8 @@ class NrzControllerMixin:
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
             self.dfe_tap3_current = 0.0
+            self.phase_hint.forget()
+            self.dfe_hint.forget()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -375,6 +379,7 @@ class NrzControllerMixin:
             if not active:
                 return
             self.sampling_phase_current = auto_sampling_phase(self.nrz_config(MAX_EYE_TRACES))
+            self.phase_hint.remember()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -385,6 +390,7 @@ class NrzControllerMixin:
             self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (
                 auto_dfe_taps(self.nrz_config(MAX_EYE_TRACES))
             )
+            self.dfe_hint.remember()
             self.rx_view_mode = "DFE (Sample Margin)"
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -468,6 +474,8 @@ class NrzControllerMixin:
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
             self.dfe_tap3_current = 0.0
+            self.phase_hint.forget()
+            self.dfe_hint.forget()
             self.rx_view_mode = "Channel (Before RX EQ)"
             self.select_nrz_pattern(RANDOM_PATTERN)
 
@@ -574,6 +582,7 @@ class NrzControllerMixin:
                 self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=REALTIME_EYE_TRACES)
                 self.eye_metrics = res.channel_eye_metrics
             self.update_info()
+        self.after_redraw()
 
     def redraw_all(self):
         self.nrz_preset_table.schedule_update()
@@ -600,6 +609,7 @@ class NrzControllerMixin:
             self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=MAX_EYE_TRACES)
             self.eye_metrics = res.channel_eye_metrics
         self.update_info()
+        self.after_redraw()
 
     def full_refresh(self):
         with self.ui_sync() as active:
@@ -620,7 +630,6 @@ class NrzControllerMixin:
         else:
             self.rx_curve.setData([], [])
 
-        self.wave_plot.setXRange(0, PLOT_BITS)
         ymax = max(
             1.3,
             float(np.max(np.abs(tx_wave[:length]))),
@@ -630,7 +639,7 @@ class NrzControllerMixin:
             ymax = max(ymax, float(np.max(np.abs(rx_wave[:length]))))
 
         ymax *= 1.1
-        self.wave_plot.setYRange(-ymax, ymax)
+        self.wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
 
     def update_eye(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
         if self.density_eye:
@@ -653,8 +662,7 @@ class NrzControllerMixin:
         self.eye_plot.setLabel("left", "Voltage")
         ymax = max(1.3, float(np.max(np.abs(wave)))) * 1.1
         self.eye_density.show_traces(wave, starts, ymax)
-        self.eye_plot.setXRange(0, EYE_UI)
-        self.eye_plot.setYRange(-ymax, ymax)
+        self.eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax))
 
     def update_eye_line(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
         self.eye_curve.show()
@@ -671,8 +679,7 @@ class NrzControllerMixin:
         )
         if sampled_starts.size == 0:
             self.eye_curve.setData([], [])
-            self.eye_plot.setXRange(0, EYE_UI)
-            self.eye_plot.setYRange(-1.3, 1.3)
+            self.eye_zoom.show("eye", (0, EYE_UI), (-1.3, 1.3))
             return
 
         seg_len = 2 * SPB
@@ -688,10 +695,9 @@ class NrzControllerMixin:
 
         self.eye_curve.setData(x_all, y_all)
 
-        self.eye_plot.setXRange(0, EYE_UI)
         ymax = max(1.3, float(np.max(np.abs(wave))))
         ymax *= 1.1
-        self.eye_plot.setYRange(-ymax, ymax)
+        self.eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax))
 
     def update_dfe_sample_plot(self, rx_results, max_symbols=200):
         self.eye_curve.show()
@@ -729,9 +735,8 @@ class NrzControllerMixin:
         self.eye_curve.setSymbolBrush(pg.mkBrush(100, 200, 255, 200))
         self.eye_curve.setData(x_vals, samples)
 
-        self.eye_plot.setXRange(max(0, x_vals[0] - 5), x_vals[-1] + 5)
         ymax = max(1.3, float(np.max(np.abs(samples)))) * 1.1
-        self.eye_plot.setYRange(-ymax, ymax)
+        self.eye_zoom.show("dfe", (max(0, x_vals[0] - 5), x_vals[-1] + 5), (-ymax, ymax))
 
     def update_eye_metrics(self, wave, sampling_phase, rx_results=None, max_traces=MAX_EYE_TRACES):
         is_dfe = rx_results is not None and "DFE" in self.rx_view_mode

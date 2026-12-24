@@ -15,6 +15,7 @@ from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab, make_compact
 
@@ -39,6 +40,7 @@ def build_nrz_tab(owner):
     owner.eye_plot.setLabel("left", "Voltage")
     owner.eye_plot.showGrid(x=True, y=True)
     owner.eye_plot.hideButtons()
+    owner.wave_zoom, owner.eye_zoom = PlotZoom(owner.wave_plot), PlotZoom(owner.eye_plot)
 
     owner.tx_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2))
     owner.ch_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
