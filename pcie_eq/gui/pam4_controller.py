@@ -231,6 +231,7 @@ class Pam4ControllerMixin:
             self.pam4_redraw_all()
 
     def pam4_redraw_all(self):
+        self.pam4_channel_menu.update_chart(self.pam4_alpha_current)
         config = Pam4SimulationConfig(
             symbols=self.pam4_symbols,
             spb=SPB,

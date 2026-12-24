@@ -143,7 +143,7 @@ def build_pam4_tab(owner):
     layout.addLayout(owner.pam4_slider_cm1["layout"])
     layout.addLayout(owner.pam4_slider_cp1["layout"])
     layout.addLayout(owner.pam4_slider_alpha["layout"])
-    owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha)
+    owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel")
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     layout.addWidget(owner.pam4_channel_menu)
 

@@ -437,6 +437,7 @@ class NrzControllerMixin:
         return False
 
     def update_nrz_realtime(self):
+        self.channel_menu.update_chart(self.channel_alpha_current)
         config = NrzSimulationConfig(
             symbols=self.symbols,
             spb=SPB,
@@ -476,6 +477,7 @@ class NrzControllerMixin:
             self.update_info()
 
     def redraw_all(self):
+        self.channel_menu.update_chart(self.channel_alpha_current)
         config = NrzSimulationConfig(
             symbols=self.symbols,
             spb=SPB,

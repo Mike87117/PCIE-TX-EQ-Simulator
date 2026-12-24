@@ -191,7 +191,7 @@ def build_nrz_tab(owner):
     tx_layout.addLayout(owner.slider_cm1["layout"])
     tx_layout.addLayout(owner.slider_cp1["layout"])
     tx_layout.addLayout(owner.slider_alpha["layout"])
-    owner.channel_menu = ChannelMenu(owner, owner.slider_alpha)
+    owner.channel_menu = ChannelMenu(owner, owner.slider_alpha, "NRZ Channel")
     owner.channel_menu.changed.connect(owner.on_channel_menu_change)
     owner.channel_menu.released.connect(owner.on_slider_released)
     tx_layout.addWidget(owner.channel_menu)
