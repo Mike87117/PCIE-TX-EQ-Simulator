@@ -12,6 +12,7 @@ from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import PAM4_RATES, ChannelMenu
+from pcie_eq.gui.crosstalk_menu import CrosstalkMenu
 from pcie_eq.gui.ctle_menu import CtleMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
@@ -166,6 +167,9 @@ def build_pam4_tab(owner):
         tx_layout.addLayout(row["layout"])
         row["slider"].valueChanged.connect(owner.on_pam4_impairment_slider_change)
         row["edit"].committed.connect(lambda target=target: owner.on_pam4_edit_change(target))
+    owner.pam4_crosstalk_menu = CrosstalkMenu(owner)
+    owner.pam4_crosstalk_menu.changed.connect(owner.on_pam4_channel_menu_change)
+    tx_layout.addWidget(owner.pam4_crosstalk_menu)
 
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
@@ -207,7 +211,7 @@ def build_pam4_tab(owner):
 
     owner.pam4_slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.pam4_ctle_boost_current * 1000))
     owner.pam4_slider_ctle["edit"].set_range(0.0, 1.0, 3)
-    owner.pam4_slider_ctle["slider"].setToolTip("Raises high frequencies, and the noise with them.")
+    owner.pam4_slider_ctle["slider"].setToolTip("Raises high frequencies, and the noise and crosstalk with them.")
     owner.pam4_slider_dfe = [
         owner.make_slider(f"DFE Tap {k}", -500, 500, int(tap * 1000))
         for k, tap in enumerate(owner.pam4_dfe_taps_current, start=1)

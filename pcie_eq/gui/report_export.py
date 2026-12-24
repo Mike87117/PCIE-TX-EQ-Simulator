@@ -194,8 +194,8 @@ class ReportExporter(QObject):
             *self._statistical_plots(results.eye),
             Heading("Preset Comparison"),
             Text(
-                f"Measured after: {self._stage}, with the same channel, noise, jitter and CTLE. Every preset uses its own "
-                f"automatic sampling phase{' and DFE taps' if self._stage == 'DFE' else ''}. Height and width are "
+                f"Measured after: {self._stage}, with the same channel, noise, jitter, crosstalk and CTLE. Every preset uses "
+                f"its own automatic sampling phase{' and DFE taps' if self._stage == 'DFE' else ''}. Height and width are "
                 f"statistical values at an error rate of {self._target}, and the largest height is the best."
                 + ("" if best is not None else " No preset reaches this error rate.")
             ),

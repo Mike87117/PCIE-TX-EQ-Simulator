@@ -6,12 +6,13 @@ always describes the channel that the simulation uses.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
 from pcie_eq.channel_config import ChannelConfig, apply_channel
 
-__all__ = ["ChannelResponse", "gain_db", "measure_channel_response"]
+__all__ = ["ChannelResponse", "gain_db", "measure_channel_response", "measure_config_channel"]
 
 # Covers the longest custom or reflection response on both sides of time zero.
 HALF_SPAN = 8704
@@ -49,3 +50,18 @@ def measure_channel_response(config: ChannelConfig, spb: int = 32) -> ChannelRes
         frequency=np.arange(gain.size) * spb / FFT_SIZE,
         gain_db=gain,
     )
+
+
+def measure_config_channel(config) -> ChannelResponse:
+    """Measure the response of the channel that a simulation config uses."""
+    channel = config.channel or ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
+    return _measure_once(channel, config.spb)
+
+
+@lru_cache(maxsize=4)
+def _measure_once(channel, spb):
+    """The search and the comparisons need the same response many times, so it must not be changed."""
+    response = measure_channel_response(channel, spb)
+    for values in (response.time_ui, response.impulse, response.frequency, response.gain_db):
+        values.setflags(write=False)
+    return response

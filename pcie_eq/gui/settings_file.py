@@ -13,10 +13,12 @@ import numpy as np
 from PyQt5.QtCore import QIODevice, QSaveFile
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
+from pcie_eq.crosstalk import MAX_STRENGTH
 from pcie_eq.gui.channel_menu import (
     CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
 )
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
+from pcie_eq.gui.crosstalk_menu import CROSSTALK_KINDS, DEFAULT_STRENGTH, NO_CROSSTALK
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.report_export import on_export_report
@@ -29,7 +31,7 @@ from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 7
+VERSION = 8
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -181,6 +183,10 @@ def _channel(rates):
     return check
 
 
+_CROSSTALK_FIELDS = {
+    "crosstalk": _choice(*CROSSTALK_KINDS),
+    "crosstalk_strength": _number(0.0, MAX_STRENGTH),
+}
 _CTLE_FIELDS = {
     "ctle_type": _choice(SIMPLIFIED, PCIE_REFERENCE),
     "ctle_boost": _number(0.0, 1.0),
@@ -200,6 +206,7 @@ _CHECK_FILE = _section({
         "channel": _channel(NRZ_RATES),
         "noise_rms": _number(0.0, 0.2),
         "jitter_rms_ui": _number(0.0, 0.1),
+        **_CROSSTALK_FIELDS,
         "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
         "random_bits": _digits(BIT_COUNT, "01"),
         "rx_view": _choice(*RX_VIEWS),
@@ -215,6 +222,7 @@ _CHECK_FILE = _section({
         "channel": _channel(PAM4_RATES),
         "noise_rms": _number(0.0, 0.2),
         "jitter_rms_ui": _number(0.0, 0.1),
+        **_CROSSTALK_FIELDS,
         "eye_mode": _choice("raw", "centered"),
         "rx_view": _choice(*RX_VIEWS),
         **_CTLE_FIELDS,
@@ -250,11 +258,14 @@ def check_settings(data, window):
             if data["version"] == 5:
                 _upgrade_version_5(channel)
             data = {**data, section: {**tab, "channel": channel}}
-    # The PCIe reference CTLE was added in version 7.
-    for section in ("nrz", "pam4"):
-        if data["version"] < 7 and type(data.get(section)) is dict:
-            new = {"ctle_type": SIMPLIFIED, "ctle_adc_db": DEFAULT_ADC_DB}
-            data = {**data, section: {**data[section], **new}}
+    # The PCIe reference CTLE was added in version 7, and crosstalk in version 8.
+    for since, new in (
+        (7, {"ctle_type": SIMPLIFIED, "ctle_adc_db": DEFAULT_ADC_DB}),
+        (8, {"crosstalk": NO_CROSSTALK, "crosstalk_strength": DEFAULT_STRENGTH}),
+    ):
+        for section in ("nrz", "pam4"):
+            if data["version"] < since and type(data.get(section)) is dict:
+                data = {**data, section: {**data[section], **new}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -310,6 +321,7 @@ def collect_settings(window):
             "channel": {"lowpass_alpha": window.channel_alpha_current, **window.channel_menu.settings()},
             "noise_rms": window.noise_rms_current,
             "jitter_rms_ui": window.jitter_rms_current,
+            **dict(zip(_CROSSTALK_FIELDS, window.crosstalk_menu.state())),
             "pattern": window.pattern_combo.currentText(),
             "random_bits": "".join(map(str, window.random_bits.tolist())),
             "rx_view": window.rx_view_mode,
@@ -327,6 +339,7 @@ def collect_settings(window):
             "channel": {"lowpass_alpha": window.pam4_alpha_current, **window.pam4_channel_menu.settings()},
             "noise_rms": window.pam4_noise_rms_current,
             "jitter_rms_ui": window.pam4_jitter_rms_current,
+            **dict(zip(_CROSSTALK_FIELDS, window.pam4_crosstalk_menu.state())),
             "eye_mode": window.pam4_eye_mode,
             "rx_view": window.pam4_rx_view_mode,
             "ctle_type": window.pam4_ctle_menu.state()[0],
@@ -353,6 +366,7 @@ def apply_settings(window, settings):
         window.channel_alpha_current = nrz["channel"]["lowpass_alpha"]
         window.noise_rms_current = nrz["noise_rms"]
         window.jitter_rms_current = nrz["jitter_rms_ui"]
+        window.crosstalk_menu.restore_state((nrz["crosstalk"], nrz["crosstalk_strength"]))
         window.channel_menu.restore(nrz["channel"])
         window.random_bits = np.array(list(map(int, nrz["random_bits"])), dtype=window.random_bits.dtype)
         window.select_nrz_pattern(nrz["pattern"])
@@ -369,6 +383,7 @@ def apply_settings(window, settings):
         window.pam4_alpha_current = pam4["channel"]["lowpass_alpha"]
         window.pam4_noise_rms_current = pam4["noise_rms"]
         window.pam4_jitter_rms_current = pam4["jitter_rms_ui"]
+        window.pam4_crosstalk_menu.restore_state((pam4["crosstalk"], pam4["crosstalk_strength"]))
         window.pam4_channel_menu.restore(pam4["channel"])
         window.pam4_eye_mode = pam4["eye_mode"]
         window.pam4_rx_view_mode = pam4["rx_view"]

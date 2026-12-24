@@ -12,6 +12,7 @@ from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
+from pcie_eq.gui.crosstalk_menu import CrosstalkMenu
 from pcie_eq.gui.ctle_menu import CtleMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
@@ -171,6 +172,10 @@ def build_nrz_tab(owner):
         row["slider"].valueChanged.connect(owner.on_impairment_slider_change)
         row["slider"].sliderReleased.connect(owner.on_slider_released)
         row["edit"].committed.connect(lambda target=target: owner.on_edit_change(target))
+    owner.crosstalk_menu = CrosstalkMenu(owner)
+    owner.crosstalk_menu.changed.connect(owner.on_channel_menu_change)
+    owner.crosstalk_menu.released.connect(owner.on_slider_released)
+    tx_layout.addWidget(owner.crosstalk_menu)
 
     owner.slider_cm1["slider"].valueChanged.connect(owner.on_tap_slider_change)
     owner.slider_cp1["slider"].valueChanged.connect(owner.on_tap_slider_change)
@@ -227,7 +232,7 @@ def build_nrz_tab(owner):
     owner.btn_auto_phase.setToolTip(
         "Find the phase with the largest eye height after CTLE for the current waveform.\n"
         "Phases with more wrong bits than others are ruled out first.\n"
-        "Noise is left out, because it is equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
+        "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
         "Press again after changing other settings. Use Auto DFE afterwards, because its taps depend on the phase."
     )
     owner.btn_auto_phase.clicked.connect(owner.on_auto_phase)

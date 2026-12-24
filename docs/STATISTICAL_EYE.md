@@ -58,6 +58,7 @@ For one time, the voltage is a sum of these parts, and their distributions are c
 | PAM4 transmitter | Linear, so its taps are moved into the response and the symbols become independent |
 | Jitter | Every edge moves on its own, with a Gaussian distribution. The full curved response is used, not its slope |
 | Noise | Gaussian, with the gain of the CTLE for white noise |
+| Crosstalk | Endless random data of one neighboring lane, at the worst time between the lanes. See [the crosstalk notes](CROSSTALK.md) |
 | DFE | Tap times the earlier symbol, which counts as decided correctly |
 
 With all symbols inverted, every voltage is inverted too. Only half of the states are therefore calculated.
@@ -78,9 +79,11 @@ Approximations:
   result at low error rates.
 - The simulation feeds back its own decisions, including wrong ones. Here the DFE makes no such mistakes, so the
   result is too good when errors are frequent.
+- Every time of the eye has the crosstalk of the worst time between the lanes. In the simulation, only the sampling
+  point has it, and the crosstalk is weaker at the other times.
 - The heights of the main window come from few symbols and other definitions, so they are larger or smaller than here.
 
-Also not included: crosstalk, sinusoidal and deterministic jitter, duty cycle distortion, and errors of the receiver
+Also not included: sinusoidal and deterministic jitter, duty cycle distortion, and errors of the receiver
 clock.
 
 ## Checks
@@ -88,10 +91,12 @@ clock.
 | Check | Result |
 |---|---|
 | Noise only, against the Gaussian formula | Within 5% of the rate, down to 1e-11 |
+| Near-end crosstalk without a channel, against the formula for its three possible voltages | Within 5% of the rate |
 | Jitter only without a channel, against the formula for two edges | Within 10% of the rate |
 | No noise, against the worst of all patterns of 13 bits | Height within 0.004 |
 | Samples of the program | Every one is a possible voltage at that time |
 | Separate simulation of 300,000 symbols, NRZ and PAM4, with noise, jitter, CTLE and DFE | The voltages at error rates of 1e-1 to 1e-4 differ by 0.012 or less |
+| Separate simulation of 100,000 symbols with crosstalk, NRZ and PAM4, at the sampling point | The voltages at error rates of 1e-1 to 1e-3 differ by less than 0.015 |
 | Voltage steps 4 times finer, more edges linked | The height changes by less than 0.01 and the width by less than 0.015 UI. The width is least exact for an eye that is almost closed |
 
 Rates below about 1e-4 are checked only by the formulas, the worst patterns and the finer steps. The simulation is too

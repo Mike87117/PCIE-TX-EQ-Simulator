@@ -95,7 +95,7 @@ def _phase_advice(window, better):
         return None
     return (
         f"The eye height at this phase is only {height:.2f}. Auto would use the phase {better[0]:.3f}, "
-        f"where it is {best:.2f}.\nBoth are measured after CTLE and without noise. Click to use it."
+        f"where it is {best:.2f}.\nBoth are measured after CTLE and without noise and crosstalk. Click to use it."
     )
 
 

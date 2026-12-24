@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from pcie_eq.channel_config import ChannelConfig
+from pcie_eq.crosstalk import Crosstalk
 from pcie_eq.reference_ctle import ReferenceCtle
 
 __all__ = [
@@ -34,6 +35,8 @@ class NrzSimulationConfig:
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
     impairment_seed: int = 0
+    # From a neighboring lane, before the receiver EQ. None means no crosstalk.
+    crosstalk: Crosstalk | None = None
     # None uses the simplified CTLE with ctle_gain and ctle_alpha; otherwise these two are ignored.
     reference_ctle: ReferenceCtle | None = None
 
@@ -55,6 +58,8 @@ class Pam4SimulationConfig:
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
     impairment_seed: int = 0
+    # From a neighboring lane, before the receiver EQ. None means no crosstalk.
+    crosstalk: Crosstalk | None = None
     ctle_gain: float = 0.0
     ctle_alpha: float = 0.08
     # Each tap is the part of an earlier symbol's level (-1 to 1) that is subtracted.

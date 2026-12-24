@@ -10,6 +10,7 @@ __all__ = ["settings_rows"]
 def settings_rows(window, is_pam4, config):
     """Return (name, value) pairs. config must be made from the current settings of the window."""
     if is_pam4:
+        crosstalk_menu = window.pam4_crosstalk_menu
         channel_menu, ctle_menu, preset = window.pam4_channel_menu, window.pam4_ctle_menu, window.gen6_preset_current
         c0 = 1.0 - abs(config.cm2) - abs(config.cm1) - abs(config.cp1)
         transmitter = [
@@ -17,6 +18,7 @@ def settings_rows(window, is_pam4, config):
         ]
         pattern, phase = "Random PAM4", window.pam4_t_center_phase
     else:
+        crosstalk_menu = window.crosstalk_menu
         channel_menu, ctle_menu, preset = window.channel_menu, window.ctle_menu, window.current_preset
         c0 = calc_levels(window.cm1_current, window.cp1_current)[0]
         transmitter = [
@@ -33,6 +35,7 @@ def settings_rows(window, is_pam4, config):
         ("Channel", channel_menu.full_description(config.channel_alpha)),
         ("RX Noise (RMS)", format_numbers([config.noise_rms], 3)),
         ("TX Jitter (RMS)", f"{format_numbers([config.jitter_rms], 3)} UI"),
+        ("Crosstalk", crosstalk_menu.describe()),
         ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
         ("DFE Taps", format_numbers(config.dfe_taps, 3)),
         ("Sampling Phase", f"{format_numbers([phase / SPB], 3)} UI" + (", chosen automatically" if is_pam4 else "")),

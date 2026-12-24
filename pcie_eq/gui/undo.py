@@ -24,7 +24,7 @@ _PAM4 = (
 # These change only what is shown. They are restored with a step, but are not a step themselves.
 _VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
 _PLAIN = (str, int, float, np.number)
-_NRZ_KEYS = {*_NRZ, "pattern", "channel", "ctle"}
+_NRZ_KEYS = {*_NRZ, "pattern", "channel", "crosstalk", "ctle"}
 _VIEW_KEYS = {False: {"rx_view_mode"}, True: {"pam4_rx_view_mode", "pam4_eye_mode"}}
 
 
@@ -37,6 +37,8 @@ def _capture(window):
     state["pattern"] = window.pattern_combo.currentText()
     state["channel"] = window.channel_menu.state()
     state["pam4_channel"] = window.pam4_channel_menu.state()
+    state["crosstalk"] = window.crosstalk_menu.state()
+    state["pam4_crosstalk"] = window.pam4_crosstalk_menu.state()
     state["ctle"] = window.ctle_menu.state()
     state["pam4_ctle"] = window.pam4_ctle_menu.state()
     state["pam4_dfe_taps"] = tuple(window.pam4_dfe_taps_current)
@@ -167,6 +169,8 @@ class UndoHistory:
             window.select_nrz_pattern(state["pattern"])
             window.channel_menu.restore_state(state["channel"])
             window.pam4_channel_menu.restore_state(state["pam4_channel"])
+            window.crosstalk_menu.restore_state(state["crosstalk"])
+            window.pam4_crosstalk_menu.restore_state(state["pam4_crosstalk"])
             window.ctle_menu.restore_state(state["ctle"])
             window.pam4_ctle_menu.restore_state(state["pam4_ctle"])
             for hint, tuned in zip(window.auto_hints, state["auto_results"]):

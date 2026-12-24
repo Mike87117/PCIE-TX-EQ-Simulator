@@ -41,12 +41,12 @@ For comparison, the simplified CTLE reaches at most about 4.2 dB in the last col
 - The filter is a sum of exponential terms, integrated exactly over each sample period. A waveform made of steps is
   therefore filtered without error. Compared with the equations, the gain is within 0.004 dB at Nyquist and 0.015 dB at
   the symbol rate.
-- The CTLE acts on the channel output together with the receiver noise, so it filters the noise too.
+- The CTLE acts on the channel output together with the receiver noise and crosstalk, so it filters these too.
 - The time before the first symbol counts as a constant first level, like in the low-pass channel.
 - The channel models other than S-parameters are defined per UI and do not depend on the data rate. The CTLE does,
   so the data rate must be chosen for them as well.
 - **Auto** tries every Adc and keeps the one with the largest eye height: after the CTLE, or after the DFE if the DFE
-  view is selected. Each Adc gets its own sampling phase and, for the DFE, its own tap values. The noise is included.
+  view is selected. Each Adc gets its own sampling phase and, for the DFE, its own tap values. The noise and the crosstalk are included.
   For PAM4, the smallest of the three eyes counts.
 
 ## Differences from the reference receiver
@@ -56,7 +56,7 @@ For comparison, the simplified CTLE reaches at most about 4.2 dB in the last col
   height at a low error rate instead, see [STATISTICAL_EYE.md](STATISTICAL_EYE.md). Neighboring settings are often nearly equal.
 - The DFE has three taps at every data rate. The number of taps in the reference receiver depends on the data rate, and
   is 16 at 64 GT/s.
-- There is no package model, no crosstalk and no clock recovery.
+- There is no package model and no clock recovery. [Crosstalk](CROSSTALK.md) is a simplified model.
 
 ## Sources
 

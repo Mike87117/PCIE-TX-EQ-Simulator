@@ -2,7 +2,7 @@
 Eye opening at a low error rate, calculated from probabilities instead of a long simulation.
 
 For every sampling time, the voltage is a sum of independent parts: what each random symbol adds
-through the channel, the noise, and the movement of each transmitted edge by jitter. The
+through the channel, the noise, crosstalk, and the movement of each transmitted edge by jitter. The
 distribution of the sum follows from the distributions of the parts. docs/STATISTICAL_EYE.md
 describes the method, its checks, and what it leaves out.
 """
@@ -13,8 +13,8 @@ from math import erf, sqrt
 
 import numpy as np
 
-from pcie_eq.auto_tune import measure_config_channel
-from pcie_eq.channel_response import HALF_SPAN
+from pcie_eq.channel_response import HALF_SPAN, measure_config_channel
+from pcie_eq.crosstalk import worst_crosstalk
 from pcie_eq.cursors import pam4_tx_taps
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.pam4_rx import PAM4_LEVELS
@@ -290,6 +290,11 @@ class _Calculation:
         self._step_times = np.arange(self.step.size) - HALF_SPAN
         self.taps = tuple(config.dfe_taps) if stage == "DFE" else ()
         self.noise = config.noise_rms * float(np.sqrt(np.sum(unit ** 2)))
+        # What each symbol of the neighboring lane adds. The time between the lanes is always the worst one,
+        # so this is equal at every time of the eye.
+        self.crosstalk = np.array([])
+        if config.crosstalk is not None:
+            self.crosstalk = worst_crosstalk(config, with_ctle=stage != "Channel")[0]
         self.jitter = config.jitter_rms * self.spb
         self.symbol_index = np.arange(-(HALF_SPAN // self.spb - 4), HALF_SPAN // self.spb - 4)
         self.grid_size = _GRID["NRZ" if is_nrz else "PAM4"]
@@ -320,12 +325,14 @@ class _Calculation:
         moved = self._moved_edges(time)
         half_range = 1.05 * (
             largest * np.abs(held).sum() + np.abs(dfe).sum() + 8 * self.noise
+            + np.abs(self.crosstalk).sum()
             + np.abs(tx.edge).max() * sum(np.abs(change).max() for change in moved.values())
         ) + 1e-6
         step = 2 * half_range / self.grid_size
         # Symbols that add less than half a grid step would be rounded to nothing.
         small = (largest * np.abs(held) < step / 2) & (dfe == 0.0)
-        variance = self.noise ** 2 + np.sum((weight[small] * largest) ** 2)
+        few = np.abs(self.crosstalk) < step / 2
+        variance = self.noise ** 2 + np.sum((weight[small] * largest) ** 2) + np.sum(self.crosstalk[few] ** 2)
         grid = _Grid(self.grid_size, half_range, sqrt(variance))
         # The same holds for edges whose jitter moves the voltage by less than half a step.
         reach = np.abs(tx.edge).max()
@@ -333,7 +340,7 @@ class _Calculation:
         linked, alone = self._split_edges(moved)
         kept = {int(index): (weight[i], held[i], dfe[i]) for i, index in enumerate(k) if not small[i]}
         solve = self._linear if tx.taps is not None else self._with_states
-        transform = solve(grid, kept, linked)
+        transform = solve(grid, kept, linked) * _far_transform(grid, tx.symbols, self.crosstalk[~few])
         for change in alone:
             transform = transform * self._jitter_kernels(grid, change, average=True)
         return grid.voltage, grid.density(transform)

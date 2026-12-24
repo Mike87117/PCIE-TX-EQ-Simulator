@@ -1,4 +1,4 @@
-"""Measure every TX preset under the same channel, noise, jitter and receiver settings."""
+"""Measure every TX preset under the same channel, noise, jitter, crosstalk and receiver settings."""
 
 from dataclasses import dataclass, field, replace
 

@@ -77,7 +77,7 @@ def build_view_menu(window):
 
     compare = menu.addAction("Compare &Presets...")
     compare.setShortcut("Ctrl+T")
-    compare.setToolTip("Measure every TX preset of the shown tab with its current channel, noise and jitter.")
+    compare.setToolTip("Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk.")
     compare.triggered.connect(window.on_compare_presets)
     window.action_compare_presets = compare
 

@@ -6,18 +6,18 @@ Sources were read on 2026-12-24.
 
 ## Signal chain
 
-`channel wave + noise -> CTLE -> one sample per symbol -> DFE -> slicer with three thresholds`
+`channel wave + crosstalk + noise -> CTLE -> one sample per symbol -> DFE -> slicer with three thresholds`
 
 | Part | Model | Source |
 |---|---|---|
 | Levels | -1, -1/3, 1/3, 1, sliced at three thresholds | [1], [2] |
 | Bits | Gray code from the lowest level: 00, 01, 11, 10 | [1] |
-| Thresholds | Middle of each eye without noise. Nearly the same as the mean of two neighboring levels, which [2] uses | [2] |
+| Thresholds | Middle of each eye without noise and [crosstalk](CROSSTALK.md). Nearly the same as the mean of two neighboring levels, which [2] uses | [2] |
 | DFE feedback | The decided level times the tap, for the last three symbols | [2] |
 | Sampling phase | One common phase for all three eyes, chosen after the CTLE. The search covers 1.5 symbol periods from the start of the symbol, because the channel delays it. The phase has the largest minimum eye of those with the fewest wrong symbols | Program convention. [2] uses one recovered clock |
 | CTLE | The simplified high-frequency boost of the NRZ tab (default), or the [PCIe reference CTLE](REFERENCE_CTLE.md) at 64 GT/s | The default is not from PCIe |
 
-- The taps and thresholds are set with known symbols and without noise. The decisions then use the receiver's
+- The taps and thresholds are set with known symbols and without noise and crosstalk. The decisions then use the receiver's
   own earlier decisions, so a wrong decision can cause more errors.
 - `auto_pam4_dfe_taps()` uses the first three post-cursors. The PAM4 transmitter is a linear filter, so
   these are exact. The NRZ transmitter is not, which is why Auto DFE for NRZ needs a search.
