@@ -11,6 +11,7 @@ from pcie_eq.models import (
 from pcie_eq.tx_eq import tx_eq_levels, gen6_pam4_fir
 from pcie_eq.channel_config import ChannelConfig, apply_channel
 from pcie_eq.crosstalk import crosstalk_wave
+from pcie_eq.dfe_phase import resolve_pam4_dfe_sampling_phase
 from pcie_eq.impairments import add_receiver_noise, jittered_wave
 from pcie_eq.pam4_rx import (
     NOMINAL_THRESHOLDS,
@@ -152,10 +153,13 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
     still_ctle = clean_ctle
     if config.jitter_rms > 0.0:
         still_ctle = apply_ctle(apply_channel(np.repeat(tx_symbols, config.spb), channel).values, *ctle)
-    phase, _ = estimate_pam4_common_t_center_phase(
-        still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
-        reach=jitter_reach_samples(config.jitter_rms, config.spb, PAM4_JITTER_REACH),
-    )
+    if config.phase_stage == "DFE":
+        phase = resolve_pam4_dfe_sampling_phase(still_ctle, config.symbols, config.jitter_rms, config.spb)
+    else:
+        phase, _ = estimate_pam4_common_t_center_phase(
+            still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
+            reach=jitter_reach_samples(config.jitter_rms, config.spb, PAM4_JITTER_REACH),
+        )
     ch_wave = clean_ch
     if config.crosstalk is not None:
         ch_wave = ch_wave + crosstalk_wave(config, channel, PAM4_LEVELS, phase, ch_wave.size)

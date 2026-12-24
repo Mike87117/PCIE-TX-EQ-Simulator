@@ -42,8 +42,18 @@ move separately and not all together, so this is an estimate.
 
 ## PAM4
 
-PAM4 has one phase for all three eyes and all views. It has the largest smallest eye after the CTLE, and the jitter
-counts with 5 times its RMS value. It does not take the DFE into account.
+PAM4 has one phase for all three eyes, and the program always chooses it. The smallest of the three eyes counts, and
+the jitter with 5 times its RMS value.
+
+| View | Phase |
+|---|---|
+| Channel, CTLE | The largest eye after the CTLE |
+| DFE | The largest eye after a DFE that is tuned for each phase, for the current symbols |
+
+- The PAM4 transmitter is a linear filter, so the least-squares taps are practically the exact ones and need no search.
+- The phase does not follow the DFE taps in use. Moving a tap therefore shows only the effect of this tap.
+- The phase can move when the view changes to DFE or back. Every value on the screen then belongs to the new phase.
+- **Auto DFE** and its highlight always use the phase of the DFE view.
 
 ## Checks
 
@@ -81,6 +91,23 @@ is within 2% of the largest one.
 - The settings that got worse mostly lose some percent, or have an eye that is almost closed.
 - The eye of the short simulation can be a little smaller than with the earlier rule, because it hardly shows the rare
   edges that this phase allows for.
+
+### DFE view of PAM4
+
+Random settings: 10 presets, four values of the low-pass alpha, with and without a reflection, noise up to 0.01, jitter
+up to 0.04 UI and three values of the CTLE boost. Both phases have their own Auto DFE taps. The table shows the average
+statistical height of the smallest eye after the DFE.
+
+| Settings | Error rate | Phase chosen after the CTLE | Phase chosen after the DFE | More than 2% better | More than 2% worse |
+|---|---|---|---|---|---|
+| 149 without jitter | 1e-6 | 0.278 | 0.301 | 54 | 1 |
+| 146 without jitter | 1e-9 | 0.263 | 0.286 | 55 | 0 |
+| 100 with jitter | 1e-6 | 0.272 | 0.318 | 64 | 3 |
+| 87 with jitter | 1e-9 | 0.251 | 0.314 | 57 | 2 |
+
+- Compared with the best phase of a search, a prototype with the same method reached 99.8% on average without jitter
+  and 96% with jitter at 1e-6. The phase after the CTLE reached 92% and 82%.
+- With jitter, the eye of the short simulation is more than 2% smaller in 28 of 122 settings, for the same reason as above.
 
 ## Source
 

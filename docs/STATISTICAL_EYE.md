@@ -52,7 +52,7 @@ the short simulation, because rare noise and jitter count here.
 - The NRZ map has no cells where the sizes of C-1 and C+1 add up to 0.49 or more, which the sliders do not allow.
 - The colors can have small steps, because the sampling phase has steps of 1/32 UI. Where the best phase moves on to
   the next step, the height can even rise a little although the taps get worse.
-- After the DFE, the NRZ Auto sampling phase is the one with the largest eye after the DFE. See
+- After the DFE, the Auto sampling phase is the one with the largest eye after the DFE. See
   [NRZ_SAMPLING_PHASE.md](NRZ_SAMPLING_PHASE.md).
 
 The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.

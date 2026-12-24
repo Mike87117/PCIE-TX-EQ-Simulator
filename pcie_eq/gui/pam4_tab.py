@@ -189,7 +189,8 @@ def build_pam4_tab(owner):
     owner.pam4_rx_view_combo.addItems(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"])
     owner.pam4_rx_view_combo.setToolTip(
         "The eye, its values, and the errors are measured after this stage.\n"
-        "Changing the CTLE or a DFE tap switches to a view that shows its effect."
+        "Changing the CTLE or a DFE tap switches to a view that shows its effect.\n"
+        "The DFE view can have another sampling phase, the best one for a DFE."
     )
     owner.pam4_rx_view_combo.currentIndexChanged.connect(owner.on_pam4_rx_view_change)
     owner.btn_pam4_reset_rx = QPushButton("Reset RX EQ")

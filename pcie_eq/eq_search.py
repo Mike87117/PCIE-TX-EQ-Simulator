@@ -37,7 +37,7 @@ def search_key(config, target):
     if isinstance(config, NrzSimulationConfig):
         searched = {"pre_db": 0.0, "de_db": 0.0, "sampling_phase": 0}
     else:
-        searched = {"cm2": 0.0, "cm1": 0.0, "cp1": 0.0}
+        searched = {"cm2": 0.0, "cm1": 0.0, "cp1": 0.0, "phase_stage": "DFE"}
     base = replace(first, ctle_gain=0.0, dfe_taps=(), symbols=tuple(config.symbols), **searched)
     return base, target
 

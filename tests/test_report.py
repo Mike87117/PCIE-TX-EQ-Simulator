@@ -158,7 +158,7 @@ def test_pam4_report_agrees_with_the_program(win, tmp_path):
     values = dict(settings)
     assert values["TX Preset"] == "Q3"
     assert values["TX Taps (C-2 / C-1 / C0 / C+1)"] == "0.0000 / 0.0000 / 0.9170 / -0.0830"
-    assert values["Sampling Phase"] == f"{win.pam4_t_center_phase / 32:.3f} UI, chosen automatically"
+    assert values["Sampling Phase"] == f"{win.pam4_t_center_phase / 32:.3f} UI, chosen automatically after the CTLE"
     metrics = win.pam4_eye_metrics
     assert simulation[1][1:] == [
         *(f"{metrics[name]:.4f}" for name in ("lower_eye", "middle_eye", "upper_eye", "minimum_eye")),

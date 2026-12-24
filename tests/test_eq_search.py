@@ -162,6 +162,12 @@ def test_applied_setting_gives_the_values_in_the_table(win, monkeypatch, tab, ct
         assert (win.pam4_eye_metrics["minimum_eye"] if tab else win.eye_metrics["eye_height"]) == result.eye
         # The results stay valid, and the row in use is selected.
         assert window.table.isEnabled() and not window.is_busy() and window.table.currentRow() == row
+        # Another view has another phase, but the same settings are in use.
+        found_view = view_combo.currentIndex()
+        view_combo.setCurrentIndex(1)
+        QApplication.processEvents()
+        assert window.table.isEnabled() and not window.is_busy() and window.table.currentRow() == row
+        view_combo.setCurrentIndex(found_view)
 
 
 def test_applying_is_one_undo_step(win):

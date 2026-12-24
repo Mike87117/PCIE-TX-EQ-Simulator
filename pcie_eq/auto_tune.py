@@ -71,13 +71,13 @@ def auto_dfe_taps(config, response=None):
 
 def auto_pam4_dfe_taps(config, response=None):
     """
-    Return the DFE taps that cancel the first post-cursors at the common sampling phase.
+    Return the DFE taps that cancel the first post-cursors at the common sampling phase of the DFE stage.
 
     The PAM4 transmitter is a linear filter, so the cursors are exact and need no fine-tuning.
     """
     if response is None:
         response = measure_config_channel(config)
-    phase = run_simulation(_without_noise(config)).t_center_phase
+    phase = run_simulation(replace(_without_noise(config), phase_stage="DFE")).t_center_phase
     cursors = measure_cursors(
         response, pam4_tx_taps(config.cm2, config.cm1, config.cp1), phase,
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
@@ -91,6 +91,8 @@ def auto_receiver(config, stage, response=None):
     is_nrz = isinstance(config, NrzSimulationConfig)
     if is_nrz:
         config = replace(config, sampling_phase=auto_sampling_phase(config, stage))
+    else:
+        config = replace(config, phase_stage=stage)
     if stage == "DFE":
         auto_taps = auto_dfe_taps if is_nrz else auto_pam4_dfe_taps
         config = replace(config, dfe_taps=auto_taps(config, response))
