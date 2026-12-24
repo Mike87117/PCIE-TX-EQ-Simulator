@@ -13,11 +13,13 @@ from pcie_eq import impairments
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
 from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise, jittered_wave
-from pcie_eq.metrics import calculate_dfe_eye_metrics, resolve_nrz_sampling_phase
+from pcie_eq.metrics import resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.pipeline import run_simulation
+from pcie_eq.preset_compare import smallest_opening
 from pcie_eq.rx_eq import apply_ctle
+from pcie_eq.statistical_eye import calculate_statistical_eye
 
 SYMBOLS = 2 * generate_random_nrz_bits(512, seed=5) - 1
 LOSSLESS = ChannelConfig(mode="none")
@@ -115,16 +117,19 @@ def test_strong_noise_makes_the_largest_ctle_boost_worse():
     assert errors(0.4) < errors(1.0)
 
 
-def test_phase_tolerance_picks_the_middle_of_a_flat_eye():
+def test_the_eye_has_to_be_open_as_far_as_the_edges_move():
     shape = np.full(SPB, 0.5)
     shape[10:27] = 1.0
     shape[26] = 1.001
     wave = (SYMBOLS[:, None] * shape).ravel()
     assert resolve_nrz_sampling_phase(wave, SYMBOLS) == 26
-    assert resolve_nrz_sampling_phase(wave, SYMBOLS, tolerance=0.02) == 18
-    # A second flat part that is not connected does not count.
-    shape[2:6] = 1.0
-    assert resolve_nrz_sampling_phase((SYMBOLS[:, None] * shape).ravel(), SYMBOLS, tolerance=0.02) == 18
+    # The phase nearest the middle whose whole range is in the high part, 10 to 26.
+    assert resolve_nrz_sampling_phase(wave, SYMBOLS, reach=5) == 16
+    assert resolve_nrz_sampling_phase(wave, SYMBOLS, reach=7) == 17
+    assert resolve_nrz_sampling_phase(wave, SYMBOLS, reach=8) == 18
+    # A larger eye that is too narrow does not count.
+    shape[2:6] = 3.0
+    assert resolve_nrz_sampling_phase((SYMBOLS[:, None] * shape).ravel(), SYMBOLS, reach=7) == 17
 
 
 def test_core_has_no_gui_imports():
@@ -204,13 +209,10 @@ def test_auto_phase_moves_away_from_the_edge_with_jitter(win, preset, alpha):
     win.btn_auto_phase.click()
     assert 8 <= win.sampling_phase_current <= 29
 
+    # Measured at an error rate that the short simulation cannot reach.
     config = win.nrz_config()
-    wave = run_simulation(config).ctle_wave
-
-    def measure(phase):
-        samples = wave[phase::SPB]
-        return calculate_dfe_eye_metrics(samples, np.sign(samples), win.symbols)
-
-    chosen = measure(win.sampling_phase_current)
-    assert chosen["error_count"] == 0
-    assert chosen["eye_height"] >= 0.98 * max(measure(phase)["eye_height"] for phase in range(SPB))
+    heights = [
+        smallest_opening(calculate_statistical_eye(config, "CTLE", phase, only_sampling_point=True), 1e-12).height
+        for phase in (win.sampling_phase_current, *range(4, SPB, 3))
+    ]
+    assert heights[0] >= 0.95 * max(heights)

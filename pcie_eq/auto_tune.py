@@ -5,7 +5,7 @@ from dataclasses import replace
 from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.cursors import ideal_dfe_taps, measure_cursors, nrz_tx_taps, pam4_tx_taps, tune_dfe_taps
 from pcie_eq.dfe_phase import resolve_dfe_sampling_phase
-from pcie_eq.metrics import JITTER_PHASE_TOLERANCE, resolve_nrz_sampling_phase
+from pcie_eq.metrics import NRZ_JITTER_REACH, jitter_reach_samples, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.pipeline import run_simulation
@@ -44,13 +44,14 @@ def auto_sampling_phase(config, stage="CTLE"):
     Return the sampling phase with the largest eye after the CTLE, or for the DFE stage after a DFE that is
     tuned for this phase. The channel stage has the phase of the CTLE stage.
     """
+    # The jitter is part of the choice, but a short simulation does not have its rare large values.
+    clean = replace(_without_noise(config), jitter_rms=0.0)
     if stage == "DFE":
         symbols = _training_symbols()
-        training = run_simulation(replace(_without_noise(config), symbols=symbols, jitter_rms=0.0))
-        return resolve_dfe_sampling_phase(training.ctle_wave, symbols, config.jitter_rms, config.spb)
-    result = run_simulation(_without_noise(config))
-    tolerance = JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0
-    return resolve_nrz_sampling_phase(result.ctle_wave, config.symbols, config.spb, tolerance)
+        wave = run_simulation(replace(clean, symbols=symbols)).ctle_wave
+        return resolve_dfe_sampling_phase(wave, symbols, config.jitter_rms, config.spb)
+    reach = jitter_reach_samples(config.jitter_rms, config.spb, NRZ_JITTER_REACH)
+    return resolve_nrz_sampling_phase(run_simulation(clean).ctle_wave, config.symbols, config.spb, reach)
 
 
 def auto_dfe_taps(config, response=None):

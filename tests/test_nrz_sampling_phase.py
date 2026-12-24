@@ -50,12 +50,19 @@ def test_resolver_prefers_few_errors_over_a_large_eye():
     wave[SPB * np.array([30, 80, 130]) + 20] *= -1
     assert calculate_nrz_eye_metrics(wave, sampling_phase=20, symbols=SYMBOLS)["eye_height"] == 2.0
     assert resolve_nrz_sampling_phase(wave, SYMBOLS) == 10
-    assert resolve_nrz_sampling_phase(wave, SYMBOLS, tolerance=0.9) != 20
+
+
+def test_wrong_bits_within_the_reach_of_the_jitter_count():
+    """The height is the same everywhere, but 3 bits are wrong at phase 18."""
+    wave = _wave(np.ones(SPB))
+    wave[SPB * np.array([30, 80, 130]) + 18] *= -1
+    assert resolve_nrz_sampling_phase(wave, SYMBOLS) == 16
+    assert resolve_nrz_sampling_phase(wave, SYMBOLS, reach=3) == 14
 
 
 def test_a_missing_last_sample_is_no_advantage():
     """If every decision is wrong, a late phase has one bit less, but not a lower error rate."""
-    assert resolve_nrz_sampling_phase(-_wave(np.ones(SPB)), SYMBOLS, tolerance=0.0) >= SPB
+    assert resolve_nrz_sampling_phase(-_wave(np.ones(SPB)), SYMBOLS) >= SPB
     constant = np.full(SYMBOLS.size * SPB, 0.5) * np.where(SYMBOLS[-1] > 0, -1, 1)
     assert resolve_nrz_sampling_phase(constant, SYMBOLS) == 16
 

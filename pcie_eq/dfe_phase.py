@@ -3,12 +3,11 @@
 import numpy as np
 
 from pcie_eq.cursors import DFE_TAP_LIMIT
+from pcie_eq.metrics import NRZ_JITTER_REACH, jitter_reach_samples
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count
 
-__all__ = ["JITTER_REACH", "resolve_dfe_sampling_phase"]
+__all__ = ["resolve_dfe_sampling_phase"]
 
-# Gaussian jitter is beyond this many times its RMS value with a probability of 1e-12, the usual NRZ target.
-JITTER_REACH = 7.0
 _TAPS = 3
 # Only these many phases are examined exactly. The others are far worse already with their approximate taps.
 _CANDIDATES = 12
@@ -20,14 +19,14 @@ def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
     Return the phase with the largest eye height after the DFE.
 
     wave is the output of the CTLE for random symbols, without noise, crosstalk and jitter. The eye has to stay
-    open while the edges move by JITTER_REACH times the jitter, so the smallest height in this range counts.
+    open while the edges move by NRZ_JITTER_REACH times the jitter, so the smallest height in this range counts.
     A short simulation with jitter would hardly contain such rare edges. Without jitter only the phase itself
     counts, even right before the edge of the bit.
 
     Ties go to the phase nearest the middle of the symbol, then to the smaller phase.
     """
     phases = np.arange(sampling_phase_count(spb))
-    reach = int(np.ceil(JITTER_REACH * jitter_rms * spb))
+    reach = jitter_reach_samples(jitter_rms, spb, NRZ_JITTER_REACH)
     # The same symbols for every phase, so that no phase has an advantage.
     sent_at = np.arange(NRZ_WARMUP_SYMBOLS, (len(wave) - phases[-1] - 1 - reach) // spb + 1)
     samples = wave[np.arange(-reach, phases[-1] + reach + 1)[:, None] + spb * sent_at]

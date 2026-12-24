@@ -9,8 +9,8 @@ from main import PCIeTxEqSimulator
 from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver, auto_sampling_phase
 from pcie_eq.crosstalk import NEAR_END, Crosstalk
 from pcie_eq.cursors import tune_dfe_taps
-from pcie_eq.dfe_phase import JITTER_REACH, resolve_dfe_sampling_phase
-from pcie_eq.metrics import nrz_eye_height
+from pcie_eq.dfe_phase import resolve_dfe_sampling_phase
+from pcie_eq.metrics import NRZ_JITTER_REACH, nrz_eye_height
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.pipeline import run_simulation
@@ -60,9 +60,9 @@ def test_the_eye_has_to_be_open_as_far_as_the_jitter_reaches():
     shape[20:27] = 1.0
     wave = _wave(shape)
     assert 20 <= resolve_dfe_sampling_phase(wave, SYMBOLS) < 27
-    assert resolve_dfe_sampling_phase(wave, SYMBOLS, jitter_rms=3 / SPB / JITTER_REACH) == 23
+    assert resolve_dfe_sampling_phase(wave, SYMBOLS, jitter_rms=3 / SPB / NRZ_JITTER_REACH) == 23
     # 10 samples to both sides stay inside the bit only from phase 10 to 21.
-    assert 10 <= resolve_dfe_sampling_phase(wave, SYMBOLS, jitter_rms=10 / SPB / JITTER_REACH) <= 21
+    assert 10 <= resolve_dfe_sampling_phase(wave, SYMBOLS, jitter_rms=10 / SPB / NRZ_JITTER_REACH) <= 21
 
 
 def test_wrong_bits_are_never_preferred():
