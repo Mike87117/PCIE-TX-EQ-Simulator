@@ -29,6 +29,7 @@ from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
 from pcie_eq.gui.statistical_window import StatisticalWindow
 from pcie_eq.gui.sweep_window import SweepWindow
+from pcie_eq.gui.tap_map_window import TapMapWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
@@ -117,6 +118,14 @@ class PCIeTxEqSimulator(
             self, "PAM4 Parameter Sweep", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
             lambda alpha: self.pam4_channel_menu.channel_config(alpha),
         )
+        self.nrz_tap_map = TapMapWindow(
+            self, "NRZ TX Tap Map", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
+            lambda: (self.cm1_current, self.cp1_current), self.apply_mapped_taps,
+        )
+        self.pam4_tap_map = TapMapWindow(
+            self, "PAM4 TX Tap Map", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
+            lambda: (self.pam4_cm1_current, self.pam4_cp1_current), self.apply_mapped_pam4_taps,
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -172,6 +181,10 @@ class PCIeTxEqSimulator(
     def on_parameter_sweep(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_sweep if on_pam4 else self.nrz_sweep).show_window()
+
+    def on_tap_map(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_tap_map if on_pam4 else self.nrz_tap_map).show_window()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)

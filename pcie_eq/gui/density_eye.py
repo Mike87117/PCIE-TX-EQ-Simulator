@@ -106,3 +106,9 @@ def build_view_menu(window):
     sweep.setToolTip("Plot the statistical eye of the shown tab for many values of one setting.")
     sweep.triggered.connect(window.on_parameter_sweep)
     window.action_parameter_sweep = sweep
+
+    tap_map = menu.addAction("TX Tap &Map...")
+    tap_map.setShortcut("Ctrl+M")
+    tap_map.setToolTip("Show the statistical eye height of the shown tab for every combination of C-1 and C+1.")
+    tap_map.triggered.connect(window.on_tap_map)
+    window.action_tap_map = tap_map

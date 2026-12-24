@@ -322,3 +322,19 @@ def test_loaded_file_stays_available_after_undo(win, tmp_path):
     win.action_undo.trigger()
     assert win.channel_menu.model == TOUCHSTONE
     assert (win.channel_menu.s21_label.text(), win.channel_menu.s21_label.toolTip()) == (label, tip)
+
+
+@pytest.mark.parametrize("compare, apply, preset, rows", [
+    ("compare_presets_now", "apply_compared_preset", "current_preset", (2, 3)),
+    ("compare_pam4_presets_now", "apply_compared_pam4_preset", "gen6_preset_current", (1, 2)),
+])
+def test_two_quick_clicks_in_a_preset_table_are_two_steps(win, compare, apply, preset, rows):
+    _, results = getattr(win, compare)()
+    before = getattr(win, preset)
+    getattr(win, apply)(results[rows[0]])
+    first = getattr(win, preset)
+    getattr(win, apply)(results[rows[1]])
+    win.action_undo.trigger()
+    assert getattr(win, preset) == first != before
+    win.action_undo.trigger()
+    assert getattr(win, preset) == before
