@@ -11,6 +11,7 @@ from pcie_eq import statistical_eye
 from pcie_eq.auto_tune import measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_response import HALF_SPAN
+from pcie_eq.gui.channel_menu import build_reflection_channel
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.reference_ctle import ReferenceCtle
@@ -255,3 +256,44 @@ def test_eye_that_is_open_at_another_time_is_closed_at_the_sampling_point():
     assert np.isnan(times).sum() == np.isnan(voltages).sum() == 1
     assert np.nanmax(voltages) == 1.0 and np.nanmin(voltages) == -1.0
     assert eye.contour(0, 1e-12)[0].size == 0
+
+
+ECHO = dict(
+    channel=build_reflection_channel(0.08, 0.2, 40), ctle_gain=0.4, dfe_taps=[0.05, -0.02, 0.01], noise_rms=0.01
+)
+
+
+@pytest.mark.parametrize("config, target, expected", [
+    (replace(NRZ, pre_db=2.0, de_db=-3.5, **{**ECHO, "noise_rms": 0.02}, jitter_rms=0.02), 1e-12, [
+        (0.0, 0.38604, 0.64875),
+    ]),
+    (replace(PAM4, cm2=0.04, cm1=-0.1, cp1=-0.05, **ECHO, jitter_rms=0.01), 1e-6, [
+        (-0.525024, 0.013952, 0.093416), (0.0, 0.01213, 0.110205), (0.525024, 0.013952, 0.093416),
+    ]),
+    # Without TX taps, a level depends on no neighbor.
+    (replace(PAM4, cm2=0.0, cm1=0.0, cp1=0.0, **ECHO, jitter_rms=0.02), 1e-4, [
+        (-0.59689, 0.151737, 0.36223), (0.0, 0.170849, 0.384056), (0.59689, 0.151737, 0.36223),
+    ]),
+], ids=["NRZ", "PAM4", "PAM4 without taps"])
+def test_values_from_before_the_faster_calculation(config, target, expected):
+    """Calculated by the first version, which followed every state and every small movement of an edge."""
+    eye = calculate_statistical_eye(config, "DFE", 30)
+    for index, values in enumerate(expected):
+        found = eye.opening(index, target)
+        assert (found.threshold, found.height, found.width_ui) == pytest.approx(values, abs=1e-5)
+
+
+def test_only_the_sampling_point_gives_the_same_middle_column():
+    config = replace(PAM4, **ECHO, jitter_rms=0.02)
+    whole = calculate_statistical_eye(config, "DFE", 30)
+    fast = calculate_statistical_eye(config, "DFE", 30, only_sampling_point=True)
+    for index in range(3):
+        assert fast.opening(index, 1e-3).height == pytest.approx(whole.opening(index, 1e-3).height, abs=0.001)
+
+
+def test_measured_channel_is_shared_but_cannot_be_changed():
+    first = measure_config_channel(NRZ)
+    assert measure_config_channel(replace(NRZ, noise_rms=0.1)) is first
+    assert measure_config_channel(replace(NRZ, channel_alpha=0.2)) is not first
+    with pytest.raises(ValueError):
+        first.impulse[0] = 1.0

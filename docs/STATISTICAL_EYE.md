@@ -60,11 +60,15 @@ For one time, the voltage is a sum of these parts, and their distributions are c
 | Noise | Gaussian, with the gain of the CTLE for white noise |
 | DFE | Tap times the earlier symbol, which counts as decided correctly |
 
+With all symbols inverted, every voltage is inverted too. Only half of the states are therefore calculated.
+
 Approximations:
 
 - The voltage has 4096 steps for NRZ and 2048 for PAM4. The time has 1/32 UI.
 - PAM4 edges with less than 30% of the largest effect of jitter are taken as independent of the symbols next to them.
 - Symbols that add less than half a voltage step are combined into a small Gaussian part.
+- Edges whose jitter moves the voltage by less than half a voltage step are left out. Rounded to the steps, they would
+  add nothing.
 - Rates below 1e-14 are not calculated and are shown as "below 1e-14".
 
 ## Differences from the simulation

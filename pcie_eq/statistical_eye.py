@@ -36,6 +36,8 @@ FLOOR = 1e-14
 _EDGE_SIZES = 64
 # Edges with less than this part of the largest effect of jitter are not linked to the symbols.
 _LINKED_PART = 0.3
+_BLOCK = 64
+_ALL = slice(None)
 
 
 @dataclass(frozen=True)
@@ -144,12 +146,16 @@ class _Grid:
         if sigma <= 0.0:
             return np.ones(self.size // 2 + 1)
         edges = (np.arange(self.size + 1) - self.size // 2 - 0.5) * self.step / (sigma * sqrt(2))
-        return np.fft.rfft(np.fft.ifftshift(np.diff([erf(edge) for edge in edges]) / 2)).real
+        values = np.sign(edges)
+        near = np.abs(edges) < 6.0  # Farther away, erf is exactly 1 or -1 in floating point.
+        values[near] = [erf(edge) for edge in edges[near].tolist()]
+        return np.fft.rfft(np.fft.ifftshift(np.diff(values) / 2)).real
 
     def shifts(self, values):
         """Transforms of fixed voltages, rounded to the grid."""
         steps = np.rint(np.asarray(values) / self.step).astype(np.int64)
-        return self._turns[steps[..., None] * self._bins % self.size]
+        # The size is a power of 2, so this is the remainder of the division by it.
+        return self._turns[steps[..., None] * self._bins & (self.size - 1)]
 
     def spreads(self, values, weights):
         """Transforms of distributions, one for each row of voltages."""
@@ -180,20 +186,19 @@ class _Transmitter:
             taps = pam4_tx_taps(config.cm2, config.cm1, config.cp1)
             self.taps = {offset: tap for offset, tap in taps.items() if tap != 0.0 or offset == 0}
             offsets = tuple(self.taps)
-        self.first, self.last = min(offsets), max(offsets)
+        # At least one neighbor, because _forward() needs states of two or more symbols.
+        self.first, self.last = min(offsets), max(*offsets, 1 + min(offsets))
         self.count = self.last - self.first + 2
-        self.windows = np.array(list(product(self.symbols, repeat=self.count)))
         parts = np.array(list(product(self.symbols, repeat=self.count - 1)))
         if is_nrz:
             levels = np.array([tx_eq_levels(part, config.pre_db, config.de_db)[1] for part in parts])
         else:
             levels = sum(tap * parts[:, offset - self.first] for offset, tap in self.taps.items())
-        number = np.arange(len(self.windows))
+        number = np.arange(self.symbols.size ** self.count)
         self.states = len(parts)
-        self.level = levels[number % self.states]
-        self.edge = self.level - levels[number // self.symbols.size]
-        self.now = self.windows[:, 1 - self.first]
+        self.edge = levels[number % self.states] - levels[number // self.symbols.size]
         self.state_symbols = parts
+        self.level, self.now = levels, parts[:, -self.first]
 
 
 def _far_transform(grid, symbols, weights):
@@ -204,25 +209,69 @@ def _far_transform(grid, symbols, weights):
     return total
 
 
-def _forward(state, newest, jitter, size):
+@dataclass(frozen=True)
+class _Kernels:
+    """One transform for each window. Many windows share the same one, so table holds the different ones."""
+    table: np.ndarray
+    rows: np.ndarray
+
+    def for_forward(self, bins, size):
+        """The windows that end in the first half of the states."""
+        return self.table[:, bins][self.rows.reshape(size, 2, -1)[:, 0].ravel()]
+
+    def for_backward(self, bins):
+        """The windows that start with the first half of the states."""
+        return self.table[:, bins][self.rows[:self.rows.size // 2]]
+
+
+def _all_states(half):
+    """
+    Add the second half of the states.
+
+    With all symbols inverted, every voltage is inverted, and its transform is the complex conjugate.
+    The states are numbered so that the inverse of a state has the mirrored position.
+    """
+    return np.concatenate([half, half[::-1].conj()])
+
+
+def _forward(half, newest, jitter, size):
     """
     Add the next symbol. A state holds the last symbols of a window, without the oldest.
 
-    newest is the kernel for each value of the next symbol, or for each window. jitter is one for each window.
+    Only the first half of the states is given and returned. newest is the kernel for each of these new
+    states, and jitter is one for each window that ends in them, with the oldest symbol as the first index.
     """
-    moved = state[:, None, :] * (newest if len(newest) == size else newest.reshape(len(state), size, -1))
-    if jitter is not None:
-        moved *= jitter.reshape(moved.shape)
-    return moved.reshape(size, len(state), -1).sum(axis=0) / size
+    count, bins = half.shape
+    before = _all_states(half).reshape(size, -1, 1, bins)[:, :count // size]
+    if jitter is None:
+        total = np.repeat(before.sum(axis=0), size, axis=1)
+    else:
+        jitter = jitter.reshape(size, -1, size, bins)
+        jitter *= before
+        total = jitter.sum(axis=0)
+    total = total.reshape(count, bins)
+    total *= newest
+    total /= size
+    return total
 
 
-def _backward(state, newest, jitter, size):
-    """The same from the other end: add the first symbol that the state does not hold."""
-    moved = np.broadcast_to(state, (size, *state.shape)).reshape(len(state), size, -1)
-    moved = moved * (newest if len(newest) == size else newest.reshape(moved.shape))
-    if jitter is not None:
-        moved *= jitter.reshape(moved.shape)
-    return moved.sum(axis=1) / size
+def _backward(half, newest, jitter, size):
+    """
+    The same from the other end: add the first symbol that the state does not hold.
+
+    newest is the kernel for each of the given states, and jitter is one for each window that starts with a new state.
+    """
+    count, bins = half.shape
+    after = _all_states(half * newest).reshape(-1, size, bins)
+    if jitter is None:
+        total = after.sum(axis=1)
+        total = np.concatenate([total] * (count // len(total)))
+    else:
+        jitter = jitter.reshape(-1, *after.shape)
+        jitter *= after
+        total = jitter.sum(axis=2).reshape(count, bins)
+    total /= size
+    return total
 
 
 class _Calculation:
@@ -238,6 +287,7 @@ class _Calculation:
                 for wave in (impulse, unit)
             )
         self.step = np.concatenate([[0.0], np.cumsum(impulse)])
+        self._step_times = np.arange(self.step.size) - HALF_SPAN
         self.taps = tuple(config.dfe_taps) if stage == "DFE" else ()
         self.noise = config.noise_rms * float(np.sqrt(np.sum(unit ** 2)))
         self.jitter = config.jitter_rms * self.spb
@@ -250,7 +300,7 @@ class _Calculation:
 
     def _response(self, samples):
         """Response to a step, this many samples after it. Values between samples are interpolated."""
-        return np.interp(samples, np.arange(self.step.size) - HALF_SPAN, self.step)
+        return np.interp(samples, self._step_times, self.step)
 
     def distributions(self, time):
         """Return the voltage grid and a density for each value of the symbol that is sampled."""
@@ -277,6 +327,9 @@ class _Calculation:
         small = (largest * np.abs(held) < step / 2) & (dfe == 0.0)
         variance = self.noise ** 2 + np.sum((weight[small] * largest) ** 2)
         grid = _Grid(self.grid_size, half_range, sqrt(variance))
+        # The same holds for edges whose jitter moves the voltage by less than half a step.
+        reach = np.abs(tx.edge).max()
+        moved = {index: change for index, change in moved.items() if reach * np.abs(change).max() >= step / 2}
         linked, alone = self._split_edges(moved)
         kept = {int(index): (weight[i], held[i], dfe[i]) for i, index in enumerate(k) if not small[i]}
         solve = self._linear if tx.taps is not None else self._with_states
@@ -302,50 +355,52 @@ class _Calculation:
         """Return {k: change of the response to the edge before symbol k, for every jitter value}."""
         if self.jitter <= 0.0:
             return {}
-        result = {}
-        for index in range(-24, 5):
-            start = time - self.spb * index
-            change = self._response(start - self.moves) - self._response(start)
-            if np.abs(change).max() > 1e-6:
-                result[index] = change
-        return result
+        indexes = np.arange(-24, 5)
+        start = time - self.spb * indexes
+        changes = self._response(start[:, None] - self.moves) - self._response(start)[:, None]
+        return {
+            int(index): change for index, change in zip(indexes, changes) if np.abs(change).max() > 1e-6
+        }
 
     def _jitter_kernels(self, grid, change, average=False):
         """Transforms of the jitter of one edge for every window, or their average."""
         size = np.abs(self.tx.edge).max()
         if size == 0.0:
-            return np.ones(grid.used) if average else np.ones((len(self.tx.edge), grid.used))
+            return np.ones(grid.used) if average else _Kernels(
+                np.ones((1, grid.used)), np.zeros(len(self.tx.edge), dtype=int)
+            )
         steps = np.rint(self.tx.edge / size * _EDGE_SIZES).astype(int)
         needed, position, count = np.unique(np.abs(steps), return_inverse=True, return_counts=True)
         table = grid.spreads(needed[:, None] / _EDGE_SIZES * size * change, self.move_weights)
         if average:  # Rising and falling edges are equally frequent.
             return count @ table.real / count.sum()
-        kernels = table[position]
         # A falling edge moves the voltage the other way.
-        kernels[steps < 0] = kernels[steps < 0].conj()
-        return kernels
+        return _Kernels(np.concatenate([table, table.conj()]), position + needed.size * (steps < 0))
 
-    def _by_symbol(self, states):
+    def _by_symbol(self, half):
         """Add up the states with the same value of the sampled symbol."""
-        sampled = self.tx.state_symbols[:, -self.tx.first]
-        return np.array([states[sampled == value].sum(axis=0) for value in self.tx.symbols]) * self.tx.symbols.size
+        sampled = self.tx.now[:len(half)]
+        sums = np.array([half[sampled == value].sum(axis=0) for value in self.tx.symbols])
+        return (sums + sums[::-1].conj()) * self.tx.symbols.size
 
     def _with_states(self, grid, kept, moved):
         """NRZ: the level depends on both neighbors, so all symbols are linked."""
         tx, size = self.tx, self.tx.symbols.size
-        used = [*kept, *moved, 0]
+        used, half = [*kept, *moved, 0], tx.states // 2
 
-        def kernels(index):
+        def newest(index):
             _, held, dfe = kept.get(index, (0.0, 0.0, 0.0))
-            jitter = self._jitter_kernels(grid, moved[index]) if index in moved else None
-            return grid.shifts(tx.level * held - tx.now * dfe), jitter
+            return grid.shifts(tx.level[:half] * held - tx.now[:half] * dfe)
 
-        past = np.full((tx.states, grid.used), 1.0 / tx.states, dtype=complex)
+        jitter = {index: self._jitter_kernels(grid, change) for index, change in moved.items()}
+        past = np.full((half, grid.used), 1.0 / tx.states, dtype=complex)
         for index in range(min(used), 1):
-            past = _forward(past, *kernels(index), size)
-        future = np.ones((tx.states, grid.used), dtype=complex)
+            kernels = jitter[index].for_forward(_ALL, size) if index in jitter else None
+            past = _forward(past, newest(index), kernels, size)
+        future = np.ones((half, grid.used), dtype=complex)
         for index in range(max(used), 0, -1):
-            future = _backward(future, *kernels(index), size)
+            kernels = jitter[index].for_backward(_ALL) if index in jitter else None
+            future = _backward(future, newest(index), kernels, size)
         return self._by_symbol(past * future)
 
     def _linear(self, grid, kept, moved):
@@ -357,21 +412,33 @@ class _Calculation:
             return sampled * _far_transform(grid, tx.symbols, weights.values())
 
         first, last = min(*moved, 0), max(*moved, 1)
-        start = np.ones((tx.states, grid.used), dtype=complex) / tx.states
-        for position in range(tx.count - 1):
-            weight = weights.pop(first - 1 + tx.first + position, 0.0)
-            start = start * grid.shifts(tx.state_symbols[:, position] * weight)
+        # One row for each value of a symbol, and for each state the row that belongs to it.
+        half = tx.states // 2
+        rows = np.searchsorted(tx.symbols, tx.state_symbols[:half])
+        oldest = [
+            grid.shifts(tx.symbols * weights.pop(first - 1 + tx.first + position, 0.0))
+            for position in range(tx.count - 1)
+        ]
+        newest = {index: grid.shifts(tx.symbols * weights.pop(index + tx.last, 0.0)) for index in range(first, last + 1)}
+        jitter = {index: self._jitter_kernels(grid, change) for index, change in moved.items()}
 
-        def kernels(index):
-            jitter = self._jitter_kernels(grid, moved[index]) if index in moved else None
-            return grid.shifts(tx.symbols * weights.pop(index + tx.last, 0.0)), jitter
+        # There are up to 1024 windows. A few frequencies at a time fit into the fast memory of the processor.
+        result = np.empty((size, grid.used), dtype=complex)
+        for begin in range(0, grid.used, _BLOCK):
+            bins = slice(begin, min(begin + _BLOCK, grid.used))
 
-        past, future = start, np.ones((tx.states, grid.used), dtype=complex)
-        for index in range(first, 1):
-            past = _forward(past, *kernels(index), size)
-        for index in range(last, 0, -1):
-            future = _backward(future, *kernels(index), size)
-        return self._by_symbol(past * future) * _far_transform(grid, tx.symbols, weights.values())
+            past = np.full((half, bins.stop - bins.start), 1.0 / tx.states, dtype=complex)
+            for position, table in enumerate(oldest):
+                past *= table[:, bins][rows[:, position]]
+            for index in range(first, 1):
+                kernels = jitter[index].for_forward(bins, size) if index in jitter else None
+                past = _forward(past, newest[index][:, bins][rows[:, -1]], kernels, size)
+            future = np.ones_like(past)
+            for index in range(last, 0, -1):
+                kernels = jitter[index].for_backward(bins) if index in jitter else None
+                future = _backward(future, newest[index][:, bins][rows[:, -1]], kernels, size)
+            result[:, bins] = self._by_symbol(past * future)
+        return result * _far_transform(grid, tx.symbols, weights.values())
 
 
 def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=False):

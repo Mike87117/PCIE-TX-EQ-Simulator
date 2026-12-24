@@ -35,6 +35,13 @@ def simple_channel(wave, alpha=0.08):
     if work.size == 0:
         return out
 
+    if work.dtype == np.float64:
+        # The same operations on Python numbers, which are several times faster than array elements.
+        alpha, last = float(alpha), float(work[0])
+        out[0] = last
+        out[1:] = [last := last + alpha * (value - last) for value in work[1:].tolist()]
+        return out
+
     out[0] = work[0]
     for i in range(1, len(work)):
         out[i] = out[i - 1] + alpha * (work[i] - out[i - 1])

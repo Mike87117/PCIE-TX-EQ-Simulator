@@ -1,6 +1,7 @@
 """Automatic receiver settings, shared by the Auto buttons and the preset comparison."""
 
 from dataclasses import replace
+from functools import lru_cache
 
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_response import measure_channel_response
@@ -27,7 +28,16 @@ DFE_TRAINING_BITS = 512
 def measure_config_channel(config):
     """Measure the response of the channel that a simulation config uses."""
     channel = config.channel or ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
-    return measure_channel_response(channel, config.spb)
+    return _measure_channel(channel, config.spb)
+
+
+@lru_cache(maxsize=4)
+def _measure_channel(channel, spb):
+    """The search and the comparisons need the same response many times, so it must not be changed."""
+    response = measure_channel_response(channel, spb)
+    for values in (response.time_ui, response.impulse, response.frequency, response.gain_db):
+        values.setflags(write=False)
+    return response
 
 
 def auto_sampling_phase(config):
