@@ -11,7 +11,7 @@ from pcie_eq import statistical_eye
 from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_response import HALF_SPAN
-from pcie_eq.crosstalk import FAR_END, NEAR_END, Crosstalk
+from pcie_eq.crosstalk import FAR_END, NEAR_END, Crosstalk, worst_crosstalk
 from pcie_eq.gui.channel_menu import build_reflection_channel
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
@@ -321,6 +321,83 @@ def test_values_from_before_the_faster_calculation(config, target, expected):
     for index, values in enumerate(expected):
         found = eye.opening(index, target)
         assert (found.threshold, found.height, found.width_ui) == pytest.approx(values, abs=1e-5)
+
+
+def _ring(weights, size):
+    """Turn {delay in symbols: weight} into factors for the Fourier transform of a ring of symbols."""
+    table = np.zeros(size)
+    for delay, weight in weights.items():
+        table[delay % size] += weight
+    return np.fft.rfft(table)
+
+
+def _simulate_nrz_samples(config, stage, phase, size, random):
+    """Return the sent bits and the samples of a ring of bits. error_bursts.py does the same for PAM4."""
+    def equalize(wave):
+        return wave if stage == "Channel" else apply_ctle(wave, config.ctle_gain, config.ctle_alpha, None, SPB)
+
+    step = np.concatenate([[0.0], np.cumsum(equalize(measure_config_channel(config).impulse))])
+    times, time = np.arange(step.size) - HALF_SPAN, phase + 1
+    reach = HALF_SPAN // SPB - 4
+    held = {k: step[HALF_SPAN + time + SPB * k] - step[HALF_SPAN + time + SPB * (k - 1)] for k in range(-reach, reach)}
+    bits = 2.0 * random.randint(2, size=size) - 1
+    levels = tx_eq_levels(np.concatenate([bits[-1:], bits, bits[:1]]), config.pre_db, config.de_db)[1:-1]
+    total = np.fft.rfft(levels) * _ring(held, size)
+    if stage == "DFE":
+        total -= np.fft.rfft(bits) * _ring(dict(enumerate(config.dfe_taps, start=1)), size)
+    if config.crosstalk is not None:
+        weights = worst_crosstalk(config, stage != "Channel")[0]
+        total += np.fft.rfft(2.0 * random.randint(2, size=size) - 1) * _ring(dict(enumerate(weights)), size)
+    samples = np.fft.irfft(total, size)
+    unit = np.zeros(2 * HALF_SPAN)
+    unit[HALF_SPAN] = 1.0
+    # One sample cannot show that the noise of neighboring samples is related.
+    samples += config.noise_rms * np.sqrt(np.sum(equalize(unit) ** 2)) * random.standard_normal(size)
+    moves = config.jitter_rms * SPB * random.standard_normal(size)
+    edges = levels - np.roll(levels, 1)
+    for age in range(-4, 25):
+        still = time + SPB * age
+        samples += np.roll(edges * (np.interp(still - moves, times, step) - np.interp(still, times, step)), age)
+    return bits, samples
+
+
+@pytest.mark.parametrize("settings, stage, phase", [
+    (dict(pre_db=3.5, de_db=-6.0, channel_alpha=0.05, noise_rms=0.06), "CTLE", 24),
+    (dict(pre_db=0.0, de_db=-3.5, channel_alpha=0.08, noise_rms=0.03, jitter_rms=0.05), "Channel", 20),
+    (dict(pre_db=1.9, de_db=0.0, channel_alpha=0.06, noise_rms=0.05, jitter_rms=0.03, ctle_gain=0.5,
+          dfe_taps=[0.15, 0.05, 0.0]), "DFE", 24),
+    (dict(pre_db=2.5, de_db=-3.5, channel_alpha=0.05, noise_rms=0.03, jitter_rms=0.02, ctle_gain=0.5,
+          crosstalk=Crosstalk(NEAR_END, 0.08)), "CTLE", 24),
+], ids=["noise", "jitter", "DFE", "crosstalk"])
+def test_nrz_agrees_with_millions_of_bits(settings, stage, phase):
+    config, size, random = replace(NRZ, **settings), 2 ** 17, np.random.RandomState(6)
+    eye = calculate_statistical_eye(config, stage, phase, only_sampling_point=True)
+    rates = eye.errors[0, 0]
+    # Moving the threshold up from the middle of the eye makes errors frequent enough to count.
+    start = eye.threshold_index(0)
+    columns = [start + int(np.searchsorted(rates[start:], rate)) for rate in (1e-4, 1e-3, 1e-2)]
+    wrong, blocks = np.zeros(len(columns)), 16
+    for _ in range(blocks):
+        bits, samples = _simulate_nrz_samples(config, stage, phase, size, random)
+        wrong += [np.count_nonzero((samples > eye.voltage[column]) != (bits > 0)) for column in columns]
+    for column, count, tolerance in zip(columns, wrong, (0.25, 0.1, 0.05)):
+        assert count / (blocks * size) == pytest.approx(rates[column], rel=tolerance)
+
+
+@pytest.mark.parametrize("settings, stage, phase", [
+    (dict(pre_db=3.5, de_db=0.0, channel_alpha=0.058, jitter_rms=0.03, ctle_gain=0.5), "CTLE", 24),
+    (dict(pre_db=0.0, de_db=-9.5, channel_alpha=0.086, jitter_rms=0.03, crosstalk=Crosstalk(FAR_END, 0.04)), "CTLE", 20),
+    (dict(pre_db=3.5, de_db=-6.0, channel_alpha=0.06, noise_rms=0.01, dfe_taps=TAPS), "DFE", 24),
+], ids=["jitter", "crosstalk", "noise"])
+def test_nrz_agrees_with_a_very_fine_calculation(settings, stage, phase, monkeypatch):
+    def heights():
+        eye = calculate_statistical_eye(replace(NRZ, **settings), stage, phase, only_sampling_point=True)
+        return [eye.opening(0, target).height for target in (1e-4, 1e-9, 1e-12)]
+
+    normal = heights()
+    monkeypatch.setitem(statistical_eye._GRID, "NRZ", 65536)
+    monkeypatch.setattr(statistical_eye, "_EDGE_SIZES", 4096)
+    assert normal[-1] > 0.05 and normal == pytest.approx(heights(), abs=0.008)
 
 
 @pytest.mark.parametrize("settings", [
