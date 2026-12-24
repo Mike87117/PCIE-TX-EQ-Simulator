@@ -13,7 +13,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
-from pcie_eq.gui.channel_menu import ChannelMenu
+from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
@@ -184,7 +184,7 @@ def build_nrz_tab(owner):
     tx_layout.addLayout(owner.slider_cm1["layout"])
     tx_layout.addLayout(owner.slider_cp1["layout"])
     tx_layout.addLayout(owner.slider_alpha["layout"])
-    owner.channel_menu = ChannelMenu(owner, owner.slider_alpha, "NRZ Channel")
+    owner.channel_menu = ChannelMenu(owner, owner.slider_alpha, "NRZ Channel", NRZ_RATES)
     owner.channel_menu.changed.connect(owner.on_channel_menu_change)
     owner.channel_menu.released.connect(owner.on_slider_released)
     tx_layout.addWidget(owner.channel_menu)

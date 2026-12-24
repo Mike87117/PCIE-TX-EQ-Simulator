@@ -13,7 +13,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
-from pcie_eq.gui.channel_menu import ChannelMenu
+from pcie_eq.gui.channel_menu import PAM4_RATES, ChannelMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
 
@@ -176,7 +176,7 @@ def build_pam4_tab(owner):
     tx_layout.addLayout(owner.pam4_slider_cm1["layout"])
     tx_layout.addLayout(owner.pam4_slider_cp1["layout"])
     tx_layout.addLayout(owner.pam4_slider_alpha["layout"])
-    owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel")
+    owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel", PAM4_RATES)
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     tx_layout.addWidget(owner.pam4_channel_menu)
 

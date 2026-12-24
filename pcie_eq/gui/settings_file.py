@@ -12,17 +12,19 @@ import os
 import numpy as np
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
+from pcie_eq.touchstone import MAX_POINTS, check_s21, s21_to_impulse
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
 
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 4
-MAX_FILE_BYTES = 2_000_000
+VERSION = 5
+# Two S-parameter files with the most points need about 5 MB.
+MAX_FILE_BYTES = 10_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
 # Symbols are stored as the digits 0 to 3, from the lowest level to the highest.
@@ -108,13 +110,55 @@ def _impulse(value, name):
     return {**impulse, "zero_index": int(impulse["zero_index"]), "values": tuple(values)}
 
 
-_CHANNEL = _section({
-    "model": _choice(LOWPASS, LOSSLESS, REFLECTION, CUSTOM),
-    "lowpass_alpha": _number(0.001, 0.3),
-    "reflection": _number(-0.5, 0.5),
-    "reflection_delay_ui": _number(1.0, 16.0),
-    "custom_impulse": _impulse,
-})
+def _number_list(low, high):
+    def check(values, name):
+        if type(values) is not list or len(values) > MAX_POINTS:
+            raise ValueError(f"{name} must be a list of at most {MAX_POINTS} numbers.")
+        return [_number(low, high)(number, f"{name}[{i}]") for i, number in enumerate(values)]
+    return check
+
+
+def _s_parameters(value, name):
+    """Loaded S-parameters, or None."""
+    if value is None:
+        return None
+    if type(value) is dict and type(value.get("file_name")) is not str:
+        raise ValueError(f"{name}.file_name must be a text.")
+    stored = _section({
+        "file_name": lambda text, _: _plain(text, 255),
+        "frequency_hz": _number_list(0.0, 1e13),
+        "s21_real": _number_list(-2.0, 2.0),
+        "s21_imag": _number_list(-2.0, 2.0),
+    })(value, name)
+    if not len(stored["frequency_hz"]) == len(stored["s21_real"]) == len(stored["s21_imag"]):
+        raise ValueError(f"The lists in {name} must have equal lengths.")
+    return stored
+
+
+def _channel(rates):
+    section = _section({
+        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, CUSTOM, TOUCHSTONE),
+        "lowpass_alpha": _number(0.001, 0.3),
+        "reflection": _number(-0.5, 0.5),
+        "reflection_delay_ui": _number(1.0, 16.0),
+        "custom_impulse": _impulse,
+        "data_rate": _choice(*rates),
+        "s_parameters": _s_parameters,
+    })
+
+    def check(value, name):
+        channel = section(value, name)
+        stored = channel["s_parameters"]
+        if stored is not None:
+            try:
+                data = check_s21(stored["frequency_hz"], np.array(stored["s21_real"]) + 1j * np.array(stored["s21_imag"]))
+                s21_to_impulse(data, rates[channel["data_rate"]], SPB)
+            except ValueError as error:
+                raise ValueError(f"{name}.s_parameters: {error}") from None
+        return channel
+    return check
+
+
 _CHECK_FILE = _section({
     "format": lambda value, _: value,
     "version": lambda value, _: value,
@@ -124,7 +168,7 @@ _CHECK_FILE = _section({
         "mode": _choice("db", "tap", "preset"),
         "c_minus1": _number(-0.3, 0.0),
         "c_plus1": _number(-0.3, 0.0),
-        "channel": _CHANNEL,
+        "channel": _channel(NRZ_RATES),
         "noise_rms": _number(0.0, 0.2),
         "jitter_rms_ui": _number(0.0, 0.1),
         "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
@@ -139,7 +183,7 @@ _CHECK_FILE = _section({
         "c_minus2": _number(0.0, 0.25),
         "c_minus1": _number(-0.3, 0.0),
         "c_plus1": _number(-0.25, 0.0),
-        "channel": _CHANNEL,
+        "channel": _channel(PAM4_RATES),
         "noise_rms": _number(0.0, 0.2),
         "jitter_rms_ui": _number(0.0, 0.1),
         "eye_mode": _choice("raw", "centered"),
@@ -167,6 +211,13 @@ def check_settings(data, window):
     if data["version"] < 4 and type(data.get("pam4")) is dict:
         receiver = {"rx_view": RX_VIEWS[0], "ctle_boost": 0.0, "dfe_taps": [0.0, 0.0, 0.0]}
         data = {**data, "pam4": {**data["pam4"], **receiver}}
+    # S-parameter channels were added in version 5.
+    if data["version"] < 5:
+        for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
+            tab = data.get(section)
+            if type(tab) is dict and type(tab.get("channel")) is dict:
+                channel = {**tab["channel"], "data_rate": rate, "s_parameters": None}
+                data = {**data, section: {**tab, "channel": channel}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -296,7 +347,7 @@ class SettingsFileMixin:
     def load_settings(self, path):
         """Load a settings file. On failure nothing changes and OSError or ValueError is raised."""
         if os.path.getsize(path) > MAX_FILE_BYTES:
-            raise ValueError("The file is larger than 2 MB.")
+            raise ValueError("The file is larger than 10 MB.")
         try:
             with open(path, encoding="utf-8-sig") as file:
                 data = json.load(file)

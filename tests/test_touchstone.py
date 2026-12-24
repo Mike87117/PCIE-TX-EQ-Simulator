@@ -1,0 +1,245 @@
+"""Reading .s2p files and turning S21 into an impulse response."""
+
+import ast
+import inspect
+
+import numpy as np
+import pytest
+
+import pcie_eq.touchstone as touchstone
+from pcie_eq.channel_config import ChannelConfig, apply_channel
+from pcie_eq.channel_response import measure_channel_response
+from pcie_eq.touchstone import check_s21, load_touchstone, s21_to_impulse
+
+RATE = 32e9
+SPB = 32
+FREQUENCY = np.arange(1, 5001) * 10e6
+DATA = [(k + 1, 0.5 - 0.01 * k, 0.1 * (k % 3 - 1)) for k in range(12)]
+
+
+def line_s21(frequency, loss_db=15.0, delay=3e-9, dc=0.98):
+    """A causal lossy line with half conductor and half dielectric loss at 16 GHz."""
+    f = np.maximum(np.asarray(frequency, dtype=float), 1.0) / 16e9
+    half = loss_db / 8.686 / 2
+    loss = half * (1 + 1j) * np.sqrt(f) + half * f * (1 - 2j / np.pi * np.log(f))
+    return dc * np.exp(-loss - 2j * np.pi * np.asarray(frequency) * delay)
+
+
+def _convert(s21, frequency=FREQUENCY, rate=RATE):
+    return s21_to_impulse(check_s21(frequency, s21(frequency)), rate, SPB)
+
+
+def _channel(source):
+    return ChannelConfig(mode="impulse_response", impulse_source=source)
+
+
+# ---------- Reading ----------
+
+@pytest.fixture
+def load(tmp_path):
+    def _load(text, name="channel.s2p", encoding="utf-8"):
+        path = tmp_path / name
+        path.write_bytes(text.encode(encoding))
+        return load_touchstone(path)
+    return _load
+
+
+def _rows(pair=lambda a, b: f"{a} {b}", order="21_12"):
+    """S21 as given, with other values in S11, S12 and S22 that must not be used."""
+    lines = []
+    for f, a, b in DATA:
+        cells = ["0.01 0.02", pair(a, b), "0.03 0.04", "0.05 0.06"]
+        if order == "12_21":
+            cells[1], cells[2] = cells[2], cells[1]
+        lines.append(f"{f} {' '.join(cells)}")
+    return "\n".join(lines) + "\n"
+
+
+EXPECTED = np.array([a + 1j * b for _, a, b in DATA])
+
+
+def _polar(a, b):
+    return f"{abs(a + 1j * b):.12f} {np.degrees(np.angle(a + 1j * b)):.10f}"
+
+
+def _decibels(a, b):
+    return f"{20 * np.log10(abs(a + 1j * b)):.12f} {np.degrees(np.angle(a + 1j * b)):.10f}"
+
+
+@pytest.mark.parametrize("option, pair, unit", [
+    ("# GHz S RI R 50", None, 1e9),
+    ("# mhz s ri r 85", None, 1e6),
+    ("#ri KHZ", None, 1e3),
+    ("# R 50 S MA HZ", _polar, 1.0),
+    ("# GHZ S DB R 42.5 42.5", _decibels, 1e9),
+    ("#", _polar, 1e9),
+])
+def test_option_line_units_formats_and_defaults(load, option, pair, unit):
+    data = load(f"! comment\n\n{option} ! note\n" + (_rows(pair) if pair else _rows()))
+    np.testing.assert_allclose(data.frequency_hz, np.arange(1, 13) * unit)
+    np.testing.assert_allclose(data.s21, EXPECTED, atol=1e-8)
+
+
+def test_comments_encodings_and_later_option_lines(load):
+    text = "! 量測通道\n# GHz S RI R 50\n! freq\n" + _rows().replace("\n", " ! note\n", 3) + "# MHz S DB R 1\n"
+    np.testing.assert_allclose(load(text, encoding="cp950").s21, EXPECTED, atol=1e-8)
+
+
+def test_noise_parameters_are_ignored(load):
+    data = load("# GHz S RI R 50\n" + _rows() + "! noise\n4 .7 .64 69 .38\n18 2.7 .46 -33 .40\n")
+    assert data.frequency_hz.size == 12
+
+
+def _version_2(order="21_12", extra="", body=None):
+    return (
+        "! new format\n[Version] 2.0\n# GHz S RI R 50\n[Number of Ports] 2\n"
+        f"[Two-Port Data Order] {order}\n[Number of Frequencies] 12\n{extra}"
+        f"[Network Data]\n{body or _rows(order=order)}[Noise Data]\n1 2 3 4 5\n[End]\n"
+    )
+
+
+@pytest.mark.parametrize("order", ["21_12", "12_21"])
+def test_version_2_states_the_port_order(load, order):
+    extra = "[Reference]\n85\n85\n[Matrix Format] Full\n[Begin Information]\nvendor text 1 2\n[Tool] x\n[End Information]\n"
+    np.testing.assert_allclose(load(_version_2(order, extra)).s21, EXPECTED, atol=1e-8)
+
+
+def test_version_2_data_may_be_wrapped(load):
+    wrapped = "\n".join(_rows().split()) + "\n"
+    np.testing.assert_allclose(load(_version_2(body=wrapped), "channel.ts").s21, EXPECTED, atol=1e-8)
+
+
+GOOD = "# GHz S RI R 50\n" + _rows()
+
+
+@pytest.mark.parametrize("text, message", [
+    ("", "no option line"),
+    ("# GHz S RI R 50\n", "no network data"),
+    (_rows(), "before the option line"),
+    (GOOD.replace(" S ", " Z "), "Z-parameters"),
+    (GOOD.replace("RI", "XY"), "'XY', which is not known"),
+    (GOOD.replace("R 50", "R 0"), "must be a positive number"),
+    (GOOD.replace("R 50", "R"), "must be a positive number"),
+    (GOOD.replace("R 50", "R 50 75"), "different reference"),
+    (GOOD + "13 0.1 0.2\n", "Line 14 has 3 numbers"),
+    (GOOD + "13 0 0 oops 0 0 0 0 0\n", "Line 14 is not numeric"),
+    (GOOD + "13 0 0 nan 0 0 0 0 0\n", "not finite"),
+    (GOOD + "12 0 0 0.1 0 0 0 0 0\n", "must increase"),
+    (GOOD.replace("\n1 ", "\n-1 "), "0 or more"),
+    ("\n".join(GOOD.splitlines()[:8]), "7 frequency points"),
+    (GOOD + "13 0 0 1.2 0 0 0 0 0\n", "S21 is 1.2 at 13 GHz"),
+    (GOOD.replace("RI", "DB"), "Check the format"),
+    ("# GHz S RI R 50\n" + "".join(f"{k} 1 0 0 0 1 0 0 0\n" for k in range(1, 13)), "S21 is zero"),
+    ("[Version 2.0\n" + GOOD, "not a valid keyword"),
+    (_version_2().replace("Ports] 2", "Ports] 4"), "Only two-port"),
+    (_version_2("natural"), "must be 21_12 or 12_21"),
+    (_version_2(extra="[Matrix Format] Lower\n"), "Matrix Format"),
+    (_version_2(extra="[Mixed-Mode Order] D2,1 C2,1\n"), "Mixed-mode"),
+    (_version_2(extra="[Reference] 50 75\n"), "different reference"),
+    (_version_2(body=_rows() + "13 0 0\n"), "middle of a frequency point"),
+])
+def test_bad_files_are_explained(load, text, message):
+    with pytest.raises(ValueError) as error:
+        load(text)
+    assert message in str(error.value)
+
+
+def test_wrong_file_kinds_are_rejected(load, monkeypatch):
+    with pytest.raises(ValueError, match=r"\.s4p file"):
+        load(GOOD, "channel.S4P")
+    monkeypatch.setattr(touchstone, "MAX_FILE_BYTES", 10)
+    with pytest.raises(ValueError, match="larger than"):
+        load(GOOD)
+
+
+# ---------- Conversion ----------
+
+@pytest.mark.parametrize("delay", [0.0, 1.3e-9, 4.0007e-9])
+def test_pure_delay_is_a_lossless_channel(delay):
+    source = _convert(lambda f: np.exp(-2j * np.pi * f * delay), np.arange(0, 11001) * 10e6)
+    response = measure_channel_response(_channel(source))
+    assert np.abs(response.gain_db[response.frequency <= 0.5]).max() < 0.02
+    assert np.argmax(np.abs(response.impulse)) == np.argmin(np.abs(response.time_ui))
+    wave = np.repeat(np.random.RandomState(0).choice([-1.0, 1.0], 100), SPB)
+    shown = apply_channel(wave, _channel(source)).values.reshape(-1, SPB)[2:-2, SPB // 2]
+    np.testing.assert_allclose(shown, wave[::SPB][2:-2], atol=0.02)
+
+
+@pytest.mark.parametrize("loss_db", [5, 15, 30])
+@pytest.mark.parametrize("frequency", [
+    FREQUENCY,
+    300e3 + np.arange(5000) * 9.9e6,
+    np.geomspace(1e6, 50e9, 3000),
+    np.concatenate([[0.0], FREQUENCY[4::5]]),
+], ids=["regular", "offset", "logarithmic", "with DC"])
+def test_gain_follows_the_file_up_to_nyquist(loss_db, frequency):
+    def s21(f):
+        return line_s21(f, loss_db)
+    response = measure_channel_response(_channel(_convert(s21, frequency)))
+    checked = (response.frequency > 0.02) & (response.frequency <= 0.5)
+    expected = 20 * np.log10(np.abs(s21(response.frequency[checked] * RATE)))
+    np.testing.assert_allclose(response.gain_db[checked], expected, atol=0.12)
+    assert response.nyquist_loss_db == pytest.approx(loss_db - 20 * np.log10(0.98), abs=0.004 * loss_db)
+
+
+@pytest.mark.parametrize("loss_db", [10, 20, 30])
+def test_waveform_matches_a_direct_frequency_domain_calculation(loss_db):
+    """Independent reference: a repeating pattern, multiplied by S21 at its own harmonics."""
+    wave = np.repeat(np.random.RandomState(1).choice([-1.0, 1.0], 512), SPB)
+    measured = apply_channel(wave, _channel(_convert(lambda f: line_s21(f, loss_db)))).values
+    harmonics = np.fft.rfftfreq(wave.size, 1 / (RATE * SPB))
+    fade = np.clip((harmonics - 25e9) / 25e9, 0, 1)
+    gain = np.where(harmonics > 0, line_s21(harmonics, loss_db), 0.98) * (0.5 + 0.5 * np.cos(np.pi * fade))
+    # A finer time grid allows an alignment to a small part of a sample.
+    fine = np.fft.irfft(np.fft.rfft(wave) * gain, 8 * wave.size) * 8
+    late = np.arange(300 * SPB, 500 * SPB)
+    errors = []
+    for shift in range(int(3e-9 * RATE * SPB * 8) - 32, int(3e-9 * RATE * SPB * 8) + 1200):
+        difference = measured[late] - fine[(late * 8 + shift) % fine.size]
+        errors.append(np.std(difference))
+    assert min(errors) < 0.001
+
+
+def test_data_rate_moves_the_nyquist_frequency():
+    for rate, loss in ((32e9, 15.0), (16e9, None), (8e9, None)):
+        source = _convert(line_s21, rate=rate)
+        expected = -20 * np.log10(abs(line_s21(np.array([rate / 2]))[0]))
+        assert loss is None or expected == pytest.approx(loss, abs=0.2)
+        assert measure_channel_response(_channel(source)).nyquist_loss_db == pytest.approx(expected, abs=0.02)
+
+
+def test_missing_dc_is_extrapolated():
+    without = sum(_convert(line_s21).values)
+    given = sum(_convert(line_s21, np.concatenate([[0.0], FREQUENCY])).values)
+    assert without == pytest.approx(given, abs=0.01)
+
+
+def test_inverted_channel_stays_inverted():
+    normal, inverted = _convert(line_s21), _convert(lambda f: -line_s21(f))
+    np.testing.assert_allclose(inverted.values, -np.array(normal.values), atol=1e-12)
+
+
+@pytest.mark.parametrize("frequency, rate, message", [
+    (FREQUENCY, 100e9, "ends at 50 GHz. This data rate needs 75 GHz"),
+    (np.arange(100, 5001) * 10e6, 16e9, "starts at 1 GHz. This data rate needs 0.8 GHz"),
+    (np.arange(1, 51) * 1.5e9, 32e9, "too large"),
+    (100e6 + np.arange(100) * 499e6, 32e9, "too large"),
+])
+def test_unsuitable_data_is_refused(frequency, rate, message):
+    with pytest.raises(ValueError) as error:
+        _convert(line_s21, frequency, rate)
+    assert message in str(error.value)
+
+
+def test_late_echo_beyond_the_period_is_refused():
+    def s21(f):
+        return line_s21(f, 5) * (0.75 + 0.2 * np.exp(-2j * np.pi * f * 6e-9))
+    assert _convert(s21).values
+    with pytest.raises(ValueError, match="lasts longer"):
+        _convert(s21, FREQUENCY[14::15])
+
+
+def test_core_does_not_import_the_gui():
+    tree = ast.parse(inspect.getsource(touchstone))
+    names = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    assert not any("gui" in name or "PyQt" in name for name in names)

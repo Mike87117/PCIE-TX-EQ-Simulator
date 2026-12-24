@@ -10,7 +10,8 @@ This project is for learning core concepts, not for compliance testing, preset c
 
 - **PCIe Gen1~5 NRZ TX EQ**: Visualization of Preshoot, De-emphasis, Boost dB, and tap coefficients (`C-1 / C0 / C+1`) with Presets 0~10.
 - **NRZ Test Patterns**: Random, PRBS7/9/15/23/31, alternating, 8-bit long run, single-bit pulse, and single transition. The simulator sends 512 bits, so PRBS15 and longer show only the start of the sequence. The pulse and transition patterns are for viewing the waveform; their eye values rest on a single event.
-- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, or a custom impulse response from a CSV file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings. **View Channel** shows the impulse response, the gain against frequency, the loss at Nyquist, and the pulse cursors.
+- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, a custom impulse response from a CSV file, or S-parameters from a `.s2p` file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings. **View Channel** shows the impulse response, the gain against frequency, the loss at Nyquist, and the pulse cursors.
+- **S-parameter Channels**: Loads S21 from a two-port Touchstone file (`.s2p`) and uses it at the selected data rate. The file must reach at least 0.75 times the symbol rate. Differential `.s4p` files are not supported. See [the conversion notes](docs/TOUCHSTONE_CHANNEL.md).
 - **Noise & Jitter**: White Gaussian noise at the receiver input and random jitter on the transmitted edges, set separately for NRZ and PAM4 and off by default. Equal settings always give the same result. Errors are counted over one 512-symbol sequence, so they are not an error rate.
 - **NRZ CTLE**: High-frequency boost visualization model for continuous-time linear equalization.
 - **NRZ Sampling Phase**: Adjustable from 0 to 0.969 UI. **Auto** finds the largest eye height after CTLE. The eye, DFE, and cursors all use the same phase.
@@ -96,6 +97,6 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 
 - **Not a Compliance Tool**: This software does NOT perform PCI-SIG compliance certification, SigTest, or Seasim evaluation.
 - **Preset 10 Is Clipped**: Its -9.5 dB de-emphasis target exceeds the simulator's 0.3 tap limit, so the waveform uses about -7.96 dB. The status panel shows both values.
-- **Simplified Channel**: Channel loss is modeled using a simple first-order low-pass filter, not Touchstone S-parameter matrices or empirical loss curves.
+- **Simplified Channel**: The default channel is a simple first-order low-pass filter, not an empirical loss curve. A loaded `.s2p` file adds only its S21: source and load are assumed to be matched, and there is no crosstalk or package model.
 - **Teaching CTLE & DFE Models**: CTLE is a simplified high-frequency boost model, and DFE is a manual symbol-rate model (not adaptive LMS).
 - **Approximate Visualization Metrics**: Eye height, eye margin, and PAM4 eye openings are visual approximations for learning. Eye heights compare samples grouped by the sent symbols and leave out the worst 5% of each group, so 0 or less means a closed eye, and an open eye can still have a few errors. They do NOT represent compliance-grade Eye Width, Bathtub curves, BER/SER models, or formal PCIe reference receiver metrics.
