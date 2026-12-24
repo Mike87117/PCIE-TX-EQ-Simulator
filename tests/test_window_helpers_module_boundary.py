@@ -20,6 +20,7 @@ from PyQt5.QtCore import Qt
 
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
+from pcie_eq.gui.settings_file import SettingsFileMixin
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from pcie_eq.gui.window import PCIeTxEqSimulator
 
@@ -103,10 +104,11 @@ def test_window_helpers_ast_no_forbidden_imports():
 
 def test_pcietxeqsimulator_mro():
     """Verify PCIeTxEqSimulator MRO leading prefix and WindowUiHelpersMixin position."""
-    assert PCIeTxEqSimulator.__mro__[:4] == (
+    assert PCIeTxEqSimulator.__mro__[:5] == (
         PCIeTxEqSimulator,
         NrzControllerMixin,
         Pam4ControllerMixin,
+        SettingsFileMixin,
         WindowUiHelpersMixin,
     )
     assert QMainWindow in PCIeTxEqSimulator.__mro__

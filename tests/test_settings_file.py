@@ -1,0 +1,328 @@
+"""Saving the window's settings to a file and loading them again."""
+
+import copy
+import json
+import sys
+
+import numpy as np
+import pytest
+from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+from main import PCIeTxEqSimulator
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, REFLECTION
+from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.settings_file import collect_settings
+from pcie_eq.impulse_csv import MAX_SAMPLES
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv)
+    yield app
+
+
+@pytest.fixture
+def make_window(qapp):
+    windows = []
+
+    def make():
+        window = PCIeTxEqSimulator()
+        window.show()
+        windows.append(window)
+        return window
+
+    yield make
+    for window in windows:
+        window.close()
+
+
+@pytest.fixture
+def win(make_window):
+    return make_window()
+
+
+def _shown(win):
+    """Everything the user can see: control values, status texts and plotted data."""
+    rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_phase, win.slider_ctle,
+            win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
+            win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha]
+    combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo]
+    controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
+    for menu in (win.channel_menu, win.pam4_channel_menu):
+        rows += [menu.strength_row, menu.delay_row]
+        combos.append(menu.combo)
+        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden()]
+    controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
+    controls += [combo.currentText() for combo in combos]
+    controls += [(label.text(), value.text()) for label, value in win.status_items.values()]
+    curves = [win.tx_curve, win.ch_curve, win.rx_curve, win.eye_curve,
+              win.pam4_tx_curve, win.pam4_ch_curve, win.pam4_eye_curve]
+    return controls, [np.array(axis, dtype=float) for curve in curves for axis in curve.getOriginalDataset()]
+
+
+def _assert_same(first, second):
+    assert first[0] == second[0]
+    for a, b in zip(first[1], second[1]):
+        # dB values are recalculated from the taps, which can change the last digit.
+        np.testing.assert_allclose(a, b, rtol=0, atol=1e-12)
+
+
+def _change_everything(win, tmp_path):
+    csv = tmp_path / "通道 A.csv"
+    csv.write_text("0.1\n0.6\n0.2\n-0.05\n", encoding="utf-8")
+    win.on_generate_new_waveform()
+    win.slider_cm1["edit"].setText("-0.0512")
+    win.on_edit_change("cm1")
+    win.slider_alpha["slider"].setValue(61)
+    win.channel_menu.load_csv(str(csv))
+    win.channel_menu.combo.setCurrentText(REFLECTION)
+    win.channel_menu.strength_row["slider"].setValue(-150)
+    win.channel_menu.delay_row["slider"].setValue(21)
+    win.slider_phase["slider"].setValue(23)
+    win.slider_ctle["slider"].setValue(350)
+    win.slider_dfe1["edit"].setText("0.1234")
+    win.on_rx_edit_change("dfe1")
+    win.slider_dfe2["slider"].setValue(-37)
+    win.slider_dfe3["slider"].setValue(11)
+    win.rx_view_combo.setCurrentText("CTLE")
+
+    win.on_pam4_generate_new_waveform()
+    win.gen6_preset_combo.setCurrentText("Q6")
+    win.pam4_slider_alpha["slider"].setValue(133)
+    win.pam4_channel_menu.load_csv(str(csv))
+    win.pam4_channel_menu.combo.setCurrentText(CUSTOM)
+    win.pam4_eye_mode_combo.setCurrentText("Common t_center Eye")
+    win.tabs.setCurrentIndex(1)
+
+
+def test_round_trip_restores_everything(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "設定.json")
+    _change_everything(source, tmp_path)
+    source.save_settings(path)
+    target.load_settings(path)
+    _assert_same(_shown(source), _shown(target))
+    assert collect_settings(source) == collect_settings(target)
+    # Hidden values too: the CSV kept behind the reflection model, and the random bits.
+    assert target.channel_menu._custom_channel == source.channel_menu._custom_channel
+    np.testing.assert_array_equal(source.random_bits, target.random_bits)
+    np.testing.assert_array_equal(source.pam4_symbols, target.pam4_symbols)
+    assert target.random_bits.dtype == source.random_bits.dtype
+
+
+def test_loading_defaults_undoes_every_change(make_window, tmp_path):
+    fresh, win = make_window(), make_window()
+    path = str(tmp_path / "default.json")
+    fresh.save_settings(path)
+    _change_everything(win, tmp_path)
+    win.load_settings(path)
+    _assert_same(_shown(fresh), _shown(win))
+    assert win.channel_menu._custom_channel is None
+
+
+@pytest.mark.parametrize("combo, control", [
+    ("preset_combo", "NRZ"), ("gen6_preset_combo", "PAM4"), ("pattern_combo", "pattern"), ("rx_view_combo", "view"),
+])
+def test_every_menu_entry_can_be_saved_and_loaded(make_window, tmp_path, combo, control):
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "entry.json")
+    menu = getattr(source, combo)
+    for index in range(menu.count()):
+        menu.setCurrentIndex(index)
+        source.save_settings(path)
+        target.load_settings(path)
+        _assert_same(_shown(source), _shown(target))
+    if "preset" in combo:
+        # Custom keeps the taps of the last preset.
+        menu.setCurrentText("Custom")
+        source.save_settings(path)
+        target.load_settings(path)
+        _assert_same(_shown(source), _shown(target))
+
+
+def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
+    path = str(tmp_path / "extreme.json")
+    for value in ("minimum", "maximum"):
+        for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_phase, win.slider_ctle, win.slider_dfe1,
+                    win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
+                    win.channel_menu.strength_row, win.channel_menu.delay_row):
+            row["slider"].setValue(getattr(row["slider"], value)())
+        saved = collect_settings(win)
+        win.save_settings(path)
+        win.load_settings(path)
+        assert collect_settings(win) == saved
+
+
+def test_random_bits_survive_behind_another_pattern(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "prbs.json")
+    source.on_generate_new_waveform()
+    source.pattern_combo.setCurrentText("PRBS7")
+    source.save_settings(path)
+    target.load_settings(path)
+    np.testing.assert_array_equal(source.bits, target.bits)
+    target.pattern_combo.setCurrentText(RANDOM_PATTERN)
+    np.testing.assert_array_equal(target.bits, source.random_bits)
+
+
+def test_largest_impulse_fits_in_a_file(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    csv, path = tmp_path / "long.csv", str(tmp_path / "long.json")
+    values = np.random.RandomState(1).uniform(-1, 1, MAX_SAMPLES) / 100
+    csv.write_text("\n".join(map(repr, values.tolist())))
+    for menu in (source.channel_menu, source.pam4_channel_menu):
+        menu.load_csv(str(csv))
+    source.save_settings(path)
+    target.load_settings(path)
+    assert target.channel_menu._custom_channel == source.channel_menu._custom_channel
+
+
+def test_loading_updates_an_open_chart(win, tmp_path):
+    path = str(tmp_path / "chart.json")
+    win.save_settings(path)
+    win.channel_menu.chart_button.click()
+    text = win.channel_menu._chart.cursor_summary.text()
+    win.channel_menu.combo.setCurrentText(LOSSLESS)
+    assert win.channel_menu._chart.cursor_summary.text() != text
+    win.load_settings(path)
+    assert win.channel_menu._chart.cursor_summary.text() == text
+
+
+def test_a_focused_box_does_not_overwrite_loaded_settings(qapp, win, tmp_path):
+    path = str(tmp_path / "focus.json")
+    win.save_settings(path)
+    win.activateWindow()
+    win.slider_ctle["edit"].setFocus()
+    qapp.processEvents()
+    assert win.slider_ctle["edit"].hasFocus()
+    win.slider_ctle["edit"].setText("0.700")
+    win.load_settings(path)
+    win.slider_dfe1["edit"].setFocus()
+    qapp.processEvents()
+    assert win.ctle_boost_current == 0.0
+    assert win.slider_ctle["edit"].text() == "0.000"
+
+
+def test_save_includes_text_still_being_typed(qapp, win, tmp_path):
+    win.activateWindow()
+    win.slider_ctle["edit"].setFocus()
+    qapp.processEvents()
+    win.slider_ctle["edit"].setText("0.700")
+    win.save_settings(str(tmp_path / "typed.json"))
+    assert json.loads((tmp_path / "typed.json").read_text(encoding="utf-8"))["nrz"]["ctle_boost"] == 0.7
+
+
+def _set(*keys, value):
+    def change(data):
+        for key in keys[:-1]:
+            data = data[key]
+        data[keys[-1]] = value
+    return change
+
+
+IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
+
+BAD_CHANGES = {
+    "other format": (_set("format", value="x"), "not a settings file"),
+    "newer version": (_set("version", value=2), "newer version"),
+    "bad version": (_set("version", value=True), "version"),
+    "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
+    "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
+    "section": (_set("pam4", value=[]), "pam4 must be"),
+    "text number": (_set("nrz", "ctle_boost", value="0.1"), "nrz.ctle_boost"),
+    "bool number": (_set("nrz", "ctle_boost", value=True), "nrz.ctle_boost"),
+    "too large": (_set("nrz", "ctle_boost", value=1.01), "from 0 to 1"),
+    "huge integer": (_set("nrz", "ctle_boost", value=10 ** 400), "nrz.ctle_boost"),
+    "NaN": (_set("nrz", "channel", "lowpass_alpha", value=float("nan")), "nrz.channel.lowpass_alpha"),
+    "infinity": (_set("pam4", "c_minus1", value=float("-inf")), "pam4.c_minus1"),
+    "preset": (_set("nrz", "preset", value="Preset 11"), "nrz.preset"),
+    "list choice": (_set("nrz", "preset", value=[]), "nrz.preset"),
+    "wrong taps": (_set("nrz", "preset", value="Preset 5"), 'Set nrz.preset to "Custom"'),
+    "wrong PAM4 taps": (_set("pam4", "preset", value="Q3"), 'Set pam4.preset to "Custom"'),
+    "tap sum": (lambda data: data["nrz"].update(c_minus1=-0.3, c_plus1=-0.3), "0.49"),
+    "short bits": (_set("nrz", "random_bits", value="01"), "512 digits"),
+    "wrong symbol": (_set("pam4", "symbols", value="4" * 512), "one of 0123"),
+    "DFE count": (_set("nrz", "dfe_taps", value=[0.1]), "three numbers"),
+    "DFE range": (_set("nrz", "dfe_taps", value=[0, 0, 0.6]), r"dfe_taps\[2\]"),
+    "impulse type": (_set("nrz", "channel", "custom_impulse", value=5), "custom_impulse"),
+    "impulse name": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "file_name": 1}), "file_name"),
+    "impulse empty": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": []}), "values"),
+    "impulse zero": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": [0, 0]}), "more than 0"),
+    "impulse sum": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": [60, 60]}), "at most 100"),
+    "impulse long": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": [0.001] * 8193}), "8192"),
+    "impulse index": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "zero_index": 2}), "zero_index"),
+    "impulse half": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "zero_index": 0.5}), "zero_index"),
+    # Everything before it is valid, so this shows that checks finish before changes start.
+    "last section": (lambda data: (data["nrz"].update(ctle_boost=0.9), data["pam4"].update(symbols="")), "pam4.symbols"),
+}
+
+
+@pytest.mark.parametrize("name", BAD_CHANGES)
+def test_bad_settings_are_rejected_and_change_nothing(win, tmp_path, name):
+    change, message = BAD_CHANGES[name]
+    _change_everything(win, tmp_path)
+    before = _shown(win)
+    data = copy.deepcopy(collect_settings(win))
+    change(data)
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        win.load_settings(str(path))
+    _assert_same(before, _shown(win))
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"{", b"[]", b"null", b"\xff\xfe\x00", b"[" * 100_000, b"9" * 5000, b" " * 2_000_001,
+], ids=["empty", "cut off", "list", "null", "binary", "deep", "long number", "large"])
+def test_files_that_are_not_settings_are_rejected(win, tmp_path, content):
+    path = tmp_path / "bad.json"
+    path.write_bytes(content)
+    with pytest.raises(ValueError):
+        win.load_settings(str(path))
+
+
+def test_a_file_name_cannot_add_formatting(win, tmp_path):
+    data = collect_settings(win)
+    data["nrz"]["channel"]["custom_impulse"] = {**IMPULSE, "file_name": "<h1>x\n"}
+    path = tmp_path / "name.json"
+    path.write_text(json.dumps(data))
+    win.load_settings(str(path))
+    assert win.channel_menu.file_label.text().startswith("_h1>x_ (")
+
+
+def test_file_menu(win, tmp_path, monkeypatch):
+    path = str(tmp_path / "menu.json")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (path, ""))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text: warnings.append(text))
+
+    win.slider_ctle["slider"].setValue(400)
+    win.action_save_settings.trigger()
+    win.on_reset_all()
+    win.action_open_settings.trigger()
+    assert win.ctle_boost_current == 0.4
+    assert not warnings
+
+    (tmp_path / "menu.json").write_text("{")
+    win.action_open_settings.trigger()
+    assert "Nothing was changed" in warnings.pop()
+    path = str(tmp_path / "missing" / "menu.json")
+    win.action_open_settings.trigger()
+    win.action_save_settings.trigger()
+    assert len(warnings) == 2
+
+    path = ""
+    win.action_open_settings.trigger()
+    win.action_save_settings.trigger()
+    assert len(warnings) == 2
+
+
+def test_prbs_names_in_files_stay_valid():
+    """Renaming a pattern would break saved files. Keep the old name readable if this ever changes."""
+    assert list(NRZ_PATTERNS) == [
+        "PRBS7", "PRBS9", "PRBS15", "PRBS23", "PRBS31",
+        "Alternating (0101)", "Long Run (8 bits)", "Single Bit Pulse", "Single Transition",
+    ]

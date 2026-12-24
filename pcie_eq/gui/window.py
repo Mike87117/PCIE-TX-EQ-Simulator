@@ -21,6 +21,7 @@ from pcie_eq.gui.constants import (
 from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
+from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.patterns import generate_random_nrz_bits
@@ -55,6 +56,7 @@ INITIAL_PATTERN_SEED = 7
 class PCIeTxEqSimulator(
     NrzControllerMixin,
     Pam4ControllerMixin,
+    SettingsFileMixin,
     WindowUiHelpersMixin,
     QMainWindow,
 ):
@@ -69,6 +71,7 @@ class PCIeTxEqSimulator(
         initialize_window_state(self, initial_bits, 2 * initial_bits - 1)
 
         self.init_ui()
+        build_file_menu(self)
         self.full_refresh()
         self.pam4_full_refresh()
 
