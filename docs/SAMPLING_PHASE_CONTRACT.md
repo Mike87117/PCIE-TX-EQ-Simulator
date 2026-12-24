@@ -196,6 +196,8 @@ SPB // 2
 
 until a separately scoped manual-phase or auto-center feature is designed.
 
+> Update 2026-12-24: the NRZ tab now has a manual phase slider and an Auto button. Auto uses `resolve_nrz_sampling_phase()` on the CTLE output, always with `reference_phase = spb // 2`. It follows the candidate set and tie rules of Section 17, but changes the score: Section 17 uses an `eye_height` that ignores the transmitted symbols, and with a low-pass channel and Preset 7 that selects phase 0, where samples still show the previous bit and about half of the decisions are wrong. The score is therefore `2 * percentile(sample * symbol, 5)` over all symbols after warmup. The default phase is still `SPB // 2`.
+
 30B must not introduce a second hidden NRZ phase resolver.
 
 ## 11. NRZ DFE semantics

@@ -10,6 +10,7 @@ __all__ = [
     "calculate_pam4_eye_metrics",
     "calculate_dfe_eye_metrics",
     "calculate_nrz_eye_metrics",
+    "resolve_nrz_sampling_phase",
     "calculate_eye_metrics",
 ]
 
@@ -232,3 +233,19 @@ def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols
         reference = reference_symbols if reference_symbols is not None else np.array([])
         return calculate_dfe_eye_metrics(samples, decisions, reference)
     return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase)
+
+
+def resolve_nrz_sampling_phase(wave, symbols, spb=32):
+    """
+    Return the phase with the largest eye height, measured against the sent symbols.
+
+    Comparing with the symbols matters: near phase 0 a sample can still show the
+    previous bit, which gives a wide open eye but wrong decisions. Ties go to the
+    phase nearest the middle of the symbol, then to the smaller phase.
+    """
+    def rank(phase):
+        samples = wave[phase::spb]
+        height = calculate_dfe_eye_metrics(samples, np.sign(samples), symbols)["eye_height"]
+        return -height, abs(phase - spb // 2), phase
+
+    return min(range(spb), key=rank)

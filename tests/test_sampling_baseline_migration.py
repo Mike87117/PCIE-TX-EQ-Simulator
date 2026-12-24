@@ -152,6 +152,7 @@ def test_eye_rendering_alignment_harness():
     class MockController(NrzControllerMixin):
         def __init__(self):
             self.eye_curve = DummyCurve()
+            self.eye_sample_line = DummyCurve()
             self.eye_plot = DummyPlot()
 
     ctrl = MockController()
@@ -268,6 +269,7 @@ def test_eye_rendering_delegation_spy(monkeypatch):
     class MockController(NrzControllerMixin):
         def __init__(self):
             self.eye_curve = DummyCurve()
+            self.eye_sample_line = DummyCurve()
             self.eye_plot = DummyPlot()
 
     ctrl = MockController()
