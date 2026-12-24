@@ -9,6 +9,7 @@ from pcie_eq.models import (
 )
 from pcie_eq.tx_eq import tx_eq_levels, gen6_pam4_fir
 from pcie_eq.channel_config import ChannelConfig, apply_channel
+from pcie_eq.impairments import add_receiver_noise, jittered_nrz_wave
 from pcie_eq.rx_eq import run_rx_pipeline
 from pcie_eq.metrics import (
     calculate_nrz_eye_metrics,
@@ -38,8 +39,9 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
     tx_symbols = tx_eq_levels(
         config.symbols, config.pre_db, config.de_db
     )
-    tx_wave = np.repeat(tx_symbols, config.spb)
+    tx_wave = jittered_nrz_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
     ch_wave = apply_channel(tx_wave, _resolve_channel(config)).values
+    ch_wave = add_receiver_noise(ch_wave, config.noise_rms, config.impairment_seed)
 
     rx_results = run_rx_pipeline(
         ch_wave,

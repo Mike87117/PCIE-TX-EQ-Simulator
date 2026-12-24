@@ -3,6 +3,7 @@
 import copy
 import json
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -45,7 +46,7 @@ def win(make_window):
 
 def _shown(win):
     """Everything the user can see: control values, status texts and plotted data."""
-    rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_phase, win.slider_ctle,
+    rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle,
             win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
             win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha]
     combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo]
@@ -80,6 +81,8 @@ def _change_everything(win, tmp_path):
     win.channel_menu.combo.setCurrentText(REFLECTION)
     win.channel_menu.strength_row["slider"].setValue(-150)
     win.channel_menu.delay_row["slider"].setValue(21)
+    win.slider_noise["slider"].setValue(29)
+    win.slider_jitter["slider"].setValue(17)
     win.slider_phase["slider"].setValue(23)
     win.slider_ctle["slider"].setValue(350)
     win.slider_dfe1["edit"].setText("0.1234")
@@ -145,7 +148,7 @@ def test_every_menu_entry_can_be_saved_and_loaded(make_window, tmp_path, combo, 
 def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
     path = str(tmp_path / "extreme.json")
     for value in ("minimum", "maximum"):
-        for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_phase, win.slider_ctle, win.slider_dfe1,
+        for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle, win.slider_dfe1,
                     win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
                     win.channel_menu.strength_row, win.channel_menu.delay_row):
             row["slider"].setValue(getattr(row["slider"], value)())
@@ -153,6 +156,14 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
         win.save_settings(path)
         win.load_settings(path)
         assert collect_settings(win) == saved
+
+
+def test_version_1_files_load_without_noise_and_jitter(win, tmp_path):
+    """The file was written by the first released version of this feature."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v1.json"))
+    assert (win.noise_rms_current, win.jitter_rms_current) == (0.0, 0.0)
+    assert (win.current_preset, win.ctle_boost_current, win.gen6_preset_current) == ("Preset 7", 0.25, "Q6")
 
 
 def test_random_bits_survive_behind_another_pattern(make_window, tmp_path):
@@ -226,7 +237,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=2), "newer version"),
+    "newer version": (_set("version", value=3), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -237,6 +248,8 @@ BAD_CHANGES = {
     "huge integer": (_set("nrz", "ctle_boost", value=10 ** 400), "nrz.ctle_boost"),
     "NaN": (_set("nrz", "channel", "lowpass_alpha", value=float("nan")), "nrz.channel.lowpass_alpha"),
     "infinity": (_set("pam4", "c_minus1", value=float("-inf")), "pam4.c_minus1"),
+    "noise": (_set("nrz", "noise_rms", value=0.21), "nrz.noise_rms"),
+    "jitter": (_set("nrz", "jitter_rms_ui", value=-0.01), "nrz.jitter_rms_ui"),
     "preset": (_set("nrz", "preset", value="Preset 11"), "nrz.preset"),
     "list choice": (_set("nrz", "preset", value=[]), "nrz.preset"),
     "wrong taps": (_set("nrz", "preset", value="Preset 5"), 'Set nrz.preset to "Custom"'),

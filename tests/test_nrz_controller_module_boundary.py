@@ -63,6 +63,7 @@ def test_nrz_controller_methods_presence():
         "on_reset_rx",
         "on_auto_dfe",
         "on_auto_phase",
+        "on_impairment_slider_change",
         "on_generate_new_waveform",
         "select_nrz_pattern",
         "on_nrz_pattern_change",

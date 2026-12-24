@@ -235,17 +235,30 @@ def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols
     return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase)
 
 
-def resolve_nrz_sampling_phase(wave, symbols, spb=32):
+def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):
     """
     Return the phase with the largest eye height, measured against the sent symbols.
 
     Comparing with the symbols matters: near phase 0 a sample can still show the
     previous bit, which gives a wide open eye but wrong decisions. Ties go to the
     phase nearest the middle of the symbol, then to the smaller phase.
-    """
-    def rank(phase):
-        samples = wave[phase::spb]
-        height = calculate_dfe_eye_metrics(samples, np.sign(samples), symbols)["eye_height"]
-        return -height, abs(phase - spb // 2), phase
 
-    return min(range(spb), key=rank)
+    With a tolerance above 0, return the middle of the unbroken range around that phase
+    where the height is within this fraction of the largest one. Use it with jitter:
+    a flat eye has almost equal heights up to its edge, where rare samples are far worse.
+    """
+    heights = []
+    for phase in range(spb):
+        samples = wave[phase::spb]
+        heights.append(calculate_dfe_eye_metrics(samples, np.sign(samples), symbols)["eye_height"])
+    best = min(range(spb), key=lambda phase: (-heights[phase], abs(phase - spb // 2), phase))
+    if tolerance <= 0.0:
+        return best
+
+    limit = heights[best] - tolerance * abs(heights[best])
+    first = last = best
+    while first > 0 and heights[first - 1] >= limit:
+        first -= 1
+    while last < spb - 1 and heights[last + 1] >= limit:
+        last += 1
+    return (first + last) // 2

@@ -79,6 +79,8 @@ def test_build_nrz_tab_attachment(qapp):
             "rx_view_combo",
             "btn_reset_rx",
             "btn_auto_dfe",
+            "slider_noise",
+            "slider_jitter",
             "slider_phase",
             "btn_auto_phase",
             "slider_ctle",

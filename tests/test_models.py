@@ -34,6 +34,9 @@ def test_nrz_simulation_config_field_contract_and_defaults():
         "max_traces",
         "eye_ui",
         "channel",
+        "noise_rms",
+        "jitter_rms",
+        "impairment_seed",
     ]
     assert list(hints.keys()) == expected_fields
     assert hints["dfe_taps"] == list[float]
@@ -52,6 +55,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
     assert cfg.max_traces == 200
     assert cfg.eye_ui == 2
     assert cfg.channel is None
+    assert (cfg.noise_rms, cfg.jitter_rms, cfg.impairment_seed) == (0.0, 0.0, 0)
 
 
 def test_nrz_simulation_config_explicit():
