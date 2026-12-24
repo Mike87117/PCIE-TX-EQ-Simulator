@@ -144,16 +144,14 @@ def test_eye_rendering_alignment_harness():
             self.y_range = None
         def setLabel(self, loc, txt):
             self.labels[loc] = txt
-        def setXRange(self, min_x, max_x):
-            self.x_range = (min_x, max_x)
-        def setYRange(self, min_y, max_y):
-            self.y_range = (min_y, max_y)
+        def show(self, kind, x_range, y_range, x_padding=None):
+            self.x_range, self.y_range = x_range, y_range
 
     class MockController(NrzControllerMixin):
         def __init__(self):
             self.eye_curve = DummyCurve()
             self.eye_sample_line = DummyCurve()
-            self.eye_plot = DummyPlot()
+            self.eye_plot = self.eye_zoom = DummyPlot()
 
     ctrl = MockController()
     symbols = np.tile([1.0, -1.0], 15)  # 30 symbols
@@ -263,14 +261,13 @@ def test_eye_rendering_delegation_spy(monkeypatch):
 
     class DummyPlot:
         def setLabel(self, loc, txt): pass
-        def setXRange(self, min_x, max_x): pass
-        def setYRange(self, min_y, max_y): pass
+        def show(self, kind, x_range, y_range, x_padding=None): pass
 
     class MockController(NrzControllerMixin):
         def __init__(self):
             self.eye_curve = DummyCurve()
             self.eye_sample_line = DummyCurve()
-            self.eye_plot = DummyPlot()
+            self.eye_plot = self.eye_zoom = DummyPlot()
 
     ctrl = MockController()
     wave = np.repeat([1.0, -1.0], 30 * SPB)

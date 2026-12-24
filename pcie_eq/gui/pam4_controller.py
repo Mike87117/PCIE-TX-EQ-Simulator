@@ -31,6 +31,8 @@ from pcie_eq.gui.constants import (
     PAM4_SYMBOL_COUNT,
 )
 from pcie_eq.gui.random_data import pam4_symbols_from_random
+from pcie_eq.gui.tab_layout import set_eye_title
+from pcie_eq.gui.value_edit import no_negative_zero
 
 __all__ = ["Pam4ControllerMixin"]
 
@@ -101,7 +103,7 @@ class Pam4ControllerMixin:
             *((row["edit"], f"{tap:.3f}") for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current)),
         ]
         for edit, text in edit_rows:
-            if not edit.hasFocus():
+            if not edit.is_being_typed():
                 self.set_edit_text_silent(edit, text)
 
     def apply_gen6_preset(self, preset_name):
@@ -202,12 +204,24 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def show_changed_pam4_rx_stage(self, before):
+        """Switch to the first view that shows what was changed. Otherwise the plots would not react."""
+        if self.pam4_dfe_taps_current != before[1:]:
+            self.pam4_rx_view_mode = "DFE (Sample Margin)"
+        elif self.pam4_ctle_boost_current != before[0] and self.pam4_rx_stage() == "Channel":
+            self.pam4_rx_view_mode = "CTLE"
+
     def on_pam4_rx_slider_change(self):
         with self.ui_sync() as active:
             if not active:
                 return
-            self.pam4_ctle_boost_current = self.pam4_slider_ctle["slider"].value() / 1000
-            self.pam4_dfe_taps_current = [row["slider"].value() / 1000 for row in self.pam4_slider_dfe]
+            before = [self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current]
+            # Keep the exact value of the sliders that did not move. They only show three decimals.
+            self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current = (
+                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
+                for row, value in zip([self.pam4_slider_ctle, *self.pam4_slider_dfe], before)
+            )
+            self.show_changed_pam4_rx_stage(before)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -216,6 +230,7 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            before = [self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current]
             row = [self.pam4_slider_ctle, *self.pam4_slider_dfe][index]
             try:
                 value = float(row["edit"].text())
@@ -226,6 +241,7 @@ class Pam4ControllerMixin:
                 self.pam4_ctle_boost_current = float(np.clip(value, 0.0, 1.0))
             else:
                 self.pam4_dfe_taps_current[index - 1] = float(np.clip(value, -0.5, 0.5))
+            self.show_changed_pam4_rx_stage(before)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -242,6 +258,7 @@ class Pam4ControllerMixin:
                 return
             self.pam4_ctle_boost_current = 0.0
             self.pam4_dfe_taps_current = [0.0, 0.0, 0.0]
+            self.pam4_dfe_hint.forget()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -250,6 +267,7 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.pam4_dfe_taps_current = auto_pam4_dfe_taps(self.pam4_config())
+            self.pam4_dfe_hint.remember()
             self.pam4_rx_view_mode = "DFE (Sample Margin)"
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -366,6 +384,7 @@ class Pam4ControllerMixin:
             self.apply_gen6_preset(result.preset)
             if result.dfe_taps is not None:
                 self.pam4_dfe_taps_current = list(result.dfe_taps)
+                self.pam4_dfe_hint.remember()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -408,11 +427,21 @@ class Pam4ControllerMixin:
             self.update_pam4_dfe_plot(res)
         else:
             self.show_pam4_dfe_items(False)
-            self.pam4_eye_plot.setTitle(
-                "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel"
+            set_eye_title(
+                self.pam4_eye_plot,
+                "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel",
+                self.pam4_eye_problem(),
             )
             self.update_pam4_eye(res.ctle_wave if stage == "CTLE" else res.ch_wave)
         self.update_pam4_info()
+        self.after_redraw()
+
+    def pam4_eye_problem(self):
+        names = ("upper", "middle", "lower")
+        closed = [name for name in names if self.pam4_eye_metrics[f"{name}_eye"] <= 0.0]
+        if len(closed) == len(names):
+            return "all eyes closed"
+        return f"{' and '.join(closed)} eye{'s' * (len(closed) > 1)} closed" if closed else ""
 
     @staticmethod
     def pam4_y_limit(wave):
@@ -433,7 +462,9 @@ class Pam4ControllerMixin:
         self.pam4_eye_curve.hide()
         self.pam4_eye_density.hide()
         self.show_pam4_dfe_items(True)
-        self.pam4_eye_plot.setTitle("PAM4 DFE Corrected Samples (red X: wrong decision)")
+        set_eye_title(
+            self.pam4_eye_plot, "PAM4 DFE Corrected Samples, red X: wrong decision", self.pam4_eye_problem()
+        )
 
         index = np.arange(PAM4_WARMUP_SYMBOLS, len(res.dfe_corrected_samples))
         samples = res.dfe_corrected_samples[index]
@@ -447,9 +478,10 @@ class Pam4ControllerMixin:
             line.setValue(value)
         for line in self.pam4_threshold_lines:
             line.setVisible(thresholds is not None)
-        self.pam4_eye_plot.setXRange(PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5, padding=0)
         ymax = self.pam4_y_limit(samples)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        self.pam4_eye_zoom.show(
+            "dfe", (PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5), (-ymax, ymax), x_padding=0
+        )
 
     def update_pam4_waveform(self, tx_wave, ch_wave, rx_wave=None):
         length = PLOT_BITS * SPB
@@ -457,12 +489,11 @@ class Pam4ControllerMixin:
 
         self.pam4_tx_curve.setData(t, tx_wave[:length])
         self.pam4_ch_curve.setData(t, ch_wave[:length])
-        self.pam4_wave_plot.setXRange(0, PLOT_BITS)
         self.pam4_rx_curve.setData(*(([], []) if rx_wave is None else (t, rx_wave[:length])))
         ymax = self.pam4_y_limit(ch_wave[:length])
         if rx_wave is not None:
             ymax = max(ymax, self.pam4_y_limit(rx_wave[:length]))
-        self.pam4_wave_plot.setYRange(-ymax, ymax)
+        self.pam4_wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
 
     def update_pam4_eye(self, wave):
         if self.pam4_eye_mode == "centered":
@@ -487,16 +518,15 @@ class Pam4ControllerMixin:
 
     def draw_pam4_eye(self, wave, trace_starts):
         """Draw all traces as a density image, or up to MAX_EYE_TRACES of them as lines."""
-        self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
         self.pam4_eye_density.hide()
         self.pam4_eye_curve.setVisible(not self.density_eye)
         if trace_starts.size == 0:
             self.pam4_eye_curve.setData([], [])
-            self.pam4_eye_plot.setYRange(-1.4, 1.4)
+            self.pam4_eye_zoom.show("eye", (0, EYE_UI), (-1.4, 1.4), x_padding=0)
             return
 
         ymax = self.pam4_y_limit(wave)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        self.pam4_eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax), x_padding=0)
         if self.density_eye:
             self.pam4_eye_curve.setData([], [])
             self.pam4_eye_density.show_traces(wave, trace_starts, ymax)
@@ -572,7 +602,7 @@ class Pam4ControllerMixin:
             if label_text:
                 lbl.setText(label_text)
                 lbl.show()
-                val.setText(value_text)
+                val.setText(no_negative_zero(value_text))
                 val.show()
             else:
                 lbl.hide()
@@ -592,4 +622,8 @@ class Pam4ControllerMixin:
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")
         set_item(1, 1, "U/M/L:", f"{self.pam4_eye_metrics['upper_eye']:.3f} / {self.pam4_eye_metrics['middle_eye']:.3f} / {self.pam4_eye_metrics['lower_eye']:.3f}")
         set_item(1, 2, "Min Eye:", f"{self.pam4_eye_metrics['minimum_eye']:.4f}")
+        self.pam4_status_panel.set_alert((1, 2), self.pam4_eye_metrics["minimum_eye"] <= 0.0)
+        self.pam4_status_items[(1, 2)][1].setToolTip(
+            "The smallest of the upper, middle and lower eye. 0 or less means that it is closed."
+        )
         set_item(1, 3, "Spread:", f"{self.pam4_eye_metrics['center_spread']:.4f}")

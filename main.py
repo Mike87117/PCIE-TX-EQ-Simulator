@@ -7,7 +7,9 @@ Provides thin main() application launcher and backward compatibility re-exports.
 import sys
 from PyQt5.QtWidgets import QApplication
 
+from pcie_eq.gui.screen_fit import center_on_screen, enable_display_scaling, resize_within_screen
 from pcie_eq.gui.window import (
+    DEFAULT_SIZE,
     PCIeTxEqSimulator,
     SPB,
     BIT_COUNT,
@@ -50,8 +52,11 @@ __all__ = [
 
 
 def main():
+    enable_display_scaling()
     app = QApplication(sys.argv)
     win = PCIeTxEqSimulator()
+    resize_within_screen(win, *DEFAULT_SIZE)
+    center_on_screen(win)
     win.show()
     sys.exit(app.exec_())
 

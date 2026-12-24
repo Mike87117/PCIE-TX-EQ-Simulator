@@ -108,4 +108,16 @@ def test_window_shows_a_closed_eye_as_negative(win):
     assert float(value.text().split(" / ")[0]) < 0
     assert "0 or less" in value.toolTip()
     win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
-    assert (label.text(), value.toolTip()) == ("Spread:", "")
+    assert label.text() == "Eye:"
+    assert "0 or less" in value.toolTip()
+
+
+def test_status_panel_shows_the_same_quantity_in_every_view(win):
+    """The DFE view used to show half the eye height, which made the DFE look worse than it is."""
+    win.slider_alpha["slider"].setValue(30)
+    win.btn_auto_dfe.click()
+    for view in range(3):
+        win.rx_view_combo.setCurrentIndex(view)
+        label, value = win.status_items[(1, 3)]
+        assert label.text() == "Eye:"
+        assert value.text().split(" / ")[0] == f"{win.eye_metrics['eye_height']:.4f}"

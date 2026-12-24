@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import QDialog, QLabel, QVBoxLayout
 
 from pcie_eq.channel_response import measure_channel_response
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.screen_fit import resize_within_screen
 
 __all__ = ["ChannelChart"]
 
@@ -30,7 +31,7 @@ class ChannelChart(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self.resize(760, 820)
+        resize_within_screen(self, 760, 820, parent.window().screen())
 
         self.summary = QLabel()
         self.impulse_plot = pg.PlotWidget(title="Impulse Response")
@@ -55,6 +56,8 @@ class ChannelChart(QDialog):
         for plot in (self.impulse_plot, self.gain_plot, self.cursor_plot):
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
+            # The axis would otherwise count in thousandths, and show 500 for the 0.5 in the summary.
+            plot.getAxis("left").enableAutoSIPrefix(False)
         self.impulse_curve = self.impulse_plot.plot(pen=pg.mkPen((50, 150, 255), width=2))
         self.gain_curve = self.gain_plot.plot(pen=pg.mkPen((50, 150, 255), width=2))
         self.gain_plot.addItem(pg.InfiniteLine(
