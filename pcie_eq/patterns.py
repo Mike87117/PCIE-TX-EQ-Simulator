@@ -37,6 +37,15 @@ def _validate_bit(bit, name="bit"):
         raise ValueError(f"{name} must be 0 or 1, got {bit}")
 
 
+def _resolve_rng(seed, rng):
+    """Pick the caller's generator, an isolated seeded one, or the NumPy global RNG."""
+    if rng is not None:
+        if seed is not None:
+            raise ValueError("specify either seed or rng, not both")
+        return rng
+    return np.random if seed is None else np.random.RandomState(seed)
+
+
 def nrz_bits_to_symbols(bits):
     """
     Convert NRZ bits (0/1) to NRZ symbols (-1.0/+1.0).
@@ -54,39 +63,33 @@ def nrz_bits_to_symbols(bits):
     return np.where(bits_arr == 1, 1.0, -1.0).astype(float)
 
 
-def generate_random_nrz_bits(count, seed=None):
+def generate_random_nrz_bits(count, seed=None, rng=None):
     """
     Generate random NRZ bits (0/1).
 
-    If seed is None, uses NumPy global RNG.
+    If rng (a RandomState) is given, draws from it and advances only that generator.
     If seed is specified, uses an isolated local RNG without mutating global RNG.
+    If both are None, uses NumPy global RNG.
     """
     _validate_count(count)
     if count == 0:
         return np.array([], dtype=int)
-    if seed is None:
-        return np.random.randint(0, 2, count)
-    rng = np.random.RandomState(seed)
-    return rng.randint(0, 2, count)
+    return _resolve_rng(seed, rng).randint(0, 2, count)
 
 
-def generate_random_pam4_symbols(count, seed=None):
+def generate_random_pam4_symbols(count, seed=None, rng=None):
     """
     Generate random PAM4 symbols [-1.0, -1.0/3.0, 1.0/3.0, 1.0].
 
-    If seed is None, uses NumPy global RNG.
+    If rng (a RandomState) is given, draws from it and advances only that generator.
     If seed is specified, uses an isolated local RNG without mutating global RNG.
+    If both are None, uses NumPy global RNG.
     """
     _validate_count(count)
     levels = np.array([-1.0, -1.0 / 3.0, 1.0 / 3.0, 1.0], dtype=float)
     if count == 0:
         return np.array([], dtype=float)
-    if seed is None:
-        indices = np.random.randint(0, 4, count)
-        return levels[indices]
-    rng = np.random.RandomState(seed)
-    indices = rng.randint(0, 4, count)
-    return levels[indices]
+    return levels[_resolve_rng(seed, rng).randint(0, 4, count)]
 
 
 def generate_nrz_all_zeros(count):

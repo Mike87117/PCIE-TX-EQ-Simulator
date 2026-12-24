@@ -298,6 +298,8 @@ The infrastructure is feasible, but current results are not always pure function
 
 Two hidden/history-dependent sources are confirmed:
 
+> Update 2026-12-24: both are resolved in the GUI. Each window owns its RNG, and PAM4 phase selection uses the fixed reference `SPB // 2` instead of the previous result. `Pam4SimulationConfig.old_phase` remains an explicit pipeline input.
+
 ### Process-global RNG initialization
 
 `window.py` calls `np.random.seed(7)` during module import.

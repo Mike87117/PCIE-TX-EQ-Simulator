@@ -9,6 +9,6 @@ from pcie_eq.patterns import generate_random_pam4_symbols
 __all__ = ["pam4_symbols_from_random"]
 
 
-def pam4_symbols_from_random(count):
+def pam4_symbols_from_random(count, rng=None):
     """Compatibility wrapper delegating to pattern generator core."""
-    return generate_random_pam4_symbols(count, seed=None)
+    return generate_random_pam4_symbols(count, rng=rng)

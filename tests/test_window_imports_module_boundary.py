@@ -6,13 +6,14 @@ Verifies:
 2. window.__all__ and re-exported symbol identities remain intact.
 3. main.PCIeTxEqSimulator, pcie_eq.gui.PCIeTxEqSimulator, and window.PCIeTxEqSimulator are the exact same class object.
 4. PCIeTxEqSimulator MRO matches exact prefix [:5].
-5. bits and symbols shape, memory non-sharing, and static SHA-256 fingerprints match expected baseline.
+5. Initial window bits and symbols shape, memory non-sharing, and static SHA-256 fingerprints match expected baseline.
 """
 
 import ast
 import hashlib
 import pathlib
 import numpy as np
+from PyQt5.QtWidgets import QApplication
 
 import main
 import pcie_eq.gui
@@ -129,29 +130,32 @@ def test_pcie_tx_eq_simulator_class_identity_and_mro():
 
 
 def test_bits_and_symbols_fingerprints():
-    """Verify array properties and static raw-byte SHA-256 fingerprints for module-level bits and symbols arrays."""
-    assert window.bits.ndim == 1
-    assert window.symbols.ndim == 1
-    assert window.bits.shape == (window.BIT_COUNT,)
-    assert window.symbols.shape == (window.BIT_COUNT,)
-    assert np.issubdtype(window.bits.dtype, np.integer)
-    assert np.issubdtype(window.symbols.dtype, np.integer)
-    assert window.symbols.dtype == window.bits.dtype
-    assert np.array_equal(window.symbols, 2 * window.bits - 1)
-    assert window.bits is not window.symbols
-    assert not np.shares_memory(window.bits, window.symbols)
+    """Verify array properties and static raw-byte SHA-256 fingerprints for the initial window bits and symbols."""
+    app = QApplication.instance() or QApplication([])  # noqa: F841 - keep a reference alive
+    win = window.PCIeTxEqSimulator()
+    win.close()
+    assert win.bits.ndim == 1
+    assert win.symbols.ndim == 1
+    assert win.bits.shape == (gui_constants.BIT_COUNT,)
+    assert win.symbols.shape == (gui_constants.BIT_COUNT,)
+    assert np.issubdtype(win.bits.dtype, np.integer)
+    assert np.issubdtype(win.symbols.dtype, np.integer)
+    assert win.symbols.dtype == win.bits.dtype
+    assert np.array_equal(win.symbols, 2 * win.bits - 1)
+    assert win.bits is not win.symbols
+    assert not np.shares_memory(win.bits, win.symbols)
 
-    bits_bytes = np.ascontiguousarray(window.bits).tobytes()
+    bits_bytes = np.ascontiguousarray(win.bits).tobytes()
     bits_sha = hashlib.sha256(bits_bytes).hexdigest()
-    if window.bits.dtype == np.int32:
+    if win.bits.dtype == np.int32:
         expected_bits_sha = "aac8c321ab4dc0aa718baa06e8c2d4ba106110ca10b265decb78637cf3195285"
     else:
         expected_bits_sha = "2493782381dbfd8df3986df590e95feeb0fa20afa76105f5d1a2b38a559f5392"
     assert bits_sha == expected_bits_sha, f"bits SHA mismatch: got {bits_sha}, expected {expected_bits_sha}"
 
-    symbols_bytes = np.ascontiguousarray(window.symbols).tobytes()
+    symbols_bytes = np.ascontiguousarray(win.symbols).tobytes()
     symbols_sha = hashlib.sha256(symbols_bytes).hexdigest()
-    if window.symbols.dtype == np.int32:
+    if win.symbols.dtype == np.int32:
         expected_symbols_sha = "35d846fbff0bdf1e22005844f6a5e08ace72e2be951bbd439745e064464ebb1a"
     else:
         expected_symbols_sha = "3ea421d4936ab544f825032d24ee5a164fc656bb66cc362a3c81e208d2c1d091"

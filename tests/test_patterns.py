@@ -277,9 +277,10 @@ def qapp():
     yield app
 
 
-def test_gui_window_bits_and_symbols_fingerprints():
-    """Verify window.bits and window.symbols static raw-byte fingerprints and integer dtype contracts match baseline."""
-    from pcie_eq.gui import window
+def test_gui_window_bits_and_symbols_fingerprints(qapp):
+    """Verify the initial window bits and symbols raw-byte fingerprints and integer dtype contracts match baseline."""
+    window = PCIeTxEqSimulator()
+    window.close()
 
     assert window.bits.ndim == 1
     assert window.symbols.ndim == 1

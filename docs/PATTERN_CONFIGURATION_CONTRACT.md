@@ -334,6 +334,8 @@ CSV tolerance、measurement snapping 與 level fitting 不屬於本 Contract。
 
 NRZ GUI 目前於 module initialization 呼叫 `np.random.seed(7)`，以 global RNG 建立 initial bits；Generate New Waveform 也沿用 global RNG。Pattern Config 不得改變此 baseline。
 
+> 2026-12-24 更新：NRZ／PAM4 GUI 已改用各視窗自有的 `RandomState(7)`，不再使用 global RNG；initial bits 與其後的產生順序不變。Pattern Config 的 `seed=None` 行為不受影響。
+
 ### 8.3 Explicit seed
 
 - 委派現有 `numpy.random.RandomState(seed)` path。

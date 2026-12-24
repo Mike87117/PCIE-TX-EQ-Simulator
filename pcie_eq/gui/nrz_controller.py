@@ -300,7 +300,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.bits = generate_random_nrz_bits(BIT_COUNT)
+            self.bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
             self.symbols = 2 * self.bits - 1
             self.redraw_all()
 
