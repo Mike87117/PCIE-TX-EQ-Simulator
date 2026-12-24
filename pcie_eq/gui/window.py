@@ -28,6 +28,7 @@ from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
 from pcie_eq.gui.statistical_window import StatisticalWindow
+from pcie_eq.gui.sweep_window import SweepWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
@@ -108,6 +109,14 @@ class PCIeTxEqSimulator(
             self, "Compare PAM4 Settings", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
             lambda state: self.undo_history.restore_tab(state, is_pam4=True),
         )
+        self.nrz_sweep = SweepWindow(
+            self, "NRZ Parameter Sweep", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
+            lambda alpha: self.channel_menu.channel_config(alpha),
+        )
+        self.pam4_sweep = SweepWindow(
+            self, "PAM4 Parameter Sweep", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
+            lambda alpha: self.pam4_channel_menu.channel_config(alpha),
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -159,6 +168,10 @@ class PCIeTxEqSimulator(
     def on_compare_settings(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_compare if on_pam4 else self.nrz_compare).show_window()
+
+    def on_parameter_sweep(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_sweep if on_pam4 else self.nrz_sweep).show_window()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)

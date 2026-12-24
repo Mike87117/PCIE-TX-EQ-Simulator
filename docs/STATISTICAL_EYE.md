@@ -35,6 +35,15 @@ the short simulation, because rare noise and jitter count here.
 - It is not the best possible receiver: the sampling phase and the DFE taps are those of the Auto functions, which do
   not use the statistical eye. TX taps between the presets are not tried.
 
+**View > Parameter Sweep** calculates the same height and width for up to 21 values of one setting:
+
+- For PAM4, each value is the smallest of the three eyes.
+- By default, every value gets its own Auto sampling phase, and its own Auto DFE taps after the DFE. Without this,
+  the receiver settings of the main window are used for all values. They fit one value best and make the others look worse.
+- The curve can have small steps, because the sampling phase has steps of 1/32 UI.
+- The sweep of the CTLE is measured after the CTLE at the earliest.
+- The noise reaches to 0.1 and not to the 0.2 of the main window, because the eye is almost always closed before that.
+
 The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.
 
 ## Targets
