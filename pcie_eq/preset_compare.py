@@ -4,17 +4,15 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from pcie_eq.auto_tune import auto_dfe_taps, auto_sampling_phase
-from pcie_eq.channel_config import ChannelConfig
-from pcie_eq.channel_response import measure_channel_response
+from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase, measure_config_channel
 from pcie_eq.metrics import calculate_dfe_eye_metrics
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, select_phase_centered_trace_starts
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, resolve_nrz_preset
 
-__all__ = ["NRZ_STAGES", "PresetResult", "best_preset", "compare_nrz_presets", "compare_pam4_presets"]
+__all__ = ["NRZ_STAGES", "PAM4_STAGES", "PresetResult", "best_preset", "compare_nrz_presets", "compare_pam4_presets"]
 
-NRZ_STAGES = ("Channel", "CTLE", "DFE")
+NRZ_STAGES = PAM4_STAGES = ("Channel", "CTLE", "DFE")
 
 
 @dataclass(frozen=True)
@@ -55,10 +53,7 @@ def compare_nrz_presets(config, stage):
     """
     if stage not in NRZ_STAGES:
         raise ValueError(f"Unknown stage: {stage}")
-    response = None
-    if stage == "DFE":
-        channel = config.channel or ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
-        response = measure_channel_response(channel, config.spb)
+    response = measure_config_channel(config) if stage == "DFE" else None
 
     results = []
     for preset in PCIE_PRESET_DB_TABLE:
@@ -84,15 +79,28 @@ def compare_nrz_presets(config, stage):
     return results
 
 
-def compare_pam4_presets(config):
-    """Measure all PAM4 presets. The eye is the smallest of the three."""
+def compare_pam4_presets(config, stage="Channel"):
+    """
+    Measure all PAM4 presets after the channel, the CTLE or the DFE.
+
+    The eye is the smallest of the three. For the DFE stage, each preset gets its own automatic taps.
+    """
+    if stage not in PAM4_STAGES:
+        raise ValueError(f"Unknown stage: {stage}")
+    response = measure_config_channel(config) if stage == "DFE" else None
+
     results = []
     for preset, taps in PCIE_GEN6_PRESET_TAP_TABLE.items():
         cm2, cm1, cp1 = taps
-        result = run_simulation(replace(config, cm2=cm2, cm1=cm1, cp1=cp1))
+        tuned = replace(config, cm2=cm2, cm1=cm1, cp1=cp1)
+        if stage == "DFE":
+            tuned = replace(tuned, dfe_taps=auto_pam4_dfe_taps(tuned, response))
+        result = run_simulation(tuned)
+        measured = result.stages[stage]
         results.append(PresetResult(
-            preset=preset, tx=taps, eye=result.pam4_eye_metrics["minimum_eye"], errors=result.symbol_errors,
+            preset=preset, tx=taps, eye=measured.eye_metrics["minimum_eye"], errors=measured.symbol_errors,
             measured=result.measured_symbols, phase=result.t_center_phase,
+            dfe_taps=tuple(tuned.dfe_taps) if stage == "DFE" else None,
         ))
     return results
 

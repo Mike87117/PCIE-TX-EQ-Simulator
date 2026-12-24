@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import QApplication
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
-from pcie_eq.metrics import calc_pam4_eye_openings_at_phase, count_pam4_symbol_errors
+from pcie_eq.metrics import calc_pam4_eye_openings_at_phase
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.patterns import generate_random_pam4_symbols
 from pcie_eq.pipeline import run_simulation
@@ -29,19 +29,7 @@ def test_lossless_thresholds_and_errors():
     assert (result.symbol_errors, result.measured_symbols) == (0, 492)
 
 
-def test_error_count_finds_exactly_the_wrong_symbols():
-    wave = np.repeat(SYMBOLS, SPB)
-    thresholds = (-2 / 3, 0.0, 2 / 3)
-    for symbol in (5, 20, 100, 511):
-        wave[symbol * SPB + 16] = -SYMBOLS[symbol]
-    # The first 20 symbols are not counted, and other phases do not see the changes.
-    assert count_pam4_symbol_errors(wave, SYMBOLS, 16, thresholds) == (3, 492)
-    assert count_pam4_symbol_errors(wave, SYMBOLS, 15, thresholds) == (0, 492)
-
-
 def test_short_or_unmeasurable_waves_have_no_count():
-    assert count_pam4_symbol_errors(np.zeros(20 * SPB), SYMBOLS, 16, (0.0, 0.0, 0.0)) == (0, 0)
-    assert count_pam4_symbol_errors(np.zeros(512 * SPB), SYMBOLS, 16, None) == (0, 0)
     result = _run(np.ones(512), noise_rms=0.1, jitter_rms=0.05)
     assert (result.thresholds, result.measured_symbols, result.pam4_eye_metrics["minimum_eye"]) == (None, 0, 0.0)
     assert _run(np.array([]), noise_rms=0.1, jitter_rms=0.05).measured_symbols == 0

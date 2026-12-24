@@ -103,10 +103,14 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "noise_rms",
         "jitter_rms",
         "impairment_seed",
+        "ctle_gain",
+        "ctle_alpha",
+        "dfe_taps",
     ]
     assert list(hints.keys()) == expected_fields
 
     cfg_default = Pam4SimulationConfig()
+    assert (cfg_default.ctle_gain, cfg_default.ctle_alpha, cfg_default.dfe_taps) == (0.0, 0.08, [0.0, 0.0, 0.0])
     assert isinstance(cfg_default.symbols, np.ndarray)
     assert cfg_default.symbols.size == 0
     assert cfg_default.spb == 32
@@ -201,6 +205,11 @@ def test_pam4_simulation_result_field_contract_and_defaults():
         "thresholds",
         "symbol_errors",
         "measured_symbols",
+        "ctle_wave",
+        "dfe_input_samples",
+        "dfe_corrected_samples",
+        "dfe_decisions",
+        "stages",
     ]
     assert list(hints.keys()) == expected_fields
     assert hints["pam4_eye_metrics"] == dict[str, float]
