@@ -3,7 +3,7 @@
 import numpy as np
 
 from pcie_eq.pam4_rx import PAM4_LEVELS, pam4_level_index
-from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, select_phase_centered_trace_starts
+from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, validate_sampling_phase
 
 __all__ = [
     "JITTER_PHASE_TOLERANCE",
@@ -12,6 +12,7 @@ __all__ = [
     "estimate_pam4_common_t_center_phase",
     "calculate_pam4_eye_metrics",
     "summarize_pam4_openings",
+    "nrz_eye_height",
     "calculate_dfe_eye_metrics",
     "calculate_nrz_eye_metrics",
     "resolve_nrz_sampling_phase",
@@ -170,6 +171,19 @@ def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32, toleran
     return best_phase, float(best_openings["minimum_eye"]), summarize_pam4_openings(best_openings)
 
 
+def nrz_eye_height(samples, sent):
+    """
+    Distance between the samples of sent ones and sent zeros, without the worst 5% of each group.
+
+    0 or less means that the eye is closed. It is 0 if only one of the two levels was sent.
+    All receiver stages and all Auto functions use this height, so that they can be compared.
+    """
+    ones, zeros = samples[sent >= 0], samples[sent < 0]
+    if ones.size == 0 or zeros.size == 0:
+        return 0.0
+    return float(np.percentile(ones, 5) - np.percentile(zeros, 95))
+
+
 def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
     ref_len = min(len(samples), len(reference))
     ref_aligned = reference[:ref_len]
@@ -186,10 +200,9 @@ def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
         decisions_aligned = np.array([])
 
     if len(samples_aligned) > 0:
-        signed_margin = samples_aligned * ref_aligned
         error_count = int(np.sum(decisions_aligned != ref_aligned))
-        margin_5pct = float(np.percentile(signed_margin, 5))
-        eye_height = margin_5pct * 2.0
+        eye_height = nrz_eye_height(samples_aligned, ref_aligned)
+        margin_5pct = eye_height / 2.0
         eye_max = float(np.max(samples_aligned))
         eye_min = float(np.min(samples_aligned))
         center_spread = float(np.max(samples_aligned) - np.min(samples_aligned))
@@ -211,9 +224,9 @@ def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
     }
 
 
-def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_phase=None, symbols=None):
+def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, sampling_phase=None, symbols=None):
     """
-    Measure the eye at the sampling phase.
+    Measure the eye at the sampling phase, from every bit after the warm-up.
 
     Pass the sent symbols (one per spb samples of wave) to group the samples by the sent bit,
     so that a closed eye is 0 or negative. Without them only the sign of each sample is known,
@@ -223,11 +236,13 @@ def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_p
         raise TypeError(f"eye_ui must be exact int, got {type(eye_ui).__name__}")
     if eye_ui != 2:
         raise ValueError(f"eye_ui must be 2 under contract v1, got {eye_ui}")
+    validate_sampling_phase(spb, sampling_phase)
 
-    sampled_starts = select_phase_centered_trace_starts(
-        len(wave), spb, sampling_phase, max_traces, warmup_symbols=NRZ_WARMUP_SYMBOLS
-    )
-    if sampled_starts.size == 0:
+    wave = np.asarray(wave, dtype=float)
+    first = NRZ_WARMUP_SYMBOLS * spb + sampling_phase
+    # The same samples as the input of the DFE. A phase after the end of the bit has none for the last one.
+    samples = wave[first::spb][:max(0, len(wave) // spb - NRZ_WARMUP_SYMBOLS)]
+    if samples.size == 0:
         return {
             "eye_height": 0.0,
             "margin_5pct": 0.0,
@@ -237,41 +252,27 @@ def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_p
             "center_spread": 0.0,
         }
 
-    seg_len = 2 * spb
-    segs = np.array([wave[s:s + seg_len] for s in sampled_starts], dtype=float)
-    eye_max = float(np.max(segs))
-    eye_min = float(np.min(segs))
-
-    center_samples = segs[:, spb]
-    center_spread = float(np.max(center_samples) - np.min(center_samples))
-    if symbols is None:
-        is_upper = center_samples >= 0
-    else:
-        is_upper = np.asarray(symbols)[(sampled_starts + spb - sampling_phase) // spb] > 0
-    upper = center_samples[is_upper]
-    lower = center_samples[~is_upper]
-    if upper.size > 0 and lower.size > 0:
-        eye_height = float(np.percentile(upper, 5) - np.percentile(lower, 95))
-    else:
-        eye_height = 0.0
-
+    sent = samples if symbols is None else np.asarray(symbols)[NRZ_WARMUP_SYMBOLS:][:samples.size]
+    eye_height = nrz_eye_height(samples, sent)
+    # From 1 UI before the first sampling point to 1 UI after the last one.
+    shown = wave[first - spb:first + samples.size * spb]
     return {
         "eye_height": eye_height,
         "margin_5pct": eye_height / 2.0,
         "error_count": 0,
-        "eye_max": eye_max,
-        "eye_min": eye_min,
-        "center_spread": center_spread,
+        "eye_max": float(np.max(shown)),
+        "eye_min": float(np.min(shown)),
+        "center_spread": float(np.max(samples) - np.min(samples)),
     }
 
 
-def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols=None, max_traces=200, eye_ui=2, spb=32, sampling_phase=None):
+def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols=None, eye_ui=2, spb=32, sampling_phase=None):
     if is_dfe and rx_results is not None:
         samples = rx_results.get("dfe_corrected_samples", np.array([]))
         decisions = rx_results.get("dfe_decisions", np.array([]))
         reference = reference_symbols if reference_symbols is not None else np.array([])
         return calculate_dfe_eye_metrics(samples, decisions, reference)
-    return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase, symbols=reference_symbols)
+    return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, sampling_phase=sampling_phase, symbols=reference_symbols)
 
 
 def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):

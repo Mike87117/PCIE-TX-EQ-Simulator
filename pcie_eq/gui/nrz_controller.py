@@ -123,10 +123,10 @@ class NrzControllerMixin:
 
     def compare_presets_now(self):
         stage = self.nrz_rx_stage()
-        return stage, compare_nrz_presets(self.nrz_config(MAX_EYE_TRACES), stage)
+        return stage, compare_nrz_presets(self.nrz_config(), stage)
 
     def is_found_eq_in_use(self, result):
-        config = self.nrz_config(MAX_EYE_TRACES)
+        config = self.nrz_config()
         return statistical_config(config, result.stage, config.sampling_phase) == result.config
 
     def apply_found_eq(self, result):
@@ -430,7 +430,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.sampling_phase_current = auto_sampling_phase(self.nrz_config(MAX_EYE_TRACES))
+            self.sampling_phase_current = auto_sampling_phase(self.nrz_config())
             self.phase_hint.remember()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -440,7 +440,7 @@ class NrzControllerMixin:
             if not active:
                 return
             self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (
-                auto_dfe_taps(self.nrz_config(MAX_EYE_TRACES))
+                auto_dfe_taps(self.nrz_config())
             )
             self.dfe_hint.remember()
             self.rx_view_mode = "DFE (Sample Margin)"
@@ -452,7 +452,7 @@ class NrzControllerMixin:
             if not active:
                 return
             stage = "DFE" if self.nrz_rx_stage() == "DFE" else "CTLE"
-            tuned = auto_reference_ctle(self.nrz_config(MAX_EYE_TRACES), stage)
+            tuned = auto_reference_ctle(self.nrz_config(), stage)
             self.ctle_menu.set_adc(tuned.reference_ctle.adc_db)
             self.sampling_phase_current = tuned.sampling_phase
             self.phase_hint.remember()
@@ -609,7 +609,7 @@ class NrzControllerMixin:
             return True
         return False
 
-    def nrz_config(self, max_traces):
+    def nrz_config(self):
         """Simulation settings for the current NRZ controls."""
         return NrzSimulationConfig(
             symbols=self.symbols,
@@ -623,7 +623,6 @@ class NrzControllerMixin:
             reference_ctle=self.ctle_menu.reference(),
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
             sampling_phase=self.sampling_phase_current,
-            max_traces=max_traces,
             eye_ui=EYE_UI,
             noise_rms=self.noise_rms_current,
             jitter_rms=self.jitter_rms_current,
@@ -633,7 +632,7 @@ class NrzControllerMixin:
         self.nrz_preset_table.schedule_update()
         self.nrz_statistical.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
-        config = self.nrz_config(REALTIME_EYE_TRACES)
+        config = self.nrz_config()
         res = run_simulation(config)
         rx_results = {
             "ctle_wave": res.ctle_wave,
@@ -663,7 +662,7 @@ class NrzControllerMixin:
         self.nrz_preset_table.schedule_update()
         self.nrz_statistical.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
-        config = self.nrz_config(MAX_EYE_TRACES)
+        config = self.nrz_config()
         res = run_simulation(config)
         rx_results = {
             "ctle_wave": res.ctle_wave,
@@ -814,14 +813,13 @@ class NrzControllerMixin:
         ymax = max(1.3, float(np.max(np.abs(samples)))) * 1.1
         self.eye_zoom.show("dfe", (max(0, x_vals[0] - 5), x_vals[-1] + 5), (-ymax, ymax))
 
-    def update_eye_metrics(self, wave, sampling_phase, rx_results=None, max_traces=MAX_EYE_TRACES):
+    def update_eye_metrics(self, wave, sampling_phase, rx_results=None):
         is_dfe = rx_results is not None and "DFE" in self.rx_view_mode
         self.eye_metrics = calculate_eye_metrics(
             wave,
             rx_results=rx_results,
             is_dfe=is_dfe,
             reference_symbols=self.symbols,
-            max_traces=max_traces,
             eye_ui=EYE_UI,
             spb=SPB,
             sampling_phase=sampling_phase,
@@ -845,10 +843,6 @@ class NrzControllerMixin:
         set_item(0, 1, "Mode:", self.control_mode)
 
         if "DFE" in self.rx_view_mode:
-            eye_tip = (
-                "The height is twice the distance from the decision level that 95% of the samples keep.\n"
-                "0 or less means that the eye is closed. An open eye can still have a few wrong bits."
-            )
             set_item(0, 2, "RX:", "DFE Margin")
             self.status_items[(0, 2)][1].setToolTip("")
             set_item(0, 3, "CTLE:", self.ctle_menu.describe(self.ctle_boost_current))
@@ -873,14 +867,12 @@ class NrzControllerMixin:
             set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
             set_item(1, 1, "C0:", f"{c0:.4f}")
             set_item(1, 2, "C+1:", f"{self.cp1_current:.4f}")
-            eye_tip = (
-                "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
-                "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
-            )
 
         # The same quantity in every view, so that the stages can be compared.
         set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
         self.status_panel.set_alert((1, 3), self.is_nrz_eye_closed())
         self.status_items[(1, 3)][1].setToolTip(
-            "Eye height / range of all samples, at the sampling phase.\n" + eye_tip
+            "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
+            "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+            "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
         )

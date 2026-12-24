@@ -10,6 +10,7 @@ import json
 import os
 
 import numpy as np
+from PyQt5.QtCore import QIODevice, QSaveFile
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from pcie_eq.gui.channel_menu import (
@@ -384,6 +385,21 @@ def apply_settings(window, settings):
 
 # ---------- File menu ----------
 
+def write_safely(path, text):
+    """Write a text file, or raise OSError. An existing file is replaced only after everything is written."""
+    file, data = QSaveFile(os.fspath(path)), text.encode("utf-8")
+    if not file.open(QIODevice.WriteOnly) or file.write(data) != len(data) or not file.commit():
+        raise OSError(file.errorString())
+
+
+def ask_to_save(window):
+    """Ask what to do with unsaved changes. Returns QMessageBox.Save, Discard or Cancel."""
+    return QMessageBox.question(
+        window, "Unsaved Changes", "The settings have changed since they were last saved.\n\nSave them before closing?",
+        QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save,
+    )
+
+
 def build_file_menu(window):
     menu = window.menuBar().addMenu("&File")
     window.action_open_settings = menu.addAction("&Open Settings...", window.on_open_settings, "Ctrl+O")
@@ -403,8 +419,8 @@ class SettingsFileMixin:
     def save_settings(self, path):
         self.finish_editing()
         text = json.dumps(collect_settings(self), indent=2, ensure_ascii=False)
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(text + "\n")
+        write_safely(path, text + "\n")
+        self.undo_history.mark_saved()
 
     def load_settings(self, path):
         """Load a settings file. On failure nothing changes and OSError or ValueError is raised."""
@@ -418,15 +434,27 @@ class SettingsFileMixin:
         settings = check_settings(data, self)
         self.finish_editing()
         apply_settings(self, settings)
+        self.undo_history.mark_saved()
+
+    def confirm_close(self):
+        """Offer to save changed settings. Returns False if the window must stay open."""
+        self.finish_editing()
+        if not self.undo_history.has_unsaved_changes():
+            return True
+        answer = ask_to_save(self)
+        return self.on_save_settings() if answer == QMessageBox.Save else answer == QMessageBox.Discard
 
     def on_save_settings(self):
+        """Returns whether the settings were saved."""
         path, _ = QFileDialog.getSaveFileName(self, "Save Settings", "pcie_eq_settings.json", FILE_FILTER)
         if not path:
-            return
+            return False
         try:
             self.save_settings(path)
         except OSError as error:
             QMessageBox.warning(self, "Save Settings", f"Could not save {os.path.basename(path)}.\n\n{error}")
+            return False
+        return True
 
     def on_open_settings(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Settings", "", FILE_FILTER)

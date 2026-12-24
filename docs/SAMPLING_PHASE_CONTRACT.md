@@ -1,7 +1,7 @@
 # Sampling Phase Contract
 
 Contract ID: `pcie_eq-sampling-phase-v1`  
-Revision: `1.1`
+Revision: `1.2`
 
 Related tracking: Issue #97  
 Design gate: Issue #68  
@@ -19,6 +19,8 @@ This contract exists because the pre-contract code used incompatible reference f
 - PAM4 already used integer candidate phases `0 .. spb - 1`, but with a separate common-t-center resolver and hysteresis algorithm.
 
 Revision 1.1 (2026-12-24) extends the valid range from `0 <= phase < spb` to `0 <= phase < spb + spb // 2`. A slow channel delays the symbol, and its largest eye is then after the start of the next one. The text below is updated accordingly.
+
+Revision 1.2 (2026-12-24) measures the NRZ eye from every symbol after warmup, with one height definition for the channel, the CTLE, the DFE and the Auto functions. Before, the channel and CTLE metrics used at most `max_traces` symbols, and the DFE metric and the Auto functions used `2 * percentile(sample * symbol, 5)`, so equal samples could show different heights. `max_traces` now limits only the drawn line eye, and is no longer a field of `NrzSimulationConfig`. Sections 10, 12, 13, 14 and 17 are updated accordingly. The implementation requirements for 30B in Sections 20 to 22 are kept as history.
 
 Revision 1.0 defines one coordinate representation. It does not claim PCIe receiver compliance and does not implement a CDR, PLL, timing recovery loop, or fractional interpolation.
 
@@ -198,7 +200,7 @@ SPB // 2
 
 until a separately scoped manual-phase or auto-center feature is designed.
 
-> Update 2026-12-24: the NRZ tab now has a manual phase slider and an Auto button. Auto uses `resolve_nrz_sampling_phase()` on the CTLE output, always with `reference_phase = spb // 2`. It follows the candidate set and tie rules of Section 17, but changes the score: Section 17 uses an `eye_height` that ignores the transmitted symbols, and with a low-pass channel and Preset 7 that selects phase 0, where samples still show the previous bit and about half of the decisions are wrong. The score is therefore `2 * percentile(sample * symbol, 5)` over all symbols after warmup. The default phase is still `SPB // 2`. With transmitter jitter enabled, Auto returns the middle of the unbroken phase range whose score is within 2% of the best one, because a flat eye scores almost equally up to its edge. Noise is excluded from the score. Since revision 1.1, only the phases with the fewest wrong decisions are candidates, because the percentile ignores the worst 5% of the samples and would sometimes prefer a phase with errors.
+> Update 2026-12-24: the NRZ tab now has a manual phase slider and an Auto button. Auto uses `resolve_nrz_sampling_phase()` on the CTLE output, always with `reference_phase = spb // 2`. It follows the candidate set and tie rules of Section 17, but changes the score: Section 17 uses an `eye_height` that ignores the transmitted symbols, and with a low-pass channel and Preset 7 that selects phase 0, where samples still show the previous bit and about half of the decisions are wrong. The score is therefore the `eye_height` of Section 13, grouped by the sent symbols, over all symbols after warmup. The default phase is still `SPB // 2`. With transmitter jitter enabled, Auto returns the middle of the unbroken phase range whose score is within 2% of the best one, because a flat eye scores almost equally up to its edge. Noise is excluded from the score. Since revision 1.1, only the phases with the fewest wrong decisions are candidates, because the percentile ignores the worst 5% of the samples and would sometimes prefer a phase with errors.
 
 30B must not introduce a second hidden NRZ phase resolver.
 
@@ -216,7 +218,7 @@ The DFE feedback equation itself is outside the scope of this contract and must 
 
 ## 12. NRZ phase-centered trace population
 
-Channel/CTLE metrics and NRZ line-eye rendering must derive their trace population from the same resolved phase and the same existing `max_traces` selection policy.
+NRZ line-eye rendering derives its trace population from the resolved phase of the metrics. `max_traces` limits only this rendering; the metrics use every symbol (Section 13).
 
 For each measured symbol index `n >= warmup_symbols` and phase `p`:
 
@@ -235,7 +237,7 @@ trace_start + trace_length <= len(wave)
 
 Let `eligible_starts` be the ordered trace starts for all eligible measured symbols.
 
-The existing `max_traces` behavior is frozen for 30B:
+The `max_traces` selection of the rendering is:
 
 ```text
 if len(eligible_starts) > max_traces:
@@ -244,8 +246,6 @@ if len(eligible_starts) > max_traces:
 else:
     sampled_starts = eligible_starts
 ```
-
-The phase-sensitive metric samples and the rendered/metric 2-UI trace set must use this same `sampled_starts` population. 30B must not change metrics to use all symbols while rendering uses only `max_traces`, or vice versa.
 
 For each sampled trace:
 
@@ -256,23 +256,19 @@ absolute_center = sampled_start + spb
 
 and `absolute_center` must equal the canonical symbol sample position `n * spb + p` for that trace.
 
-If no eligible traces exist, the existing NRZ zero-fallback metric structure remains required and line-eye rendering remains empty.
+If no eligible traces exist, line-eye rendering remains empty.
 
 ## 13. NRZ phase-sensitive eye metric semantics
 
 Channel and CTLE NRZ eye metrics must use the same resolved `sampling_phase` as DFE.
 
-From the phase-centered trace population in Section 12:
+The metrics use one sample for every symbol `n >= warmup_symbols` that has one:
 
 ```text
-center_samples = segs[:, spb]
+center_samples[n - warmup_symbols] = wave[n * spb + sampling_phase]
 ```
 
-Equivalently, each selected center sample is at:
-
-```text
-n * spb + sampling_phase
-```
+These are exactly the DFE input samples after warmup. Without CTLE boost and DFE taps, the channel, CTLE and DFE metrics are therefore equal. If there is no such sample, all metrics are 0.
 
 The following metrics are phase-sensitive and must be derived from these `center_samples`:
 
@@ -283,7 +279,7 @@ The following metrics are phase-sensitive and must be derived from these `center
 Rail partition, by the sent symbol of each center sample:
 
 ```text
-sent = symbols[(sampled_starts + spb - sampling_phase) // spb]
+sent = symbols[warmup_symbols:]
 upper = center_samples[sent > 0]
 lower = center_samples[sent < 0]
 ```
@@ -316,7 +312,7 @@ max(center_samples) - min(center_samples)
 
 `eye_max` and `eye_min` are frozen as 2-UI waveform-envelope diagnostics, not receiver decision-point metrics.
 
-They are derived from all samples in the same phase-centered, `max_traces`-limited 2-UI trace population used by Section 12.
+They are derived from all samples from 1 UI before the first measured decision point to 1 UI after the last one.
 
 They do not participate in phase resolution or future NRZ auto-center scoring.
 
@@ -342,7 +338,7 @@ Therefore x=1 UI corresponds to trace sample index `spb`, which is exactly the s
 
 The 2-UI eye is a display window around the decision point. It does not redefine the phase coordinate.
 
-> Update 2026-12-24: the optional NRZ density eye draws every eligible trace after warmup, not only `sampled_starts`. Its alignment is the same. The metrics and the line eye still use `sampled_starts`.
+> Update 2026-12-24: the optional NRZ density eye draws every eligible trace after warmup, not only `sampled_starts`. Its alignment is the same. The line eye still uses `sampled_starts`.
 
 ## 15. DFE display relationship
 
@@ -391,7 +387,7 @@ Objective for candidate phase `p`:
 score(p) = phase-aware NRZ eye_height at p
 ```
 
-The score uses the same warmup and `max_traces` trace-selection policy frozen in Section 12. A future resolver must not silently use a different sampling population from the phase-aware metric it is optimizing.
+The score uses the same warmup and the same samples as the metrics of Section 13. A future resolver must not silently use a different sampling population from the phase-aware metric it is optimizing.
 
 Invalid/no-two-rail candidate:
 

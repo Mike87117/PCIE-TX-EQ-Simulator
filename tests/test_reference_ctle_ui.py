@@ -49,7 +49,7 @@ class Tab:
         self.bad_rate = "5 GT/s" if self.nrz else "128 GT/s"
 
     def config(self):
-        return self.win.nrz_config(400) if self.nrz else self.win.pam4_config()
+        return self.win.nrz_config() if self.nrz else self.win.pam4_config()
 
     def taps(self):
         win = self.win
@@ -176,7 +176,7 @@ def test_reset_returns_to_the_simplified_ctle(tab):
 def test_reset_all_returns_to_the_simplified_ctle(win):
     win.ctle_menu.combo.setCurrentIndex(REFERENCE)
     win.btn_reset_all.click()
-    assert win.nrz_config(400).reference_ctle is None
+    assert win.nrz_config().reference_ctle is None
 
 
 def test_status_names_the_reference(win):

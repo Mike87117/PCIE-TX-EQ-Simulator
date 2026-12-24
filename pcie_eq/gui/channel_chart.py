@@ -2,7 +2,7 @@
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt5.QtCore import QEvent, Qt
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QDialog, QLabel, QVBoxLayout
 
 from pcie_eq.channel_response import HALF_SPAN, gain_db, measure_channel_response
@@ -75,15 +75,6 @@ class ChannelChart(QDialog):
         layout.addWidget(self.gain_plot)
         layout.addWidget(self.cursor_plot)
         layout.addWidget(self.cursor_summary)
-
-        # An open chart would otherwise outlive the main window and keep the program running.
-        self._main_window = parent.window()
-        self._main_window.installEventFilter(self)
-
-    def eventFilter(self, watched, event):
-        if watched is self._main_window and event.type() == QEvent.Close:
-            self.close()
-        return super().eventFilter(watched, event)
 
     def show_channel(self, description, config, cursor_stages, equalize):
         """

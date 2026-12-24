@@ -34,7 +34,7 @@ def test_frozen_old_vs_new_migration_golden():
 
     # New contract phase 2 metrics
     m = calculate_nrz_eye_metrics(
-        wave, eye_ui=2, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase
+        wave, eye_ui=2, spb=spb, sampling_phase=sampling_phase
     )
 
     expected_starts = select_phase_centered_trace_starts(
@@ -54,19 +54,19 @@ def test_boundary_phase_goldens():
     spb, symbols, wave = make_migration_synthetic_wave()
 
     # phase 0 -> eye_height 0.4, margin 0.2, center_spread 0.4
-    m0 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, max_traces=200, sampling_phase=0)
+    m0 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=0)
     assert m0["eye_height"] == pytest.approx(0.4)
     assert m0["margin_5pct"] == pytest.approx(0.2)
     assert m0["center_spread"] == pytest.approx(0.4)
 
     # phase 2 -> eye_height 2.0, margin 1.0, center_spread 2.0
-    m2 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, max_traces=200, sampling_phase=2)
+    m2 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=2)
     assert m2["eye_height"] == pytest.approx(2.0)
     assert m2["margin_5pct"] == pytest.approx(1.0)
     assert m2["center_spread"] == pytest.approx(2.0)
 
     # phase 3 -> eye_height 1.6, margin 0.8, center_spread 1.6
-    m3 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, max_traces=200, sampling_phase=3)
+    m3 = calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=3)
     assert m3["eye_height"] == pytest.approx(1.6)
     assert m3["margin_5pct"] == pytest.approx(0.8)
     assert m3["center_spread"] == pytest.approx(1.6)
@@ -88,13 +88,13 @@ def test_known_one_sample_delay_golden():
     delayed = np.concatenate([np.array([0.0]), wave[:-1]])
 
     # delayed phase 2 -> eye_height 0.8, margin 0.4, center_spread 0.8
-    md2 = calculate_nrz_eye_metrics(delayed, eye_ui=2, spb=spb, max_traces=200, sampling_phase=2)
+    md2 = calculate_nrz_eye_metrics(delayed, eye_ui=2, spb=spb, sampling_phase=2)
     assert md2["eye_height"] == pytest.approx(0.8)
     assert md2["margin_5pct"] == pytest.approx(0.4)
     assert md2["center_spread"] == pytest.approx(0.8)
 
     # delayed phase 3 -> eye_height 2.0, margin 1.0, center_spread 2.0
-    md3 = calculate_nrz_eye_metrics(delayed, eye_ui=2, spb=spb, max_traces=200, sampling_phase=3)
+    md3 = calculate_nrz_eye_metrics(delayed, eye_ui=2, spb=spb, sampling_phase=3)
     assert md3["eye_height"] == pytest.approx(2.0)
     assert md3["margin_5pct"] == pytest.approx(1.0)
     assert md3["center_spread"] == pytest.approx(2.0)

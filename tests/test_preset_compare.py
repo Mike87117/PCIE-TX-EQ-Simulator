@@ -122,7 +122,7 @@ def test_applied_values_equal_the_auto_buttons(win):
     win.preset_combo.setCurrentText("Preset 7")
     win.on_auto_phase()
     win.on_auto_dfe()
-    result = compare_nrz_presets(win.nrz_config(200), "DFE")[7]
+    result = compare_nrz_presets(win.nrz_config(), "DFE")[7]
     assert win.sampling_phase_current == result.phase
     assert (win.dfe_tap1_current, win.dfe_tap2_current, win.dfe_tap3_current) == result.dfe_taps
 
@@ -215,7 +215,7 @@ def test_height_and_width_equal_the_statistical_eye_window(win, tab, row, stage)
     table.show_table()
     result = table.results[row]
     table.table.cellClicked.emit(row, 0)
-    config = win.pam4_config() if tab else win.nrz_config(200)
+    config = win.pam4_config() if tab else win.nrz_config()
     np.testing.assert_array_equal(
         preset_statistical_eye(result).errors, calculate_statistical_eye(config, stage).errors
     )
@@ -254,7 +254,7 @@ def test_changes_during_a_calculation_do_not_leave_old_values(win):
     assert table.is_busy() and "0 of 11 presets done" in table.summary.text()
     win.slider_noise["slider"].setValue(50)
     _wait(table)
-    expected = compare_nrz_presets(win.nrz_config(200), win.nrz_rx_stage())
+    expected = compare_nrz_presets(win.nrz_config(), win.nrz_rx_stage())
     for eye, result in zip(table._eyes, expected):
         np.testing.assert_array_equal(eye.errors, preset_statistical_eye(result).errors)
 

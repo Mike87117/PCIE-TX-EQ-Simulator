@@ -204,7 +204,7 @@ def test_auto_phase_moves_away_from_the_edge_with_jitter(win, preset, alpha):
     win.btn_auto_phase.click()
     assert 8 <= win.sampling_phase_current <= 29
 
-    config = win.nrz_config(200)
+    config = win.nrz_config()
     wave = run_simulation(config).ctle_wave
 
     def measure(phase):

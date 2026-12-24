@@ -6,7 +6,7 @@ Source authority: main.py @ commit bb6f9d956f5d61201b8a134b1016437a6de5156e
 """
 
 import numpy as np
-from PyQt5.QtWidgets import QMainWindow
+from PyQt5.QtWidgets import QDialog, QMainWindow
 
 from pcie_eq.gui.constants import (
     BIT_COUNT,
@@ -86,13 +86,13 @@ class PCIeTxEqSimulator(
             lambda: self.gen6_preset_current,
         )
         self.nrz_statistical = StatisticalWindow(
-            self, "NRZ Statistical Eye", False, lambda: (self.nrz_config(MAX_EYE_TRACES), self.nrz_rx_stage())
+            self, "NRZ Statistical Eye", False, lambda: (self.nrz_config(), self.nrz_rx_stage())
         )
         self.pam4_statistical = StatisticalWindow(
             self, "PAM4 Statistical Eye", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
         )
         self.nrz_eq_search = EqSearchWindow(
-            self, "Find Best NRZ Equalization", False, lambda: self.nrz_config(MAX_EYE_TRACES), self.apply_found_eq,
+            self, "Find Best NRZ Equalization", False, self.nrz_config, self.apply_found_eq,
             self.is_found_eq_in_use,
         )
         self.pam4_eq_search = EqSearchWindow(
@@ -112,6 +112,15 @@ class PCIeTxEqSimulator(
 
     def init_ui(self):
         build_main_window_ui(self)
+
+    def closeEvent(self, event):
+        if not self.confirm_close():
+            event.ignore()
+            return
+        # An open window would otherwise outlive this one and keep the program running.
+        for dialog in self.findChildren(QDialog):
+            dialog.close()
+        super().closeEvent(event)
 
     def after_redraw(self):
         """Every change of a setting ends in a redraw."""

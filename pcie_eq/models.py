@@ -27,7 +27,6 @@ class NrzSimulationConfig:
     ctle_alpha: float = 0.08
     dfe_taps: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
     sampling_phase: int = 16
-    max_traces: int = 200
     eye_ui: int = 2
     # None uses the low-pass model with channel_alpha; otherwise channel_alpha is ignored.
     channel: ChannelConfig | None = None

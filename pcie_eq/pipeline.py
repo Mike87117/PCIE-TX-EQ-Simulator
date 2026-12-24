@@ -78,7 +78,6 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         ch_wave,
         eye_ui=config.eye_ui,
         spb=config.spb,
-        max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
         symbols=config.symbols,
     )
@@ -86,7 +85,6 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         ctle_wave,
         eye_ui=config.eye_ui,
         spb=config.spb,
-        max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
         symbols=config.symbols,
     )

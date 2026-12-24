@@ -12,6 +12,7 @@ from itertools import product
 import numpy as np
 
 from pcie_eq.channel_response import HALF_SPAN, ChannelResponse
+from pcie_eq.metrics import nrz_eye_height
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.tx_eq import constrain_gen6_taps, tx_eq_levels
 
@@ -69,20 +70,20 @@ def tune_dfe_taps(samples, symbols, start, warmup_symbols=20):
     n = np.arange(max(warmup_symbols, len(start)), min(len(symbols), len(samples)))
     earlier = np.stack([symbols[n - 1 - i] for i in range(len(start))], axis=1)
 
-    def margin(taps):
-        return np.percentile((samples[n] - earlier @ taps) * symbols[n], 5)
+    def height(taps):
+        return nrz_eye_height(samples[n] - earlier @ taps, symbols[n])
 
-    best = max((np.zeros(len(start)), np.array(start, dtype=float)), key=margin)
-    best_margin = margin(best)
+    best = max((np.zeros(len(start)), np.array(start, dtype=float)), key=height)
+    best_height = height(best)
     step = 0.08
     while step > 0.001:
         improved = False
         for index, direction in product(range(len(best)), (1, -1)):
             candidate = best.copy()
             candidate[index] = np.clip(candidate[index] + direction * step, -DFE_TAP_LIMIT, DFE_TAP_LIMIT)
-            candidate_margin = margin(candidate)
-            if candidate_margin > best_margin + 1e-9:
-                best, best_margin, improved = candidate, candidate_margin, True
+            candidate_height = height(candidate)
+            if candidate_height > best_height + 1e-9:
+                best, best_height, improved = candidate, candidate_height, True
         if not improved:
             step /= 2
     return best.tolist()

@@ -50,16 +50,15 @@ def test_many_wrong_bits_close_the_eye_and_few_do_not():
     for share, expected in ((0.02, 2.0), (0.2, -2.0)):
         wrong = np.random.RandomState(0).uniform(size=SYMBOLS.size) < share
         samples = np.where(wrong, -SYMBOLS, SYMBOLS).astype(float)
-        assert _height(samples, symbols=SYMBOLS, max_traces=512) == expected
+        assert _height(samples, symbols=SYMBOLS) == expected
 
 
 def test_heights_are_the_percentiles_of_both_sent_groups():
     samples = 0.2 * SYMBOLS + np.random.RandomState(0).normal(0, 0.3, SYMBOLS.size)
     metrics = calculate_nrz_eye_metrics(
-        np.repeat(samples, SPB), sampling_phase=16, max_traces=512, symbols=SYMBOLS
+        np.repeat(samples, SPB), sampling_phase=16, symbols=SYMBOLS
     )
-    # The first trace is centered on symbol 20, and the last one still needs a full UI on both sides.
-    shown = slice(20, 511)
+    shown = slice(20, 512)
     ones, zeros = (samples[shown][SYMBOLS[shown] == bit] for bit in (1, -1))
     assert metrics["eye_height"] == pytest.approx(np.percentile(ones, 5) - np.percentile(zeros, 95))
     assert metrics["margin_5pct"] == metrics["eye_height"] / 2
@@ -73,21 +72,55 @@ def test_one_sent_level_has_no_eye(sent):
 
 
 @pytest.mark.parametrize("phase", [0, 5, 31])
-def test_each_trace_uses_the_bit_at_its_center(phase):
+def test_each_sample_belongs_to_its_own_bit(phase):
     wave = np.repeat(SYMBOLS.astype(float), SPB)
-    for max_traces in (60, 200):
-        metrics = calculate_eye_metrics(
-            wave, reference_symbols=SYMBOLS, max_traces=max_traces, spb=SPB, sampling_phase=phase
-        )
-        assert metrics["eye_height"] == 2.0
+    metrics = calculate_eye_metrics(wave, reference_symbols=SYMBOLS, spb=SPB, sampling_phase=phase)
+    assert metrics["eye_height"] == 2.0
 
 
-def test_each_trace_uses_its_own_bit_at_a_late_phase():
+def test_each_sample_belongs_to_its_own_bit_at_a_late_phase():
     """After a delay of half a bit, phase 40 still samples the same bit and not the next one."""
     wave = np.roll(np.repeat(SYMBOLS.astype(float), SPB), 16)
-    for max_traces in (60, 200):
-        metrics = calculate_nrz_eye_metrics(wave, max_traces=max_traces, sampling_phase=40, symbols=SYMBOLS)
-        assert metrics["eye_height"] == 2.0
+    assert calculate_nrz_eye_metrics(wave, sampling_phase=40, symbols=SYMBOLS)["eye_height"] == 2.0
+
+
+@pytest.mark.parametrize("phase", [0, 16, 30, 40])
+def test_every_stage_has_the_same_height_for_the_same_samples(phase):
+    """Without CTLE and DFE, all three stages see the same samples."""
+    for seed in range(5):
+        symbols = 2 * generate_random_nrz_bits(512, seed=seed) - 1
+        result = run_simulation(NrzSimulationConfig(
+            symbols=symbols, channel_alpha=0.05, noise_rms=0.03, sampling_phase=phase, impairment_seed=seed
+        ))
+        samples, sent = result.ch_wave[phase::SPB][20:], symbols[20:]
+        sent = sent[:samples.size]
+        height = np.percentile(samples[sent == 1], 5) - np.percentile(samples[sent == -1], 95)
+        for metrics in (result.channel_eye_metrics, result.ctle_eye_metrics, result.dfe_eye_metrics):
+            assert metrics["eye_height"] == pytest.approx(height, abs=1e-12)
+            assert metrics["center_spread"] == pytest.approx(np.ptp(samples), abs=1e-12)
+        assert len(result.dfe_input_samples) == samples.size + 20
+
+
+def test_a_single_pulse_counts_in_every_view(win):
+    """The DFE view used to leave out the only sent one, as a part of the worst 5%."""
+    win.pattern_combo.setCurrentText("Single Bit Pulse")
+    win.slider_alpha["slider"].setValue(30)
+    shown = set()
+    for view in range(3):
+        win.rx_view_combo.setCurrentIndex(view)
+        shown.add(win.status_items[(1, 3)][1].text())
+    assert len(shown) == 1
+    assert win.eye_metrics["eye_height"] < 1.5
+
+
+def test_height_does_not_change_when_a_slider_is_released(win, monkeypatch):
+    """While dragging, fewer traces are drawn, but all bits are measured."""
+    win.slider_noise["slider"].setValue(30)
+    released = win.eye_metrics["eye_height"]
+    win.eye_metrics = {}
+    monkeypatch.setattr(win, "should_update_realtime_eye", lambda: True)
+    win.update_nrz_realtime()
+    assert win.eye_metrics["eye_height"] == released
 
 
 @pytest.mark.parametrize("ctle", [0.0, 0.4])
