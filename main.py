@@ -5,6 +5,7 @@ Provides thin main() application launcher and backward compatibility re-exports.
 """
 
 import sys
+from PyQt5 import sip
 from PyQt5.QtWidgets import QApplication
 
 from pcie_eq.gui.screen_fit import center_on_screen, enable_display_scaling, resize_within_screen
@@ -58,7 +59,10 @@ def main():
     resize_within_screen(win, *DEFAULT_SIZE)
     center_on_screen(win)
     win.show()
-    sys.exit(app.exec_())
+    code = app.exec_()
+    # Python could otherwise release the application first, and then crash while it releases the window.
+    sip.delete(win)
+    sys.exit(code)
 
 
 if __name__ == "__main__":
