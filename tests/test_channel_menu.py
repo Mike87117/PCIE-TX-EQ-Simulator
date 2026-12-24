@@ -4,11 +4,11 @@ import sys
 
 import numpy as np
 import pytest
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import apply_channel
-from pcie_eq.gui.channel_menu import LOSSLESS, LOWPASS, REFLECTION, build_reflection_channel
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION, build_reflection_channel
 from pcie_eq.gui.constants import PLOT_BITS, SPB
 
 VIEW = PLOT_BITS * SPB
@@ -157,3 +157,63 @@ def test_reflection_channel_stays_short_with_a_negligible_lost_tail(alpha):
     values = build_reflection_channel(alpha, 0.0, 16 * SPB).impulse_source.values
     assert len(values) <= 8192 + 16 * SPB
     assert sum(values) == pytest.approx(1.0, abs=3e-4)
+
+
+@pytest.fixture
+def impulse_file(tmp_path):
+    path = tmp_path / "my_channel.csv"
+    path.write_text("weight\n" + "0.0\n" * 70 + "0.5\n0.3\n0.1\n")
+    return path
+
+
+def _pick(monkeypatch, path):
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+
+
+def test_custom_without_a_file_uses_lowpass(tab):
+    lowpass = tab.wave(tab.ch)
+    assert tab.menu.custom_row.isHidden()
+    tab.menu.combo.setCurrentText(CUSTOM)
+    assert not tab.menu.custom_row.isHidden()
+    np.testing.assert_array_equal(tab.wave(tab.ch), lowpass)
+    assert tab.alpha["slider"].isEnabled()
+    assert "Using Low-pass" in tab.menu.file_label.text()
+
+
+def test_loading_a_csv_applies_it(tab, impulse_file, monkeypatch):
+    tab.menu.combo.setCurrentText(CUSTOM)
+    _pick(monkeypatch, impulse_file)
+    tab.menu.load_button.click()
+    tx = tab.wave(tab.tx)
+    expected = 0.5 * tx[2:] + 0.3 * tx[1:-1] + 0.1 * tx[:-2]
+    np.testing.assert_allclose(tab.wave(tab.ch)[2:], expected, atol=1e-12)
+    assert not tab.alpha["slider"].isEnabled()
+    assert tab.status[1].text() == "Custom CSV"
+    assert "my_channel.csv" in tab.menu.file_label.text() and "0.900" in tab.menu.file_label.text()
+
+
+def test_failed_or_cancelled_load_keeps_the_current_channel(tab, impulse_file, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    tab.menu.combo.setCurrentText(CUSTOM)
+    tab.menu.load_csv(str(impulse_file))
+    wave, label = tab.wave(tab.ch), tab.menu.file_label.text()
+    bad = impulse_file.with_name("bad.csv")
+    bad.write_text("1\noops\n")
+    for path in (bad, impulse_file.with_name("missing.csv"), ""):
+        _pick(monkeypatch, path)
+        tab.menu.load_button.click()
+    assert len(warnings) == 2
+    assert "bad.csv" in warnings[0] and "Line 2" in warnings[0]
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+    assert tab.menu.file_label.text() == label
+
+
+def test_reset_keeps_the_loaded_file_for_later(tab, impulse_file):
+    tab.menu.combo.setCurrentText(CUSTOM)
+    tab.menu.load_csv(str(impulse_file))
+    wave = tab.wave(tab.ch)
+    tab.reset.click()
+    assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
+    tab.menu.combo.setCurrentText(CUSTOM)
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)

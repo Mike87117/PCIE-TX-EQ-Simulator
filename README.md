@@ -10,12 +10,32 @@ This project is for learning core concepts, not for compliance testing, preset c
 
 - **PCIe Gen1~5 NRZ TX EQ**: Visualization of Preshoot, De-emphasis, Boost dB, and tap coefficients (`C-1 / C0 / C+1`) with Presets 0~10.
 - **NRZ Test Patterns**: Random, PRBS7/9/15/23/31, alternating, 8-bit long run, single-bit pulse, and single transition. The simulator sends 512 bits, so PRBS15 and longer show only the start of the sequence. The pulse and transition patterns are for viewing the waveform; their eye values rest on a single event.
-- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings.
+- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, or a custom impulse response from a CSV file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings.
 - **NRZ CTLE**: High-frequency boost visualization model for continuous-time linear equalization.
 - **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.
+
+### Custom Impulse CSV
+
+Choose **Custom Impulse (CSV)** under Channel Model, then **Load CSV...**. A header row is optional.
+
+| Layout | Meaning |
+|---|---|
+| One column | Sample weights spaced 1/32 UI apart |
+| Two columns | Time in UI (even steps, 0.125 UI or less), then the sample weight |
+
+```csv
+time_ui,weight
+0.00000,0.50
+0.03125,0.30
+0.06250,0.20
+```
+
+- The weights are not normalized. Their sum is the DC gain, so 1 means no loss.
+- The largest sample becomes time zero, which removes the propagation delay.
+- The response can last up to 256 UI.
 
 ---
 

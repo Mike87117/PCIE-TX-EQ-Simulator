@@ -6,20 +6,25 @@ low-pass alpha stays with each tab's own slider and is passed in when needed.
 """
 
 import math
+import os
 
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtGui import QDoubleValidator
-from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (
+    QComboBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
+)
 
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
+from pcie_eq.impulse_csv import load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
 
-__all__ = ["LOWPASS", "LOSSLESS", "REFLECTION", "ChannelMenu", "build_reflection_channel"]
+__all__ = ["LOWPASS", "LOSSLESS", "REFLECTION", "CUSTOM", "ChannelMenu", "build_reflection_channel"]
 
 LOWPASS = "Low-pass"
 LOSSLESS = "Lossless"
 REFLECTION = "Low-pass + Reflection"
+CUSTOM = "Custom Impulse (CSV)"
 
 DEFAULT_STRENGTH = 0.2
 DEFAULT_DELAY_UI = 3.0
@@ -43,7 +48,7 @@ def build_reflection_channel(alpha, strength, delay_samples):
 
 
 class ChannelMenu(QWidget):
-    """Channel model selector with reflection strength and delay rows."""
+    """Channel model selector with reflection settings and CSV impulse loading."""
 
     changed = pyqtSignal()
     released = pyqtSignal()
@@ -51,9 +56,10 @@ class ChannelMenu(QWidget):
     def __init__(self, owner, alpha_row):
         super().__init__()
         self._alpha_row = alpha_row
+        self._custom_channel = None
 
         self.combo = QComboBox()
-        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION])
+        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, CUSTOM])
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
@@ -74,10 +80,26 @@ class ChannelMenu(QWidget):
         rows.addLayout(self.strength_row["layout"])
         rows.addLayout(self.delay_row["layout"])
 
+        self.load_button = QPushButton("Load CSV...")
+        self.load_button.setFixedWidth(120)
+        self.load_button.setToolTip(
+            "One column: sample weights spaced 1/32 UI apart.\n"
+            "Two columns: time in UI, then the sample weight.\n"
+            "The weights add up to the DC gain. The largest one becomes time zero."
+        )
+        self.load_button.clicked.connect(self._choose_csv)
+        self.file_label = QLabel("No file loaded. Using Low-pass.")
+        self.custom_row = QWidget()
+        custom = QHBoxLayout(self.custom_row)
+        custom.setContentsMargins(0, 0, 0, 0)
+        custom.addWidget(self.load_button)
+        custom.addWidget(self.file_label, stretch=1)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(combo_row)
         layout.addWidget(self.reflection_rows)
+        layout.addWidget(self.custom_row)
 
         self._sync()
         self.combo.currentIndexChanged.connect(self._on_changed)
@@ -102,7 +124,7 @@ class ChannelMenu(QWidget):
         return self.strength_row["slider"].isSliderDown() or self.delay_row["slider"].isSliderDown()
 
     def reset(self):
-        """Return to the low-pass model and the default reflection settings."""
+        """Return to the low-pass model and the default reflection settings. A loaded file is kept."""
         self.combo.setCurrentText(LOWPASS)
         self.strength_row["slider"].setValue(round(DEFAULT_STRENGTH * 1000))
         self.delay_row["slider"].setValue(round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI))
@@ -113,6 +135,8 @@ class ChannelMenu(QWidget):
             return ChannelConfig(mode="none")
         if self.model == REFLECTION:
             return build_reflection_channel(alpha, self.strength, round(self.delay_ui * SPB))
+        if self.model == CUSTOM:
+            return self._custom_channel
         return None
 
     def describe(self, alpha):
@@ -120,14 +144,38 @@ class ChannelMenu(QWidget):
             return LOSSLESS
         if self.model == REFLECTION:
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
+        if self.model == CUSTOM and self._custom_channel is not None:
+            return "Custom CSV"
         return f"{alpha:.3f}"
+
+    def load_csv(self, path):
+        """Load a custom impulse response. On failure the current one is kept and the error is raised."""
+        source = load_impulse_csv(path, SPB)
+        self._custom_channel = ChannelConfig(mode="impulse_response", impulse_source=source)
+        name = os.path.basename(path)
+        details = f"{len(source.values) / SPB:.1f} UI, DC gain {sum(source.values):.3f}"
+        shown = name if len(name) <= 24 else name[:21] + "..."
+        self.file_label.setText(f"{shown} ({details})")
+        self.file_label.setToolTip(f"{path}\n{details}")
+        self._on_changed()
+
+    def _choose_csv(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Load Impulse Response", "", "CSV files (*.csv *.txt);;All files (*)")
+        if not path:
+            return
+        try:
+            self.load_csv(path)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Load Impulse Response", f"Could not load {os.path.basename(path)}.\n\n{error}")
 
     def _sync(self):
         self.strength_row["edit"].setText(f"{self.strength:.3f}")
         self.delay_row["edit"].setText(f"{self.delay_ui:.2f}")
         self.reflection_rows.setVisible(self.model == REFLECTION)
+        self.custom_row.setVisible(self.model == CUSTOM)
+        uses_alpha = self.model != LOSSLESS and not (self.model == CUSTOM and self._custom_channel is not None)
         for name in ("slider", "edit"):
-            self._alpha_row[name].setEnabled(self.model != LOSSLESS)
+            self._alpha_row[name].setEnabled(uses_alpha)
 
     def _on_changed(self):
         self._sync()
