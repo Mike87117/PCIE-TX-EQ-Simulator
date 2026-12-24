@@ -61,6 +61,8 @@ def test_nrz_controller_methods_presence():
         "on_rx_view_change",
         "on_reset_rx",
         "on_generate_new_waveform",
+        "select_nrz_pattern",
+        "on_nrz_pattern_change",
         "on_reset_no_eq",
         "on_reset_channel",
         "on_reset_all",

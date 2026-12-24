@@ -66,6 +66,7 @@ def test_build_nrz_tab_attachment(qapp):
             "status_layout",
             "status_items",
             "preset_combo",
+            "pattern_combo",
             "btn_new_wave",
             "btn_reset_no_eq",
             "btn_reset_channel",

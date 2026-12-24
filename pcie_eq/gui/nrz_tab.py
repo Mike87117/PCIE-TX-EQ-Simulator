@@ -13,6 +13,8 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
+from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+
 __all__ = ["build_nrz_tab"]
 
 
@@ -108,7 +110,19 @@ def build_nrz_tab(owner):
     control_layout.addWidget(preset_label)
     control_layout.addWidget(owner.preset_combo)
 
+    owner.pattern_combo = QComboBox()
+    owner.pattern_combo.addItems([RANDOM_PATTERN, *NRZ_PATTERNS])
+    owner.pattern_combo.setToolTip(
+        "Bit pattern sent by the transmitter.\n"
+        "Single Bit Pulse and Single Transition are for viewing the waveform:\n"
+        "their eye values rest on one event and look better than the worst case."
+    )
+    owner.pattern_combo.currentIndexChanged.connect(owner.on_nrz_pattern_change)
+    control_layout.addWidget(QLabel("Test Pattern"))
+    control_layout.addWidget(owner.pattern_combo)
+
     owner.btn_new_wave = QPushButton("Generate New Waveform")
+    owner.btn_new_wave.setToolTip("Draws new random bits. Available for the Random pattern only.")
     owner.btn_new_wave.clicked.connect(owner.on_generate_new_waveform)
     owner.btn_reset_no_eq = QPushButton("Reset to TX EQ")
     owner.btn_reset_no_eq.clicked.connect(owner.on_reset_no_eq)

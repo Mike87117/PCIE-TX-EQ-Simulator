@@ -29,6 +29,7 @@ from pcie_eq.gui.constants import (
     REALTIME_EYE_TRACES,
     REALTIME_EYE_INTERVAL_MS,
 )
+from pcie_eq.gui.nrz_patterns import RANDOM_PATTERN, generate_nrz_pattern_bits
 
 __all__ = ["NrzControllerMixin"]
 
@@ -300,8 +301,24 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
-            self.symbols = 2 * self.bits - 1
+            self.random_bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
+            self.select_nrz_pattern(RANDOM_PATTERN)
+            self.redraw_all()
+
+    def select_nrz_pattern(self, name):
+        """Load a menu pattern without redrawing. Random restores the last random bits."""
+        self.pattern_combo.setCurrentText(name)
+        is_random = name == RANDOM_PATTERN
+        self.btn_new_wave.setEnabled(is_random)
+        bits = self.random_bits if is_random else generate_nrz_pattern_bits(name)
+        self.bits = bits.astype(self.random_bits.dtype)
+        self.symbols = 2 * self.bits - 1
+
+    def on_nrz_pattern_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.select_nrz_pattern(self.pattern_combo.currentText())
             self.redraw_all()
 
     def on_reset_no_eq(self):
@@ -351,6 +368,7 @@ class NrzControllerMixin:
             self.dfe_tap2_current = 0.0
             self.dfe_tap3_current = 0.0
             self.rx_view_mode = "Channel (Before RX EQ)"
+            self.select_nrz_pattern(RANDOM_PATTERN)
 
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
