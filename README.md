@@ -16,6 +16,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation. **Auto DFE** sets the taps from the first three post-cursors and fine-tunes them for eye height.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
+- **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.
 
 ### Custom Impulse CSV

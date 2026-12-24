@@ -58,6 +58,7 @@ class ChannelMenu(QWidget):
         super().__init__()
         self._alpha_row = alpha_row
         self._custom_channel = None
+        self._custom_name = ""
         self._chart = None
         self._title = title
 
@@ -95,7 +96,7 @@ class ChannelMenu(QWidget):
             "The weights add up to the DC gain. The largest one becomes time zero."
         )
         self.load_button.clicked.connect(self._choose_csv)
-        self.file_label = QLabel("No file loaded. Using Low-pass.")
+        self.file_label = QLabel()
         self.custom_row = QWidget()
         custom = QHBoxLayout(self.custom_row)
         custom.setContentsMargins(0, 0, 0, 0)
@@ -108,6 +109,7 @@ class ChannelMenu(QWidget):
         layout.addWidget(self.reflection_rows)
         layout.addWidget(self.custom_row)
 
+        self._set_custom(None, "", "")
         self._sync()
         self.combo.currentIndexChanged.connect(self._on_changed)
         for row, scale in ((self.strength_row, 1000), (self.delay_row, _DELAY_STEPS_PER_UI)):
@@ -174,14 +176,55 @@ class ChannelMenu(QWidget):
 
     def load_csv(self, path):
         """Load a custom impulse response. On failure the current one is kept and the error is raised."""
-        source = load_impulse_csv(path, SPB)
+        self._set_custom(load_impulse_csv(path, SPB), os.path.basename(path), path)
+        self._on_changed()
+
+    def _set_custom(self, source, name, origin):
+        """Use an impulse response as the custom channel. None removes it."""
+        self._custom_name = name
+        if source is None:
+            self._custom_channel = None
+            self.file_label.setText("No file loaded. Using Low-pass.")
+            self.file_label.setToolTip("")
+            return
         self._custom_channel = ChannelConfig(mode="impulse_response", impulse_source=source)
-        name = os.path.basename(path)
         details = f"{len(source.values) / SPB:.1f} UI, DC gain {sum(source.values):.3f}"
         shown = name if len(name) <= 24 else name[:21] + "..."
         self.file_label.setText(f"{shown} ({details})")
-        self.file_label.setToolTip(f"{path}\n{details}")
-        self._on_changed()
+        self.file_label.setToolTip(f"{origin}\n{details}")
+
+    def settings(self):
+        """Return the menu's settings as JSON-ready values, including a loaded impulse response."""
+        impulse = None
+        if self._custom_channel is not None:
+            source = self._custom_channel.impulse_source
+            impulse = {
+                "file_name": self._custom_name,
+                "zero_index": source.impulse_zero_index,
+                "values": list(source.values),
+            }
+        return {
+            "model": self.model,
+            "reflection": self.strength,
+            "reflection_delay_ui": self.delay_ui,
+            "custom_impulse": impulse,
+        }
+
+    def restore(self, settings):
+        """Apply checked values from settings()."""
+        impulse = settings["custom_impulse"]
+        if impulse is None:
+            self._set_custom(None, "", "")
+        else:
+            source = ImpulseSourceConfig(
+                source_type="user_defined", length=None, amplitude=None,
+                impulse_zero_index=impulse["zero_index"], values=impulse["values"],
+            )
+            self._set_custom(source, impulse["file_name"], f"{impulse['file_name']} (from a settings file)")
+        self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
+        self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
+        self.combo.setCurrentText(settings["model"])
+        self._sync()
 
     def _choose_csv(self):
         path, _ = QFileDialog.getOpenFileName(self, "Load Impulse Response", "", "CSV files (*.csv *.txt);;All files (*)")

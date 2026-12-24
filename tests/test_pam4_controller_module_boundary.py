@@ -50,11 +50,13 @@ def test_pam4_controller_mixin_location_and_inheritance():
     assert Pam4ControllerMixin.__bases__ == (object,)
     assert issubclass(PCIeTxEqSimulator, NrzControllerMixin)
     assert issubclass(PCIeTxEqSimulator, Pam4ControllerMixin)
+    from pcie_eq.gui.settings_file import SettingsFileMixin
     from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
-    assert PCIeTxEqSimulator.__mro__[:4] == (
+    assert PCIeTxEqSimulator.__mro__[:5] == (
         PCIeTxEqSimulator,
         NrzControllerMixin,
         Pam4ControllerMixin,
+        SettingsFileMixin,
         WindowUiHelpersMixin,
     )
     assert QMainWindow in PCIeTxEqSimulator.__mro__

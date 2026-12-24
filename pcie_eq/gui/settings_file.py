@@ -1,0 +1,298 @@
+"""
+Save the window's settings to a JSON file and load them again.
+
+The file holds the inputs of both tabs, including the random patterns and a loaded
+impulse response, so that it reproduces the same results on another computer.
+A file is checked completely before anything in the window changes.
+"""
+
+import json
+import os
+
+import numpy as np
+from PyQt5.QtWidgets import QFileDialog, QMessageBox
+
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION
+from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
+from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
+from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
+
+__all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
+
+FORMAT = "pcie-tx-eq-simulator-settings"
+VERSION = 1
+MAX_FILE_BYTES = 2_000_000
+CUSTOM_PRESET = "Custom"
+RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
+# Symbols are stored as the digits 0 to 3, from the lowest level to the highest.
+PAM4_LEVELS = np.array([-1.0, -1.0 / 3.0, 1.0 / 3.0, 1.0])
+# Resampling a CSV file can round its sum slightly past the loader's limit.
+MAX_IMPULSE_SUM = MAX_ABS_SUM * (1 + 1e-9)
+FILE_FILTER = "Settings (*.json);;All files (*)"
+
+
+# ---------- Checks ----------
+
+def _plain(text, length):
+    """Text from a file, made safe for labels: Qt would show HTML tags as formatting."""
+    return "".join(c if c.isprintable() and c != "<" else "_" for c in text[:length])
+
+
+def _number(low, high):
+    def check(value, name):
+        # The comparison also rejects NaN and infinity.
+        if type(value) not in (int, float) or not low <= value <= high:
+            raise ValueError(f"{name} must be a number from {low:g} to {high:g}.")
+        return float(value)
+    return check
+
+
+def _choice(*options):
+    def check(value, name):
+        if type(value) is not str or value not in options:
+            raise ValueError(f"{name} must be one of: {', '.join(options)}.")
+        return value
+    return check
+
+
+def _digits(count, allowed):
+    def check(value, name):
+        if type(value) is not str or len(value) != count or not set(value) <= set(allowed):
+            raise ValueError(f"{name} must be a text of {count} digits, each one of {allowed}.")
+        return value
+    return check
+
+
+def _section(fields):
+    def check(value, name):
+        prefix = f"{name}." if name else ""
+        if type(value) is not dict:
+            raise ValueError(f"{name or 'The file'} must be a JSON object.")
+        for key in fields:
+            if key not in value:
+                raise ValueError(f"{prefix}{key} is missing.")
+        for key in value:
+            if key not in fields:
+                raise ValueError(f"{prefix}{_plain(key, 60)} is not a known setting.")
+        return {key: field(value[key], prefix + key) for key, field in fields.items()}
+    return check
+
+
+def _dfe_taps(value, name):
+    if type(value) is not list or len(value) != 3:
+        raise ValueError(f"{name} must be a list of three numbers.")
+    return [_number(-0.5, 0.5)(tap, f"{name}[{i}]") for i, tap in enumerate(value)]
+
+
+def _impulse(value, name):
+    """A loaded impulse response, or None. The limits are those of the CSV loader."""
+    if value is None:
+        return None
+    if type(value) is dict and type(value.get("file_name")) is not str:
+        raise ValueError(f"{name}.file_name must be a text.")
+    impulse = _section({
+        "file_name": lambda text, _: _plain(text, 255),
+        "zero_index": _number(0, MAX_SAMPLES - 1),
+        "values": lambda values, _: values,
+    })(value, name)
+    values = impulse["values"]
+    if type(values) is not list or not 1 <= len(values) <= MAX_SAMPLES:
+        raise ValueError(f"{name}.values must be a list of 1 to {MAX_SAMPLES} numbers.")
+    check = _number(-MAX_IMPULSE_SUM, MAX_IMPULSE_SUM)
+    values = [check(number, f"{name}.values[{i}]") for i, number in enumerate(values)]
+    if not 0 < sum(map(abs, values)) <= MAX_IMPULSE_SUM:
+        raise ValueError(f"The sizes of {name}.values must add up to more than 0 and at most {MAX_ABS_SUM:g}.")
+    if not impulse["zero_index"].is_integer() or impulse["zero_index"] >= len(values):
+        raise ValueError(f"{name}.zero_index must be a position in {name}.values.")
+    return {**impulse, "zero_index": int(impulse["zero_index"]), "values": tuple(values)}
+
+
+_CHANNEL = _section({
+    "model": _choice(LOWPASS, LOSSLESS, REFLECTION, CUSTOM),
+    "lowpass_alpha": _number(0.001, 0.3),
+    "reflection": _number(-0.5, 0.5),
+    "reflection_delay_ui": _number(1.0, 16.0),
+    "custom_impulse": _impulse,
+})
+_CHECK_FILE = _section({
+    "format": lambda value, _: value,
+    "version": lambda value, _: value,
+    "active_tab": _choice("NRZ", "PAM4"),
+    "nrz": _section({
+        "preset": _choice(CUSTOM_PRESET, *(f"Preset {p}" for p in PCIE_PRESET_DB_TABLE)),
+        "mode": _choice("db", "tap", "preset"),
+        "c_minus1": _number(-0.3, 0.0),
+        "c_plus1": _number(-0.3, 0.0),
+        "channel": _CHANNEL,
+        "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
+        "random_bits": _digits(BIT_COUNT, "01"),
+        "rx_view": _choice(*RX_VIEWS),
+        "sampling_phase_ui": _number(0.0, (SPB - 1) / SPB),
+        "ctle_boost": _number(0.0, 1.0),
+        "dfe_taps": _dfe_taps,
+    }),
+    "pam4": _section({
+        "preset": _choice(CUSTOM_PRESET, *PCIE_GEN6_PRESET_TAP_TABLE),
+        "c_minus2": _number(0.0, 0.25),
+        "c_minus1": _number(-0.3, 0.0),
+        "c_plus1": _number(-0.25, 0.0),
+        "channel": _CHANNEL,
+        "eye_mode": _choice("raw", "centered"),
+        "symbols": _digits(PAM4_SYMBOL_COUNT, "0123"),
+    }),
+})
+
+
+def check_settings(data, window):
+    """Return checked settings, or raise ValueError that names the first problem."""
+    if type(data) is not dict or data.get("format") != FORMAT:
+        raise ValueError("This is not a settings file of this program.")
+    if type(data.get("version")) is not int or data["version"] < 1:
+        raise ValueError("version must be a whole number from 1.")
+    if data["version"] > VERSION:
+        raise ValueError("The file was saved by a newer version of this program.")
+    settings = _CHECK_FILE(data, "")
+
+    nrz, pam4 = settings["nrz"], settings["pam4"]
+    taps = nrz["c_minus1"], nrz["c_plus1"]
+    if not np.allclose(window.enforce_tap_constraint(*taps), taps, rtol=0.0, atol=1e-9):
+        raise ValueError("The sizes of nrz.c_minus1 and nrz.c_plus1 must add up to less than 0.49.")
+    if nrz["preset"] != CUSTOM_PRESET:
+        _check_preset("nrz", nrz["preset"], taps, db_to_taps(*PCIE_PRESET_DB_TABLE[int(nrz["preset"].split()[-1])]))
+    if pam4["preset"] != CUSTOM_PRESET:
+        taps = pam4["c_minus2"], pam4["c_minus1"], pam4["c_plus1"]
+        _check_preset("pam4", pam4["preset"], taps, PCIE_GEN6_PRESET_TAP_TABLE[pam4["preset"]])
+    return settings
+
+
+def _check_preset(section, preset, taps, expected):
+    if not np.allclose(taps, expected, rtol=0.0, atol=5e-5):
+        raise ValueError(
+            f"The taps in {section} do not belong to {preset}. "
+            f'Set {section}.preset to "{CUSTOM_PRESET}" to use your own taps.'
+        )
+
+
+# ---------- Window state ----------
+
+def collect_settings(window):
+    """Return the current settings of both tabs as JSON-ready values."""
+    levels = np.abs(window.pam4_symbols[:, None] - PAM4_LEVELS).argmin(axis=1)
+    return {
+        "format": FORMAT,
+        "version": VERSION,
+        "active_tab": "PAM4" if window.tabs.currentWidget() is window.pam4_tab else "NRZ",
+        "nrz": {
+            "preset": window.current_preset,
+            "mode": window.control_mode,
+            "c_minus1": window.cm1_current,
+            "c_plus1": window.cp1_current,
+            "channel": {"lowpass_alpha": window.channel_alpha_current, **window.channel_menu.settings()},
+            "pattern": window.pattern_combo.currentText(),
+            "random_bits": "".join(map(str, window.random_bits.tolist())),
+            "rx_view": window.rx_view_mode,
+            "sampling_phase_ui": window.sampling_phase_current / SPB,
+            "ctle_boost": window.ctle_boost_current,
+            "dfe_taps": [window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current],
+        },
+        "pam4": {
+            "preset": window.gen6_preset_current,
+            "c_minus2": window.pam4_cm2_current,
+            "c_minus1": window.pam4_cm1_current,
+            "c_plus1": window.pam4_cp1_current,
+            "channel": {"lowpass_alpha": window.pam4_alpha_current, **window.pam4_channel_menu.settings()},
+            "eye_mode": window.pam4_eye_mode,
+            "symbols": "".join(map(str, levels.tolist())),
+        },
+    }
+
+
+def apply_settings(window, settings):
+    """Put checked settings into the window and redraw both tabs."""
+    nrz, pam4 = settings["nrz"], settings["pam4"]
+    with window.ui_sync() as active:
+        if not active:
+            return
+        window.current_preset = nrz["preset"]
+        window.control_mode = nrz["mode"]
+        window.cm1_current, window.cp1_current = nrz["c_minus1"], nrz["c_plus1"]
+        pre_db, de_db = calc_levels(window.cm1_current, window.cp1_current)[4:]
+        window.pre_db_current = float(np.clip(pre_db, 0.0, 6.0))
+        window.de_db_current = float(np.clip(de_db, -12.0, 0.0))
+        window.channel_alpha_current = nrz["channel"]["lowpass_alpha"]
+        window.channel_menu.restore(nrz["channel"])
+        window.random_bits = np.array(list(map(int, nrz["random_bits"])), dtype=window.random_bits.dtype)
+        window.select_nrz_pattern(nrz["pattern"])
+        window.rx_view_mode = nrz["rx_view"]
+        window.sampling_phase_current = min(round(nrz["sampling_phase_ui"] * SPB), SPB - 1)
+        window.ctle_boost_current = nrz["ctle_boost"]
+        window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current = nrz["dfe_taps"]
+
+        window.gen6_preset_current = pam4["preset"]
+        window.pam4_cm2_current = pam4["c_minus2"]
+        window.pam4_cm1_current = pam4["c_minus1"]
+        window.pam4_cp1_current = pam4["c_plus1"]
+        window.pam4_alpha_current = pam4["channel"]["lowpass_alpha"]
+        window.pam4_channel_menu.restore(pam4["channel"])
+        window.pam4_eye_mode = pam4["eye_mode"]
+        window.pam4_symbols = PAM4_LEVELS[np.array(list(map(int, pam4["symbols"])))]
+        window.tabs.setCurrentWidget(window.pam4_tab if settings["active_tab"] == "PAM4" else window.nrz_tab)
+    window.full_refresh()
+    window.pam4_full_refresh()
+
+
+# ---------- File menu ----------
+
+def build_file_menu(window):
+    menu = window.menuBar().addMenu("&File")
+    window.action_open_settings = menu.addAction("&Open Settings...", window.on_open_settings, "Ctrl+O")
+    window.action_save_settings = menu.addAction("&Save Settings...", window.on_save_settings, "Ctrl+S")
+
+
+class SettingsFileMixin:
+    """File menu actions for PCIeTxEqSimulator."""
+
+    def _finish_editing(self):
+        """Apply text still being typed. Otherwise a focused box would keep it and overwrite loaded settings."""
+        if self.focusWidget() is not None:
+            self.focusWidget().clearFocus()
+
+    def save_settings(self, path):
+        self._finish_editing()
+        text = json.dumps(collect_settings(self), indent=2, ensure_ascii=False)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text + "\n")
+
+    def load_settings(self, path):
+        """Load a settings file. On failure nothing changes and OSError or ValueError is raised."""
+        if os.path.getsize(path) > MAX_FILE_BYTES:
+            raise ValueError("The file is larger than 2 MB.")
+        try:
+            with open(path, encoding="utf-8-sig") as file:
+                data = json.load(file)
+        except (ValueError, RecursionError) as error:
+            raise ValueError(f"The file is not valid JSON: {error}") from None
+        settings = check_settings(data, self)
+        self._finish_editing()
+        apply_settings(self, settings)
+
+    def on_save_settings(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save Settings", "pcie_eq_settings.json", FILE_FILTER)
+        if not path:
+            return
+        try:
+            self.save_settings(path)
+        except OSError as error:
+            QMessageBox.warning(self, "Save Settings", f"Could not save {os.path.basename(path)}.\n\n{error}")
+
+    def on_open_settings(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open Settings", "", FILE_FILTER)
+        if not path:
+            return
+        try:
+            self.load_settings(path)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(
+                self, "Open Settings", f"Could not open {os.path.basename(path)}. Nothing was changed.\n\n{error}"
+            )

@@ -27,6 +27,7 @@ from pcie_eq.gui.preset_debug import (
 )
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
+from pcie_eq.gui.settings_file import SettingsFileMixin
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from PyQt5.QtWidgets import QMainWindow
 
@@ -89,6 +90,8 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.pam4_tab", "build_pam4_tab"),
         ("pcie_eq.gui.nrz_controller", "NrzControllerMixin"),
         ("pcie_eq.gui.pam4_controller", "Pam4ControllerMixin"),
+        ("pcie_eq.gui.settings_file", "SettingsFileMixin"),
+        ("pcie_eq.gui.settings_file", "build_file_menu"),
         ("pcie_eq.gui.window_helpers", "WindowUiHelpersMixin"),
         ("pcie_eq.gui.random_data", "pam4_symbols_from_random"),
         ("pcie_eq.patterns", "generate_random_nrz_bits"),
@@ -120,10 +123,11 @@ def test_pcie_tx_eq_simulator_class_identity_and_mro():
     assert main.PCIeTxEqSimulator is window.PCIeTxEqSimulator
     assert pcie_eq.gui.PCIeTxEqSimulator is window.PCIeTxEqSimulator
 
-    assert window.PCIeTxEqSimulator.__mro__[:5] == (
+    assert window.PCIeTxEqSimulator.__mro__[:6] == (
         window.PCIeTxEqSimulator,
         NrzControllerMixin,
         Pam4ControllerMixin,
+        SettingsFileMixin,
         WindowUiHelpersMixin,
         QMainWindow,
     )
