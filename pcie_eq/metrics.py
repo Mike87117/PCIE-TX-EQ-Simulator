@@ -5,14 +5,20 @@ import numpy as np
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
 
 __all__ = [
+    "JITTER_PHASE_TOLERANCE",
     "calc_pam4_eye_openings_at_phase",
     "estimate_pam4_common_t_center_phase",
     "calculate_pam4_eye_metrics",
+    "summarize_pam4_openings",
+    "count_pam4_symbol_errors",
     "calculate_dfe_eye_metrics",
     "calculate_nrz_eye_metrics",
     "resolve_nrz_sampling_phase",
     "calculate_eye_metrics",
 ]
+
+# Pass this as the tolerance when jitter is on: eye heights this close to the best one count as equal.
+JITTER_PHASE_TOLERANCE = 0.02
 
 
 def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
@@ -24,6 +30,7 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
         "minimum_eye": 0.0,
         "center_spread": 0.0,
         "sample_count": 0,
+        "thresholds": None,
     }
 
     start = 20 * spb
@@ -59,9 +66,10 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
     ) < 5:
         return invalid
 
-    lower_eye = float(np.percentile(mid_low_band, 5) - np.percentile(lower_band, 95))
-    middle_eye = float(np.percentile(mid_high_band, 5) - np.percentile(mid_low_band, 95))
-    upper_eye = float(np.percentile(upper_band, 5) - np.percentile(mid_high_band, 95))
+    bands = (lower_band, mid_low_band, mid_high_band, upper_band)
+    # Bottom and top of the lower, middle and upper eye.
+    edges = [(np.percentile(below, 95), np.percentile(above, 5)) for below, above in zip(bands, bands[1:])]
+    lower_eye, middle_eye, upper_eye = (float(top - bottom) for bottom, top in edges)
     minimum_eye = min(upper_eye, middle_eye, lower_eye)
     center_spread = float(np.max(center_samples) - np.min(center_samples))
 
@@ -73,10 +81,37 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
         "minimum_eye": minimum_eye,
         "center_spread": center_spread,
         "sample_count": int(center_samples.size),
+        "thresholds": tuple(float((bottom + top) / 2) for bottom, top in edges),
     }
 
 
-def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32):
+def _middle_of_flat_range(heights, best, tolerance):
+    """Middle of the unbroken phase range around best whose heights are within this fraction of it."""
+    limit = heights[best] - tolerance * abs(heights[best])
+    first = last = best
+    while first > 0 and heights[first - 1] >= limit:
+        first -= 1
+    while last < len(heights) - 1 and heights[last + 1] >= limit:
+        last += 1
+    return (first + last) // 2
+
+
+def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32, tolerance=0.0):
+    """
+    Return the shared sampling phase with the largest minimum eye, and its eye openings.
+
+    With a tolerance above 0, return the middle of the flat range around that phase instead.
+    See resolve_nrz_sampling_phase.
+    """
+    if tolerance > 0.0:
+        best_phase, openings = estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase, spb)
+        if not openings["valid"]:
+            return best_phase, openings
+        every_phase = [calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=spb) for phase in range(spb)]
+        heights = [found["minimum_eye"] if found["valid"] else -np.inf for found in every_phase]
+        phase = _middle_of_flat_range(heights, best_phase, tolerance)
+        return phase, every_phase[phase]
+
     phase_update_margin = 0.002
     fallback = calc_pam4_eye_openings_at_phase(wave, pam4_symbols, spb // 2, spb=spb)
     best_phase = spb // 2
@@ -119,27 +154,33 @@ def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32
     return best_phase, best_openings
 
 
-def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32):
+def summarize_pam4_openings(openings):
+    """Return the displayed eye values. All are 0 if the eyes could not be measured."""
+    names = ("upper_eye", "middle_eye", "lower_eye", "minimum_eye", "center_spread")
+    return {name: openings[name] if openings["valid"] else 0.0 for name in names}
+
+
+def count_pam4_symbol_errors(wave, pam4_symbols, phase, thresholds, spb=32, warmup_symbols=20):
+    """
+    Slice one sample per symbol at three thresholds and compare with the sent symbols.
+
+    Returns the number of wrong symbols and the number of compared symbols.
+    """
+    count = min(len(wave) // spb, len(pam4_symbols))
+    if thresholds is None or count <= warmup_symbols:
+        return 0, 0
+    samples = wave[phase:count * spb:spb][warmup_symbols:]
+    decided = np.sum(samples[:, None] >= np.array(thresholds), axis=1)
+    # Levels -1, -1/3, 1/3, 1 become 0, 1, 2, 3.
+    sent = np.rint((pam4_symbols[warmup_symbols:count] + 1.0) * 1.5).astype(int)
+    return int(np.count_nonzero(decided != sent)), int(sent.size)
+
+
+def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32, tolerance=0.0):
     best_phase, best_openings = estimate_pam4_common_t_center_phase(
-        wave, pam4_symbols, old_phase=old_phase, spb=spb
+        wave, pam4_symbols, old_phase=old_phase, spb=spb, tolerance=tolerance
     )
-    if not best_openings["valid"]:
-        metrics = {
-            "upper_eye": 0.0,
-            "middle_eye": 0.0,
-            "lower_eye": 0.0,
-            "minimum_eye": 0.0,
-            "center_spread": 0.0,
-        }
-    else:
-        metrics = {
-            "upper_eye": best_openings["upper_eye"],
-            "middle_eye": best_openings["middle_eye"],
-            "lower_eye": best_openings["lower_eye"],
-            "minimum_eye": best_openings["minimum_eye"],
-            "center_spread": best_openings["center_spread"],
-        }
-    return best_phase, float(best_openings["minimum_eye"]), metrics
+    return best_phase, float(best_openings["minimum_eye"]), summarize_pam4_openings(best_openings)
 
 
 def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
@@ -254,11 +295,4 @@ def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):
     best = min(range(spb), key=lambda phase: (-heights[phase], abs(phase - spb // 2), phase))
     if tolerance <= 0.0:
         return best
-
-    limit = heights[best] - tolerance * abs(heights[best])
-    first = last = best
-    while first > 0 and heights[first - 1] >= limit:
-        first -= 1
-    while last < spb - 1 and heights[last + 1] >= limit:
-        last += 1
-    return (first + last) // 2
+    return _middle_of_flat_range(heights, best, tolerance)

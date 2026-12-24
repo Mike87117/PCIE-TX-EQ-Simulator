@@ -52,6 +52,12 @@ class Pam4ControllerMixin:
         self.set_slider_value_silent(
             self.pam4_slider_alpha["slider"], int(self.pam4_alpha_current * 1000)
         )
+        self.set_slider_value_silent(
+            self.pam4_slider_noise["slider"], int(self.pam4_noise_rms_current * 1000)
+        )
+        self.set_slider_value_silent(
+            self.pam4_slider_jitter["slider"], int(self.pam4_jitter_rms_current * 1000)
+        )
         self.gen6_preset_combo.blockSignals(True)
         try:
             target = self.gen6_preset_current
@@ -77,6 +83,8 @@ class Pam4ControllerMixin:
             (self.pam4_slider_cm1["edit"], f"{self.pam4_cm1_current:.4f}"),
             (self.pam4_slider_cp1["edit"], f"{self.pam4_cp1_current:.4f}"),
             (self.pam4_slider_alpha["edit"], f"{self.pam4_alpha_current:.3f}"),
+            (self.pam4_slider_noise["edit"], f"{self.pam4_noise_rms_current:.3f}"),
+            (self.pam4_slider_jitter["edit"], f"{self.pam4_jitter_rms_current:.3f}"),
         ]
         for edit, text in edit_rows:
             if not edit.hasFocus():
@@ -123,6 +131,15 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def on_pam4_impairment_slider_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_noise_rms_current = self.pam4_slider_noise["slider"].value() / 1000
+            self.pam4_jitter_rms_current = self.pam4_slider_jitter["slider"].value() / 1000
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
     def on_pam4_edit_change(self, target):
         if self.syncing_ui:
             return
@@ -151,6 +168,12 @@ class Pam4ControllerMixin:
                 elif target == "alpha":
                     value = float(self.pam4_slider_alpha["edit"].text())
                     self.pam4_alpha_current = float(np.clip(value, 0.001, 0.3))
+                elif target == "noise":
+                    value = float(self.pam4_slider_noise["edit"].text())
+                    self.pam4_noise_rms_current = float(np.clip(value, 0.0, 0.2))
+                elif target == "jitter":
+                    value = float(self.pam4_slider_jitter["edit"].text())
+                    self.pam4_jitter_rms_current = float(np.clip(value, 0.0, 0.1))
             except ValueError:
                 self.pam4_sync_ui_from_state(update_edits=True)
                 return
@@ -186,6 +209,8 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.pam4_alpha_current = 0.08
+            self.pam4_noise_rms_current = 0.0
+            self.pam4_jitter_rms_current = 0.0
             self.pam4_channel_menu.reset()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -220,6 +245,10 @@ class Pam4ControllerMixin:
             "Eye Modes:\n"
             "- Raw Eye: Superimposes traces directly.\n"
             "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
+            "Noise, Jitter and Errors:\n"
+            "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
+            "- The sampling phase and the three slicer thresholds are set without the noise.\n"
+            "- Errors are wrong symbols in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
             "This is simplified visualization only. This is not a PCIe compliance calculator."
         )
         msg.exec_()
@@ -248,11 +277,15 @@ class Pam4ControllerMixin:
             # Fixed reference, not the previous result: equal settings must give equal output.
             old_phase=SPB // 2,
             eye_ui=EYE_UI,
+            noise_rms=self.pam4_noise_rms_current,
+            jitter_rms=self.pam4_jitter_rms_current,
         )
         res = run_simulation(config)
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score
         self.pam4_eye_metrics = res.pam4_eye_metrics
+        self.pam4_symbol_errors = res.symbol_errors
+        self.pam4_measured_symbols = res.measured_symbols
 
         self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages)
         self.update_pam4_waveform(res.tx_wave, res.ch_wave)
@@ -396,18 +429,6 @@ class Pam4ControllerMixin:
         else:
             va_ratio = vb_ratio = vc1_ratio = vc2_ratio = 0.0
         t_center_ui = self.pam4_t_center_phase / SPB
-        eye_mode_text = "Common t_center Eye" if self.pam4_eye_mode == "centered" else "Raw Eye"
-        if self.pam4_eye_mode == "centered":
-            eye_mode_note = (
-                "Common t_center Eye estimates one shared PAM4 sampling phase that maximizes the minimum Upper/Middle/Lower eye opening, "
-                "then slices the 2 UI eye around that shared t_center. It does not independently align the three PAM4 eyes, "
-                "and it does not perform per-trace x_shift or per-eye shifting."
-            )
-        else:
-            eye_mode_note = (
-                "Raw Eye uses fixed 2 UI slicing without common t_center re-centering."
-            )
-        eye_mode_text = "Raw" if self.pam4_eye_mode == "raw" else "Center"
 
         def set_item(r, c, label_text, value_text):
             lbl, val = self.pam4_status_items[(r, c)]
@@ -421,7 +442,12 @@ class Pam4ControllerMixin:
                 val.hide()
 
         set_item(0, 0, "Preset:", self.gen6_preset_current)
-        set_item(0, 1, "Eye:", eye_mode_text)
+        # The eye mode is already shown by its menu below the panel.
+        set_item(0, 1, "Errors:", str(self.pam4_symbol_errors))
+        self.pam4_status_items[(0, 1)][1].setToolTip(
+            f"Wrong symbols out of {self.pam4_measured_symbols}, with one slicer threshold in the middle of each eye.\n"
+            "This is a count for one short sequence, not a symbol error rate."
+        )
         set_item(0, 2, "CH:", self.pam4_channel_menu.describe(self.pam4_alpha_current))
         set_item(0, 3, "tC:", f"{t_center_ui:.3f} UI")
 

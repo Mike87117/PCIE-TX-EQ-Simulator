@@ -74,6 +74,8 @@ def test_build_pam4_tab_attachment(qapp):
             "pam4_slider_cm1",
             "pam4_slider_cp1",
             "pam4_slider_alpha",
+            "pam4_slider_noise",
+            "pam4_slider_jitter",
         ]
         for attr in expected_attrs:
             assert hasattr(win, attr), f"PCIeTxEqSimulator missing expected attribute after build_pam4_tab: {attr}"

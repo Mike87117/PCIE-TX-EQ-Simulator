@@ -147,6 +147,26 @@ def build_pam4_tab(owner):
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     layout.addWidget(owner.pam4_channel_menu)
 
+    owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.pam4_noise_rms_current * 1000))
+    owner.pam4_slider_noise["edit"].setValidator(QDoubleValidator(0.0, 0.2, 3, owner))
+    owner.pam4_slider_noise["slider"].setToolTip(
+        "Random noise at the receiver input. The full transmitter level is 1,\n"
+        "and each PAM4 eye has at most one third of the NRZ eye height."
+    )
+    owner.pam4_slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.pam4_jitter_rms_current * 1000))
+    owner.pam4_slider_jitter["edit"].setValidator(QDoubleValidator(0.0, 0.1, 3, owner))
+    owner.pam4_slider_jitter["slider"].setToolTip(
+        "Random timing error of each transmitted edge, limited to 3 times this value.\n"
+        "Equal settings always give the same noise and jitter."
+    )
+    # One shared row keeps the plots tall enough.
+    impairment_row = QHBoxLayout()
+    for row, target in ((owner.pam4_slider_noise, "noise"), (owner.pam4_slider_jitter, "jitter")):
+        impairment_row.addLayout(row["layout"])
+        row["slider"].valueChanged.connect(owner.on_pam4_impairment_slider_change)
+        row["edit"].editingFinished.connect(lambda target=target: owner.on_pam4_edit_change(target))
+    layout.addLayout(impairment_row)
+
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cp1["slider"].valueChanged.connect(owner.on_pam4_slider_change)

@@ -9,9 +9,13 @@ from pcie_eq.models import (
 )
 from pcie_eq.tx_eq import tx_eq_levels, gen6_pam4_fir
 from pcie_eq.channel_config import ChannelConfig, apply_channel
-from pcie_eq.impairments import add_receiver_noise, jittered_nrz_wave
+from pcie_eq.impairments import add_receiver_noise, jittered_wave
 from pcie_eq.rx_eq import run_rx_pipeline
 from pcie_eq.metrics import (
+    JITTER_PHASE_TOLERANCE,
+    calc_pam4_eye_openings_at_phase,
+    count_pam4_symbol_errors,
+    summarize_pam4_openings,
     calculate_nrz_eye_metrics,
     calculate_dfe_eye_metrics,
     calculate_pam4_eye_metrics,
@@ -39,7 +43,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
     tx_symbols = tx_eq_levels(
         config.symbols, config.pre_db, config.de_db
     )
-    tx_wave = jittered_nrz_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
+    tx_wave = jittered_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
     ch_wave = apply_channel(tx_wave, _resolve_channel(config)).values
     ch_wave = add_receiver_noise(ch_wave, config.noise_rms, config.impairment_seed)
 
@@ -97,11 +101,24 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
         config.cm1,
         config.cp1,
     )
-    tx_wave = np.repeat(tx_symbols, config.spb)
-    ch_wave = apply_channel(tx_wave, _resolve_channel(config)).values
+    tx_wave = jittered_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
+    clean_wave = apply_channel(tx_wave, _resolve_channel(config)).values
+    ch_wave = add_receiver_noise(clean_wave, config.noise_rms, config.impairment_seed)
 
+    # Noise is equally strong at every phase, so it would only make the phase and thresholds random.
     t_center_phase, t_center_score, pam4_eye_metrics = calculate_pam4_eye_metrics(
-        ch_wave, config.symbols, old_phase=config.old_phase, spb=config.spb
+        clean_wave, config.symbols, old_phase=config.old_phase, spb=config.spb,
+        tolerance=JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0,
+    )
+    thresholds = calc_pam4_eye_openings_at_phase(
+        clean_wave, config.symbols, t_center_phase, spb=config.spb
+    )["thresholds"]
+    if config.noise_rms > 0.0:
+        openings = calc_pam4_eye_openings_at_phase(ch_wave, config.symbols, t_center_phase, spb=config.spb)
+        pam4_eye_metrics = summarize_pam4_openings(openings)
+        t_center_score = pam4_eye_metrics["minimum_eye"]
+    symbol_errors, measured_symbols = count_pam4_symbol_errors(
+        ch_wave, config.symbols, t_center_phase, thresholds, spb=config.spb
     )
 
     return Pam4SimulationResult(
@@ -111,6 +128,9 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
         t_center_phase=t_center_phase,
         t_center_score=t_center_score,
         pam4_eye_metrics=pam4_eye_metrics,
+        thresholds=thresholds,
+        symbol_errors=symbol_errors,
+        measured_symbols=measured_symbols,
     )
 
 

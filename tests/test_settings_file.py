@@ -48,7 +48,8 @@ def _shown(win):
     """Everything the user can see: control values, status texts and plotted data."""
     rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle,
             win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
-            win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha]
+            win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
+            win.pam4_slider_noise, win.pam4_slider_jitter]
     combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo]
     controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
     for menu in (win.channel_menu, win.pam4_channel_menu):
@@ -94,6 +95,8 @@ def _change_everything(win, tmp_path):
     win.on_pam4_generate_new_waveform()
     win.gen6_preset_combo.setCurrentText("Q6")
     win.pam4_slider_alpha["slider"].setValue(133)
+    win.pam4_slider_noise["slider"].setValue(31)
+    win.pam4_slider_jitter["slider"].setValue(19)
     win.pam4_channel_menu.load_csv(str(csv))
     win.pam4_channel_menu.combo.setCurrentText(CUSTOM)
     win.pam4_eye_mode_combo.setCurrentText("Common t_center Eye")
@@ -150,6 +153,7 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
     for value in ("minimum", "maximum"):
         for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle, win.slider_dfe1,
                     win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
+                    win.pam4_slider_noise, win.pam4_slider_jitter,
                     win.channel_menu.strength_row, win.channel_menu.delay_row):
             row["slider"].setValue(getattr(row["slider"], value)())
         saved = collect_settings(win)
@@ -158,11 +162,13 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
         assert collect_settings(win) == saved
 
 
-def test_version_1_files_load_without_noise_and_jitter(win, tmp_path):
-    """The file was written by the first released version of this feature."""
+@pytest.mark.parametrize("version, nrz", [(1, (0.0, 0.0)), (2, (0.03, 0.02))])
+def test_older_files_load_with_missing_noise_and_jitter_off(win, tmp_path, version, nrz):
+    """Each file was written by the release that used this version."""
     _change_everything(win, tmp_path)
-    win.load_settings(str(Path(__file__).parent / "data" / "settings_v1.json"))
-    assert (win.noise_rms_current, win.jitter_rms_current) == (0.0, 0.0)
+    win.load_settings(str(Path(__file__).parent / "data" / f"settings_v{version}.json"))
+    assert (win.noise_rms_current, win.jitter_rms_current) == nrz
+    assert (win.pam4_noise_rms_current, win.pam4_jitter_rms_current) == (0.0, 0.0)
     assert (win.current_preset, win.ctle_boost_current, win.gen6_preset_current) == ("Preset 7", 0.25, "Q6")
 
 
@@ -237,7 +243,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=3), "newer version"),
+    "newer version": (_set("version", value=4), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -250,6 +256,7 @@ BAD_CHANGES = {
     "infinity": (_set("pam4", "c_minus1", value=float("-inf")), "pam4.c_minus1"),
     "noise": (_set("nrz", "noise_rms", value=0.21), "nrz.noise_rms"),
     "jitter": (_set("nrz", "jitter_rms_ui", value=-0.01), "nrz.jitter_rms_ui"),
+    "PAM4 noise": (_set("pam4", "noise_rms", value=0.21), "pam4.noise_rms"),
     "preset": (_set("nrz", "preset", value="Preset 11"), "nrz.preset"),
     "list choice": (_set("nrz", "preset", value=[]), "nrz.preset"),
     "wrong taps": (_set("nrz", "preset", value="Preset 5"), 'Set nrz.preset to "Custom"'),

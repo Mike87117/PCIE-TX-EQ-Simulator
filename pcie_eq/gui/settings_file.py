@@ -21,7 +21,7 @@ from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 2
+VERSION = 3
 MAX_FILE_BYTES = 2_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
@@ -140,6 +140,8 @@ _CHECK_FILE = _section({
         "c_minus1": _number(-0.3, 0.0),
         "c_plus1": _number(-0.25, 0.0),
         "channel": _CHANNEL,
+        "noise_rms": _number(0.0, 0.2),
+        "jitter_rms_ui": _number(0.0, 0.1),
         "eye_mode": _choice("raw", "centered"),
         "symbols": _digits(PAM4_SYMBOL_COUNT, "0123"),
     }),
@@ -154,9 +156,10 @@ def check_settings(data, window):
         raise ValueError("version must be a whole number from 1.")
     if data["version"] > VERSION:
         raise ValueError("The file was saved by a newer version of this program.")
-    if data["version"] == 1 and type(data.get("nrz")) is dict:
-        # Version 1 had no noise and jitter.
-        data = {**data, "nrz": {**data["nrz"], "noise_rms": 0.0, "jitter_rms_ui": 0.0}}
+    # Noise and jitter were added for NRZ in version 2 and for PAM4 in version 3.
+    for section, since in (("nrz", 2), ("pam4", 3)):
+        if data["version"] < since and type(data.get(section)) is dict:
+            data = {**data, section: {**data[section], "noise_rms": 0.0, "jitter_rms_ui": 0.0}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -209,6 +212,8 @@ def collect_settings(window):
             "c_minus1": window.pam4_cm1_current,
             "c_plus1": window.pam4_cp1_current,
             "channel": {"lowpass_alpha": window.pam4_alpha_current, **window.pam4_channel_menu.settings()},
+            "noise_rms": window.pam4_noise_rms_current,
+            "jitter_rms_ui": window.pam4_jitter_rms_current,
             "eye_mode": window.pam4_eye_mode,
             "symbols": "".join(map(str, levels.tolist())),
         },
@@ -243,6 +248,8 @@ def apply_settings(window, settings):
         window.pam4_cm1_current = pam4["c_minus1"]
         window.pam4_cp1_current = pam4["c_plus1"]
         window.pam4_alpha_current = pam4["channel"]["lowpass_alpha"]
+        window.pam4_noise_rms_current = pam4["noise_rms"]
+        window.pam4_jitter_rms_current = pam4["jitter_rms_ui"]
         window.pam4_channel_menu.restore(pam4["channel"])
         window.pam4_eye_mode = pam4["eye_mode"]
         window.pam4_symbols = PAM4_LEVELS[np.array(list(map(int, pam4["symbols"])))]

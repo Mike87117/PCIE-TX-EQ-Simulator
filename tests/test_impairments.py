@@ -12,7 +12,7 @@ from main import PCIeTxEqSimulator
 from pcie_eq import impairments
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
-from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise, jittered_nrz_wave
+from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise, jittered_wave
 from pcie_eq.metrics import calculate_dfe_eye_metrics, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
@@ -42,18 +42,18 @@ def _edge_times(wave):
 
 def test_jitter_moves_edges_by_the_requested_amount():
     levels = np.tile([1.0, -1.0], 20_000)
-    shift = _edge_times(jittered_nrz_wave(levels, SPB, 0.05))
+    shift = _edge_times(jittered_wave(levels, SPB, 0.05))
     assert abs(shift.mean()) < 0.05 * 0.03
     # Limiting a normal distribution at three sigma lowers its spread by 0.25%.
     assert shift.std() == pytest.approx(0.05, rel=0.02)
     assert np.abs(shift).max() == pytest.approx(0.15)
     # The smallest slider step moves edges by less than one sample. It must still be exact.
-    np.testing.assert_allclose(_edge_times(jittered_nrz_wave(levels, SPB, 0.001)), shift / 50, atol=1e-12)
+    np.testing.assert_allclose(_edge_times(jittered_wave(levels, SPB, 0.001)), shift / 50, atol=1e-12)
 
 
 def test_largest_jitter_keeps_levels_and_never_reaches_the_middle_of_a_bit():
     levels = np.array([0.5, 1.0, -0.7, -0.5, 0.9] * 200)
-    wave = jittered_nrz_wave(levels, SPB, MAX_JITTER_RMS_UI).reshape(-1, SPB)
+    wave = jittered_wave(levels, SPB, MAX_JITTER_RMS_UI).reshape(-1, SPB)
     np.testing.assert_allclose(wave[:, 10:22], np.repeat(levels[:, None], 12, axis=1), atol=1e-12)
     assert wave.min() >= -0.7 - 1e-12 and wave.max() <= 1.0 + 1e-12
 
@@ -61,9 +61,9 @@ def test_largest_jitter_keeps_levels_and_never_reaches_the_middle_of_a_bit():
 def test_zero_leaves_the_waves_untouched():
     wave = np.arange(5.0)
     assert add_receiver_noise(wave, 0.0) is wave
-    np.testing.assert_array_equal(jittered_nrz_wave(SYMBOLS, SPB, 0.0), np.repeat(SYMBOLS, SPB))
-    assert jittered_nrz_wave(np.array([]), SPB, 0.05).size == 0
-    assert jittered_nrz_wave(np.array([1.0]), SPB, 0.05).tolist() == [1.0] * SPB
+    np.testing.assert_array_equal(jittered_wave(SYMBOLS, SPB, 0.0), np.repeat(SYMBOLS, SPB))
+    assert jittered_wave(np.array([]), SPB, 0.05).size == 0
+    assert jittered_wave(np.array([1.0]), SPB, 0.05).tolist() == [1.0] * SPB
 
 
 def test_values_depend_only_on_the_seed():
@@ -80,9 +80,9 @@ def test_bad_values_are_rejected(value):
     with pytest.raises(ValueError, match="noise_rms"):
         add_receiver_noise(np.zeros(4), value)
     with pytest.raises(ValueError, match="jitter_rms"):
-        jittered_nrz_wave(SYMBOLS, SPB, value)
+        jittered_wave(SYMBOLS, SPB, value)
     with pytest.raises(ValueError, match="jitter_rms"):
-        jittered_nrz_wave(SYMBOLS, SPB, MAX_JITTER_RMS_UI + 0.001)
+        jittered_wave(SYMBOLS, SPB, MAX_JITTER_RMS_UI + 0.001)
 
 
 def test_noise_enters_after_the_channel_and_before_the_ctle():

@@ -100,6 +100,9 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "old_phase",
         "eye_ui",
         "channel",
+        "noise_rms",
+        "jitter_rms",
+        "impairment_seed",
     ]
     assert list(hints.keys()) == expected_fields
 
@@ -114,6 +117,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
     assert cfg_default.old_phase == 16
     assert cfg_default.eye_ui == 2
     assert cfg_default.channel is None
+    assert (cfg_default.noise_rms, cfg_default.jitter_rms, cfg_default.impairment_seed) == (0.0, 0.0, 0)
 
     syms = np.array([1.0, 1 / 3, -1 / 3, -1.0])
     cfg_explicit = Pam4SimulationConfig(
@@ -194,6 +198,9 @@ def test_pam4_simulation_result_field_contract_and_defaults():
         "t_center_phase",
         "t_center_score",
         "pam4_eye_metrics",
+        "thresholds",
+        "symbol_errors",
+        "measured_symbols",
     ]
     assert list(hints.keys()) == expected_fields
     assert hints["pam4_eye_metrics"] == dict[str, float]
@@ -205,6 +212,7 @@ def test_pam4_simulation_result_field_contract_and_defaults():
     assert res_default.t_center_phase == 16
     assert res_default.t_center_score == 0.0
     assert res_default.pam4_eye_metrics == {}
+    assert (res_default.thresholds, res_default.symbol_errors, res_default.measured_symbols) == (None, 0, 0)
 
     metrics = {"minimum_eye": 0.6667}
     res_explicit = Pam4SimulationResult(
