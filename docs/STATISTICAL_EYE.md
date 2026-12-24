@@ -19,6 +19,11 @@ from the response of the channel and combined with noise and jitter by convoluti
 - An eye that misses the target at the sampling point is closed, even if it is open at another time. The window then
   names the nearest time.
 
+The table of **View > Compare Presets** uses the same height and width for every preset, each with its own sampling
+phase, and with its own DFE taps in the DFE view. For PAM4 it shows the smallest height and the smallest width of the
+three eyes. The best preset is the one with the largest height. It can differ from the preset with the largest eye in
+the short simulation, because rare noise and jitter count here.
+
 The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.
 
 ## Targets

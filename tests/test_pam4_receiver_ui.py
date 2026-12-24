@@ -161,7 +161,7 @@ def test_applied_preset_gives_the_values_in_the_table(win, view, stage):
     table = win.pam4_preset_table
     table.show_table()
     assert table.summary.text().startswith(f"Measured after: {stage}")
-    assert table.table.columnCount() == (6 if stage == "DFE" else 5)
+    assert table.table.columnCount() == (8 if stage == "DFE" else 7)
     for row in (0, 3, 9):
         result = table.results[row]
         table.table.cellClicked.emit(row, 0)
