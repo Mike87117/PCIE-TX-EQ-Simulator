@@ -52,6 +52,8 @@ class ValueEdit(QLineEdit):
         self.editingFinished.connect(self._on_editing_finished)
 
     def set_range(self, bottom, top, decimals):
+        # The largest sampling phase is 0.96875, which the box shows as 0.969. That must be accepted too.
+        top = round(top, decimals)
         self.setValidator(_RangeValidator(bottom, top, decimals, self))
         self.setToolTip(f"Allowed range: {bottom:g} to {top:g}")
 
