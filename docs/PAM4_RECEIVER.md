@@ -72,8 +72,8 @@ Symbol errors with a 1-tap DFE, relative to a receiver without error propagation
 - At the Nyquist frequency, the simplified CTLE gives up to about 4 dB more gain than at DC. The curves in [3] give
   about 9 to 19 dB. The simplified boost also has no upper bandwidth limit, so it passes more noise.
 - The PCI-SIG specification itself was not available. The tap limits above are from secondary sources.
-- There is no precoding, FEC, CRC or retry. With a small first tap, precoding makes errors more frequent ([5]).
-- Error counts from one short sequence are not an error rate.
+- There is no FEC, CRC or retry. Precoding is only in the window for [error bursts](ERROR_BURSTS.md).
+- Error counts from one short sequence are not an error rate. That window simulates enough symbols for one.
 
 ## Sources
 

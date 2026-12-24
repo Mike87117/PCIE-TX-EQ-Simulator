@@ -197,5 +197,5 @@ def build_edit_menu(window):
     # Settings can be applied from these windows, so the keys must work there too.
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,
-                  window.nrz_tap_map, window.pam4_tap_map):
+                  window.nrz_tap_map, window.pam4_tap_map, window.pam4_error_bursts):
         other.addActions([window.action_undo, window.action_redo])

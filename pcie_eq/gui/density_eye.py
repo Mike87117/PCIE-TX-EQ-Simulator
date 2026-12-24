@@ -112,3 +112,12 @@ def build_view_menu(window):
     tap_map.setToolTip("Show the statistical eye height of the shown tab for every combination of C-1 and C+1.")
     tap_map.triggered.connect(window.on_tap_map)
     window.action_tap_map = tap_map
+
+    bursts = menu.addAction("PAM4 Error B&ursts...")
+    bursts.setShortcut("Ctrl+U")
+    bursts.setToolTip(
+        "Simulate millions of PAM4 symbols, to show how a wrong DFE decision causes more errors,\n"
+        "and what precoding changes."
+    )
+    bursts.triggered.connect(window.on_error_bursts)
+    window.action_error_bursts = bursts

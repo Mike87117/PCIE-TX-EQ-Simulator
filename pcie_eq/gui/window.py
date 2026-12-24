@@ -23,6 +23,7 @@ from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.compare_window import CompareWindow
 from pcie_eq.gui.eq_search_window import EqSearchWindow
+from pcie_eq.gui.error_burst_window import ErrorBurstWindow
 from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
@@ -126,6 +127,7 @@ class PCIeTxEqSimulator(
             self, "PAM4 TX Tap Map", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
             lambda: (self.pam4_cm1_current, self.pam4_cp1_current), self.apply_mapped_pam4_taps,
         )
+        self.pam4_error_bursts = ErrorBurstWindow(self, "PAM4 Error Bursts", self.pam4_config)
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -185,6 +187,9 @@ class PCIeTxEqSimulator(
     def on_tap_map(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_tap_map if on_pam4 else self.nrz_tap_map).show_window()
+
+    def on_error_bursts(self):
+        self.pam4_error_bursts.show_window()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)
