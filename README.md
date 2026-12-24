@@ -10,9 +10,9 @@ This project is for learning core concepts, not for compliance testing, preset c
 
 - **PCIe Gen1~5 NRZ TX EQ**: Visualization of Preshoot, De-emphasis, Boost dB, and tap coefficients (`C-1 / C0 / C+1`) with Presets 0~10.
 - **NRZ Test Patterns**: Random, PRBS7/9/15/23/31, alternating, 8-bit long run, single-bit pulse, and single transition. The simulator sends 512 bits, so PRBS15 and longer show only the start of the sequence. The pulse and transition patterns are for viewing the waveform; their eye values rest on a single event.
-- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, or a custom impulse response from a CSV file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings. **View Channel** shows the impulse response, the gain against frequency, and the loss at Nyquist.
+- **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, or a custom impulse response from a CSV file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings. **View Channel** shows the impulse response, the gain against frequency, the loss at Nyquist, and the pulse cursors.
 - **NRZ CTLE**: High-frequency boost visualization model for continuous-time linear equalization.
-- **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation.
+- **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation. **Auto DFE** sets the taps from the first three post-cursors and fine-tunes them for eye height.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.

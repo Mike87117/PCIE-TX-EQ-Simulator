@@ -15,6 +15,8 @@ from pcie_eq.tx_eq import (
     db_to_taps,
     calc_levels,
 )
+from pcie_eq.channel_response import measure_channel_response
+from pcie_eq.cursors import apply_dfe_to_cursors, ideal_dfe_taps, measure_cursors, nrz_tx_taps, tune_dfe_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
@@ -32,6 +34,10 @@ from pcie_eq.gui.constants import (
 from pcie_eq.gui.nrz_patterns import RANDOM_PATTERN, generate_nrz_pattern_bits
 
 __all__ = ["NrzControllerMixin"]
+
+CTLE_ALPHA = 0.08
+# Fixed bits, so that Auto DFE does not depend on the displayed test pattern.
+DFE_TRAINING_SEED = 99
 
 
 class NrzControllerMixin:
@@ -304,6 +310,41 @@ class NrzControllerMixin:
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
+    def nrz_cursor_stages(self, response):
+        """Cursors at the NRZ sampling phase after the channel, the CTLE, and the DFE."""
+        taps = nrz_tx_taps(self.pre_db_current, self.de_db_current)
+        after_ctle = measure_cursors(response, taps, SPB // 2, SPB, self.ctle_boost_current, CTLE_ALPHA)
+        dfe_taps = [self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current]
+        return {
+            "Channel": measure_cursors(response, taps, SPB // 2, SPB),
+            "CTLE": after_ctle,
+            "DFE": apply_dfe_to_cursors(after_ctle, dfe_taps),
+        }
+
+    def on_auto_dfe(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            channel = self.channel_menu.active_config(self.channel_alpha_current)
+            cursors = self.nrz_cursor_stages(measure_channel_response(channel, SPB))["CTLE"]
+            symbols = 2 * generate_random_nrz_bits(BIT_COUNT, seed=DFE_TRAINING_SEED) - 1
+            training = run_simulation(NrzSimulationConfig(
+                symbols=symbols,
+                spb=SPB,
+                pre_db=self.pre_db_current,
+                de_db=self.de_db_current,
+                channel=channel,
+                ctle_gain=self.ctle_boost_current,
+                ctle_alpha=CTLE_ALPHA,
+                sampling_phase=SPB // 2,
+            ))
+            taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
+            # Match the three decimals that the sliders and boxes can show.
+            self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (round(tap, 3) for tap in taps)
+            self.rx_view_mode = "DFE (Sample Margin)"
+            self.sync_ui_from_state(update_edits=True)
+            self.redraw_all()
+
     def on_generate_new_waveform(self):
         if self.syncing_ui:
             return
@@ -437,7 +478,7 @@ class NrzControllerMixin:
         return False
 
     def update_nrz_realtime(self):
-        self.channel_menu.update_chart(self.channel_alpha_current)
+        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
         config = NrzSimulationConfig(
             symbols=self.symbols,
             spb=SPB,
@@ -446,7 +487,7 @@ class NrzControllerMixin:
             channel_alpha=self.channel_alpha_current,
             channel=self.channel_menu.channel_config(self.channel_alpha_current),
             ctle_gain=self.ctle_boost_current,
-            ctle_alpha=0.08,
+            ctle_alpha=CTLE_ALPHA,
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
             sampling_phase=SPB // 2,
             max_traces=REALTIME_EYE_TRACES,
@@ -477,7 +518,7 @@ class NrzControllerMixin:
             self.update_info()
 
     def redraw_all(self):
-        self.channel_menu.update_chart(self.channel_alpha_current)
+        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
         config = NrzSimulationConfig(
             symbols=self.symbols,
             spb=SPB,
@@ -486,7 +527,7 @@ class NrzControllerMixin:
             channel_alpha=self.channel_alpha_current,
             channel=self.channel_menu.channel_config(self.channel_alpha_current),
             ctle_gain=self.ctle_boost_current,
-            ctle_alpha=0.08,
+            ctle_alpha=CTLE_ALPHA,
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
             sampling_phase=SPB // 2,
             max_traces=MAX_EYE_TRACES,

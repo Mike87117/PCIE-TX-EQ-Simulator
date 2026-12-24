@@ -69,7 +69,7 @@ class ChannelMenu(QWidget):
         combo_row.addWidget(label)
         combo_row.addWidget(self.combo, stretch=1)
         self.chart_button = QPushButton("View Channel")
-        self.chart_button.setToolTip("Show the impulse response and the gain against frequency")
+        self.chart_button.setToolTip("Show the impulse response, the gain against frequency, and the pulse cursors")
         self.chart_button.clicked.connect(self._open_chart)
         combo_row.addWidget(self.chart_button)
 
@@ -155,11 +155,14 @@ class ChannelMenu(QWidget):
             return "Custom CSV"
         return f"{alpha:.3f}"
 
-    def update_chart(self, alpha):
+    def active_config(self, alpha):
+        """Return the channel in use, with the default low-pass model spelled out."""
+        return self.channel_config(alpha) or ChannelConfig(mode="legacy_lowpass", alpha=alpha)
+
+    def update_chart(self, alpha, cursor_stages):
         """Redraw the chart window if it is open."""
         if self._chart is not None and self._chart.isVisible():
-            config = self.channel_config(alpha) or ChannelConfig(mode="legacy_lowpass", alpha=alpha)
-            self._chart.show_channel(self.describe(alpha), config)
+            self._chart.show_channel(self.describe(alpha), self.active_config(alpha), cursor_stages)
 
     def _open_chart(self):
         if self._chart is None:

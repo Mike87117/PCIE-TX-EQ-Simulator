@@ -78,6 +78,7 @@ def test_build_nrz_tab_attachment(qapp):
             "channel_menu",
             "rx_view_combo",
             "btn_reset_rx",
+            "btn_auto_dfe",
             "slider_ctle",
             "slider_dfe1",
             "slider_dfe2",
