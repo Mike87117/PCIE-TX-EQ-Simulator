@@ -13,7 +13,7 @@ import numpy as np
 from pcie_eq.channel_response import HALF_SPAN, measure_config_channel
 from pcie_eq.crosstalk import worst_crosstalk
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
-from pcie_eq.pam4_rx import PAM4_LEVELS, count_pam4_errors, pam4_level_index, slice_pam4
+from pcie_eq.pam4_rx import PAM4_LEVELS, count_pam4_errors, slice_pam4
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.statistical_eye import calculate_statistical_eye

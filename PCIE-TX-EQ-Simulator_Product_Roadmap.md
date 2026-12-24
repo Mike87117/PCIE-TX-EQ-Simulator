@@ -2,7 +2,7 @@
 
 > 文件用途：作為產品、開發、測試與 Merge Gate 的共同開發藍圖。  
 > 文件狀態：Active Roadmap  
-> 最後核對日期：2026-08-05  
+> 最後核對日期：2026-12-25  
 > 適用 Repository：`Mike87117/PCIE-TX-EQ-Simulator`
 
 ---
@@ -57,6 +57,7 @@ GUI、報告與匯出結果必須顯示正確模型等級，不得讓 teaching a
 ### 2.3 狀態定義
 
 - **Completed**：PR 已合併至 `main`，CI 與 Merge Gate 通過。
+- **Partial**：部分項目已合併至 `main`，其餘尚未開始；各 Phase 開頭列出兩者。
 - **Active**：目前 Phase 已啟動，且存在已核准的下一個 Implementation。
 - **Planned**：依賴與資料基礎已確認，但尚未開始。
 - **Conditional**：演算法可行，但規格、Reference Model 或驗證資料尚未完整。
@@ -99,9 +100,9 @@ Draft PR、未合併 branch、本機結果與未驗證網路資料不能當成�
 ### 4.1 Production code baseline
 
 ```text
-latest production-code merge: c4fd8c8191919c30d8e28383d94804fe3e68db25
-regression baseline: 192 tests
-CI: GitHub Actions / Windows / Python 3.11
+latest merge: f5499623831d1151994b21a4d09f48d4345d81d0 (PR #143)
+regression baseline: 1478 tests
+CI: GitHub Actions / Windows / Python 3.11 and 3.12
 ```
 
 之後的 docs-only commits 不改變上述 production regression baseline。
@@ -165,12 +166,30 @@ Implementation 24／Issue #58／PR #59 已完成：
 - 定義 user bits／symbols exact validation、immutability 與 non-aliasing。
 - 定義 future code PR 的 validation matrix、file boundary 與 stop conditions。
 
+#### 2026-08-06 之後完成的工作
+
+| 範圍 | 內容 | PR |
+|---|---|---|
+| Pattern Configuration | pure core、NRZ 圖樣選單 | #72、#107 |
+| Channel | ChannelConfig、convolution、impulse source、模型選單、CSV、頻率響應 | #77、#81、#85、#94、#96、#108～#111 |
+| Touchstone | `.s2p`、`.s4p` | #122、#123 |
+| Sampling | 統一相位、手動與 Auto 相位、DFE 後選相位 | #101、#102、#113、#137～#139 |
+| Cursor／DFE | cursor 分析、NRZ Auto DFE | #112 |
+| CTLE | 依公開廠商文件的參考 CTLE | #125 |
+| PAM4 接收端 | CTLE、門檻、判決、3 或 16 taps DFE、錯誤連發 | #119、#120、#140、#141 |
+| Impairments | 雜訊、隨機抖動、串擾、密度眼圖 | #115～#117、#134 |
+| Statistical Metrics | 統計眼圖、bathtub，並以獨立模擬核對 | #126、#130、#142、#143 |
+| 搜尋與比較 | Preset 比較、最佳等化、參數掃描、係數地圖、參考比較 | #118、#128、#129、#133、#135、#136 |
+| 設定與報告 | versioned JSON 設定檔、HTML 報告 | #114、#131 |
+
 ### 4.3 目前實際模型限制
 
-- `pcie_eq.channel.simple_channel()` 仍是一階遞迴低通 Teaching approximation。
-- 現有 CTLE 與 DFE 是簡化教學模型，不是 PCIe Gen-specific Reference Receiver。
-- 現有 Eye／Margin metrics 是近似指標，不是 compliance metrics。
-- Pattern Configuration pure core 尚未實作；亦尚無 impulse convolution、Touchstone、完整 sampling／RXEQ、統計 BER 或量測相關性。
+- 預設通道仍是一階遞迴低通 Teaching approximation。
+- 預設 CTLE 是簡化教學模型。參考 CTLE 的數值來自公開廠商文件，不是 PCI-SIG 規格原文。
+- Eye／Margin metrics 與統計眼圖都只適用於本模擬模型，不是 compliance metrics。
+- 沒有 RX FFE、CDR、AGC／VGA、sinusoidal jitter、frequency offset 與 FEC。
+- Touchstone 尚未用真實量測的通道檔案驗證；所有結果都沒有與量測比對。
+- NRZ `C-1` 滑桿低於約 `-0.2494` 時波形不再改變，處理方式尚未決定。
 
 ---
 
@@ -221,19 +240,21 @@ Evidence Gate
 |---|---|---|---|---|
 | Phase 0 | Baseline Freeze | Completed | 已完成 | 無 |
 | Phase 1 | Core Refactor | Completed | 已完成 | Phase 0 |
-| Phase 2 | Channel Foundation | Active | 可實現；部分 Touchstone mixed-mode 工作有條件 | Phase 1 + 每項 Evidence Gate |
-| Phase 3 | NRZ Sampling & RXEQ | Conditional | Generic teaching receiver 可實現；PCIe Gen-specific receiver 需規格或 Reference Model | Phase 2 + Receiver Evidence Gate |
-| Phase 4 | PAM4 RXEQ | Conditional | Generic PAM4 receiver 可實現；PCIe-specific adaptation 需規格或 AMI／Reference Model | Phase 2 + 共用 receiver contract |
-| Phase 5 | Signal Impairments & Statistical Metrics | Conditional | seeded impairment 可實現；BER／bathtub 需統計方法與 validation oracle | Phase 3、4 的 sampling／decision 穩定 |
-| Phase 6 | Reproducibility & Experiment Infrastructure | Planned | 完全可實現 | Config contracts 穩定 |
-| Phase 7 | Sweep & Auto Equalization | Planned | 可最佳化 simulator objective；不能直接代表硬體最佳值 | Phase 5、6 |
+| Phase 2 | Channel Foundation | Completed | 已完成；Touchstone 尚未用真實量測檔案驗證 | Phase 1 + 每項 Evidence Gate |
+| Phase 3 | NRZ Sampling & RXEQ | Partial | Generic teaching receiver 可實現；PCIe Gen-specific receiver 需規格或 Reference Model | Phase 2 + Receiver Evidence Gate |
+| Phase 4 | PAM4 RXEQ | Partial | Generic PAM4 receiver 可實現；PCIe-specific adaptation 需規格或 AMI／Reference Model | Phase 2 + 共用 receiver contract |
+| Phase 5 | Signal Impairments & Statistical Metrics | Partial | seeded impairment 可實現；BER／bathtub 需統計方法與 validation oracle | Phase 3、4 的 sampling／decision 穩定 |
+| Phase 6 | Reproducibility & Experiment Infrastructure | Partial | 完全可實現 | Config contracts 穩定 |
+| Phase 7 | Sweep & Auto Equalization | Partial | 可最佳化 simulator objective；不能直接代表硬體最佳值 | Phase 5、6 |
 | Phase 8 | Measurement Integration | Conditional | canonical CSV 可實現；native formats 與 tap fitting 視文件／資料而定 | Phase 2、5、6 + sample datasets |
-| Phase 9 | Product Usability & Release | Planned | 可實現 | 核心 workflow 與模型標示穩定 |
+| Phase 9 | Product Usability & Release | Partial | 可實現 | 核心 workflow 與模型標示穩定 |
 | Research Backlog | Advanced Research | Research Backlog | 每項獨立審查，不承諾實作 | 穩定公開版本 + 個別 Evidence Gate |
 
 ---
 
 # 7. Phase 2：Channel Foundation
+
+> 狀態：Step 2.1～2.10 都已完成，PR 見 4.2。以下保留原本的要求。
 
 ## 7.1 目的
 
@@ -265,9 +286,9 @@ Validation：
 
 模型等級：**Reference-model-derived general test pattern**。不得稱為 PCIe compliance pattern、PCI-SIG Reference Pattern，或指定硬體 BERT 的 bit-exact phase。
 
-PRBS Core 目前只提供 pure API；GUI selector 尚未加入。
+GUI selector 已由 PR #107 加入。
 
-## 7.4 Step 2.3：Pattern Configuration — Contract Frozen / Pure Core Planned Next
+## 7.4 Step 2.3：Pattern Configuration — Completed
 
 Implementation 24／Issue #58／PR #59 已凍結：
 
@@ -289,7 +310,7 @@ Contract 定義：
 - 14-key canonical serialization、unknown-version rejection 與 round-trip。
 - validation matrix、allowed／forbidden claims 與 file boundary。
 
-Implementation 25／Issue #60 是目前唯一核准的 code 工作：新增 `pcie_eq.pattern_config` pure core 與獨立 tests，不整合 GUI 或 pipeline。
+Implementation 25／Issue #60／PR #72 已新增 `pcie_eq.pattern_config` pure core 與獨立 tests。
 
 ## 7.5 Step 2.4：Channel Interface / ChannelConfig
 
@@ -371,6 +392,9 @@ Pre3  Pre2  Pre1  Main  Post1  Post2  Post3
 
 # 8. Phase 3：NRZ Sampling & RXEQ
 
+> 已完成：sampling phase、Auto 相位、參考 CTLE、DFE。  
+> 尚未開始：RX FFE、CDR、PCIe Reference Receiver 路徑。
+
 ## 8.1 可行性界線
 
 Generic sampling、slicer、CTLE、FFE、DFE 與 simple CDR 可以用公開 DSP 定義實作。
@@ -412,6 +436,9 @@ Validation 使用 synthetic channel、known cursor cancellation 與 analytical c
 
 # 9. Phase 4：PAM4 RXEQ
 
+> 已完成：CTLE、DFE、共用 sampling phase、三個 slicer thresholds、symbol decisions 與錯誤率。  
+> 尚未開始：AGC／VGA、RX FFE、9.2 的項目。
+
 ## 9.1 可行性界線
 
 IBIS-AMI／PAMn 可作為 generic PAM4 receiver 的資料基礎。可實作：
@@ -437,6 +464,9 @@ IBIS-AMI／PAMn 可作為 generic PAM4 receiver 的資料基礎。可實作：
 ---
 
 # 10. Phase 5：Signal Impairments & Statistical Metrics
+
+> 已完成：雜訊、隨機抖動、串擾、密度眼圖、Eye Width、bathtub 與統計錯誤率。  
+> 尚未開始：sinusoidal jitter、frequency／phase offset。
 
 ## 10.1 Part A：Deterministic / Seeded Impairments — Feasible
 
@@ -464,6 +494,9 @@ Eye Width、bathtub、BER／SER estimate 必須等 sampling／threshold／decisi
 
 # 11. Phase 6：Reproducibility & Experiment Infrastructure
 
+> 已完成：versioned 設定檔與舊版相容、每個視窗自己的 RNG、HTML 報告。  
+> 尚未開始：Experiment Run identity、batch result model、CSV／Markdown export。
+
 本 Phase 完全可實現：
 
 - versioned Scenario schema。
@@ -480,6 +513,9 @@ Round-trip、migration 與 golden export tests 為主要 validation oracle。
 ---
 
 # 12. Phase 7：Sweep & Auto Equalization
+
+> 已完成：Preset 比較、Preset 與 CTLE 搜尋、參數掃描、係數地圖。  
+> 尚未開始：Preset 之間的係數搜尋（coordinate descent）。
 
 可實作：
 
@@ -523,6 +559,9 @@ Native vendor formats只支援有公開格式文件、SDK 或 user-provided samp
 ---
 
 # 14. Phase 9：Product Usability & Release
+
+> 已完成：設定存取、參考比較、報告、復原與重做。  
+> 尚未開始：Basic／Advanced mode、Release Notes、glossary。EXE 暫不打包。
 
 - Scenario New／Save／Load UX。
 - A／B comparison。
@@ -579,31 +618,10 @@ Packaging、EXE、Installer 與防毒誤判仍需另立產品決策。
 
 ---
 
-## 17. 立即下一步
+## 17. 下一步
 
-### Implementation 25：Implement Pattern Configuration Core
+目前沒有已核准但未完成的工作。候選項目：
 
-`docs/PATTERN_CONFIGURATION_CONTRACT.md` 已由 Implementation 24／Issue #58／PR #59 凍結並合併。
-
-目前唯一核准的 code 工作是 Issue #60，由 Gemini 依 `pcie_eq-pattern-config-v1` 實作：
-
-```text
-pcie_eq/pattern_config.py
-tests/test_pattern_config.py
-tests/test_pattern_config_module_boundary.py
-```
-
-必須完成：
-
-- `PatternConfig` constructor-time validation。
-- `PatternResult` 與 single `generate_pattern()` dispatch API。
-- 11 種 exact pattern type。
-- random／deterministic／PRBS／user-defined delegation。
-- global／seeded／none RNG contract。
-- heterogeneous dtype preservation。
-- exact 14-key serialization 與 round-trip。
-- independent golden、RNG、validation、serialization 與 module-boundary tests。
-
-Gemini 不得修改 Contract 文件、既有 Pattern Core、GUI、pipeline、models 或 simulation math；完成 Draft PR 後停止，不得自行 mark ready 或 merge。
-
-Pattern Configuration pure core 完成後，下一項才是 Channel Interface / ChannelConfig 的 docs-first Evidence Gate。
+- 最佳等化搜尋加上 Preset 之間的 TX 係數。
+- 決定 NRZ `C-1` 滑桿死區的處理方式。
+- 以真實量測的 `.s2p`／`.s4p` 檔案驗證 Touchstone 通道；目前沒有可用的檔案。

@@ -15,17 +15,22 @@ on:
 jobs:
   regression:
     runs-on: windows-latest
+    strategy:
+      # 一個版本失敗時，仍要看到另一個版本的結果
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
     env:
       QT_QPA_PLATFORM: offscreen
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: |

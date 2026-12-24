@@ -1,11 +1,35 @@
 # Technical Audit — 2026-08-06
 
-> Status: Active planning evidence  
+> Status: Historical record. Section 0 lists what has changed since then.  
 > Repository: `Mike87117/PCIE-TX-EQ-Simulator`  
 > Production baseline: `c4fd8c8191919c30d8e28383d94804fe3e68db25` / 192 tests  
 > Contract correction baseline: `acbce101562521f3bbaff24ff48887dacb98de87`  
 > Related Roadmap Issue: #48  
 > Tracking Issue: #69
+
+---
+
+## 0. Status on 2026-12-25
+
+The sections below describe the program on 2026-08-06 and are kept as they were written. Every item in this table was
+checked again in the current code.
+
+| Item | Section | Status |
+|---|---|---|
+| `simple_channel()` integer truncation and empty crash | 3.1 | Fixed in PR #63 |
+| Default configs crash the pipeline | 3.2 | Fixed in PR #63: empty input gives an empty result |
+| Inconsistent NRZ sampling phase | 3.3 | Fixed in PR #102. The phase is adjustable since PR #113 |
+| Channel configuration, convolution, impulse sources | 4 | Done in PR #77, #81, #85, #94 and #96 |
+| Cursor analysis, GUI integration, channel views | 4 | Done in PR #107, #109, #110, #111 and #112 |
+| Touchstone `.s2p` and `.s4p` | 4 | Done in PR #122 and #123. Not yet tried with a measured channel |
+| PAM4 has no receiver | 6 | CTLE, thresholds, decisions and DFE since PR #119, 16 taps since PR #140. There is no FFE |
+| Noise, jitter, low error rates | 7 | Done in PR #115, #116 and #126. See `STATISTICAL_EYE.md` for the checks |
+| Hidden state in GUI results | 8 | Fixed in PR #106 |
+| Sweeps | 9 | Done in PR #118, #129, #135 and #136 |
+| Preset 10 target and actual value differ | 10 | Fixed in PR #105: the panel shows both values |
+| C-1 slider dead zone | 10 | **Open.** Below about -0.2494 the NRZ waveform no longer changes. The UX is not decided |
+| `apply_ctle(gain <= 0)` returns the input object | 10 | Unchanged. No caller changes the result in place |
+| Dead code | 10 | Removed on 2026-12-25 |
 
 ---
 

@@ -156,7 +156,6 @@ def tx_eq_levels(symbols_in, preshoot_db, deemph_db):
         now_bit = symbols_in[i]
         next_bit = symbols_in[i + 1] if i < len(symbols_in) - 1 else symbols_in[i]
 
-        is_first_after_transition = now_bit != prev_bit
         is_last_before_transition = now_bit != next_bit
         is_repeated = now_bit == prev_bit
 
@@ -173,15 +172,10 @@ def tx_eq_levels(symbols_in, preshoot_db, deemph_db):
 
 
 def constrain_gen6_taps(cm2, cm1, cp1):
+    # The sizes add up to at most 0.80, so C0 always stays above 0.
     cm2 = float(np.clip(abs(cm2), 0.0, 0.25))
     cm1 = float(np.clip(-abs(cm1), -0.30, 0.0))
     cp1 = float(np.clip(-abs(cp1), -0.25, 0.0))
-    tap_sum = abs(cm2) + abs(cm1) + abs(cp1)
-    if tap_sum >= 0.95:
-        scale = 0.95 / tap_sum
-        cm2 *= scale
-        cm1 *= scale
-        cp1 *= scale
     return cm2, cm1, cp1
 
 
