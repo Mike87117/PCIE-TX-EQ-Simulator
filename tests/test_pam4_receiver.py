@@ -184,7 +184,7 @@ def test_presets_by_stage():
     for stage in ("Channel", "CTLE", "DFE"):
         for result in compare_pam4_presets(config, stage):
             cm2, cm1, cp1 = result.tx
-            single = replace(config, cm2=cm2, cm1=cm1, cp1=cp1)
+            single = replace(config, cm2=cm2, cm1=cm1, cp1=cp1, phase_stage=stage)
             assert (result.dfe_taps is not None) == (stage == "DFE")
             if stage == "DFE":
                 assert list(result.dfe_taps) == auto_pam4_dfe_taps(single)

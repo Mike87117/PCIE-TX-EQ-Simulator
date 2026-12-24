@@ -27,6 +27,7 @@ def settings_rows(window, is_pam4, config):
         ]
         pattern, phase = window.pattern_combo.currentText(), config.sampling_phase
     boost = config.ctle_gain
+    after = "DFE" if is_pam4 and config.phase_stage == "DFE" else "CTLE"
     return [
         ("Data Rate", channel_menu.rate),
         ("Test Pattern", f"{pattern}, {len(config.symbols)} symbols"),
@@ -38,5 +39,5 @@ def settings_rows(window, is_pam4, config):
         ("Crosstalk", crosstalk_menu.describe()),
         ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
         ("DFE Taps", format_numbers(config.dfe_taps, 3)),
-        ("Sampling Phase", f"{format_numbers([phase / SPB], 3)} UI" + (", chosen automatically" if is_pam4 else "")),
+        ("Sampling Phase", f"{format_numbers([phase / SPB], 3)} UI" + (f", chosen automatically after the {after}" if is_pam4 else "")),
     ]

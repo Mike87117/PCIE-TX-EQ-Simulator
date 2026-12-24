@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_receiver, measure_config_channel
+from pcie_eq.auto_tune import auto_receiver, measure_config_channel
 from pcie_eq.metrics import calculate_dfe_eye_metrics
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
@@ -60,8 +60,10 @@ def statistical_config(tuned, stage, phase):
     The statistical eye uses random data and a given phase, and only the DFE stage uses the DFE taps.
     """
     taps = tuple(tuned.dfe_taps) if stage == "DFE" else (0.0, 0.0, 0.0)
-    phase_name = "sampling_phase" if isinstance(tuned, NrzSimulationConfig) else "old_phase"
-    return replace(tuned, symbols=(), dfe_taps=taps, **{phase_name: phase})
+    phases = (
+        {"sampling_phase": phase} if isinstance(tuned, NrzSimulationConfig) else {"old_phase": phase, "phase_stage": stage}
+    )
+    return replace(tuned, symbols=(), dfe_taps=taps, **phases)
 
 
 def measure_nrz_stage(result, config, stage):
@@ -106,7 +108,8 @@ def compare_pam4_presets(config, stage="Channel"):
     """
     Measure all PAM4 presets after the channel, the CTLE or the DFE.
 
-    The eye is the smallest of the three. For the DFE stage, each preset gets its own automatic taps.
+    The eye is the smallest of the three. Each preset has its own sampling phase, and for the DFE stage its own
+    automatic taps.
     """
     if stage not in PAM4_STAGES:
         raise ValueError(f"Unknown stage: {stage}")
@@ -115,9 +118,7 @@ def compare_pam4_presets(config, stage="Channel"):
     results = []
     for preset, taps in PCIE_GEN6_PRESET_TAP_TABLE.items():
         cm2, cm1, cp1 = taps
-        tuned = replace(config, cm2=cm2, cm1=cm1, cp1=cp1)
-        if stage == "DFE":
-            tuned = replace(tuned, dfe_taps=auto_pam4_dfe_taps(tuned, response))
+        tuned = auto_receiver(replace(config, cm2=cm2, cm1=cm1, cp1=cp1), stage, response)
         result = run_simulation(tuned)
         measured = result.stages[stage]
         results.append(PresetResult(

@@ -165,6 +165,8 @@ def test_auto_adc_is_the_best_of_all_steps(rate, alpha, stage):
         other = replace(config, reference_ctle=ReferenceCtle(rate, adc))
         if rate != "64 GT/s":
             other = replace(other, sampling_phase=auto_sampling_phase(other, stage))
+        else:
+            other = replace(other, phase_stage=stage)
         if stage == "DFE":
             other = replace(other, dfe_taps=(auto_pam4_dfe_taps if rate == "64 GT/s" else auto_dfe_taps)(other))
         eyes[adc] = _eye(other, stage)

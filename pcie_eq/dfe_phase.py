@@ -1,17 +1,41 @@
-"""NRZ sampling phase for the largest eye after a DFE that is tuned for each phase."""
+"""Sampling phase for the largest eye after a DFE that is tuned for each phase."""
 
 import numpy as np
 
 from pcie_eq.cursors import DFE_TAP_LIMIT
-from pcie_eq.metrics import NRZ_JITTER_REACH, jitter_reach_samples
+from pcie_eq.metrics import NRZ_JITTER_REACH, PAM4_JITTER_REACH, jitter_reach_samples
+from pcie_eq.pam4_rx import PAM4_LEVELS, pam4_level_index
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count
 
-__all__ = ["resolve_dfe_sampling_phase"]
+__all__ = ["resolve_dfe_sampling_phase", "resolve_pam4_dfe_sampling_phase"]
 
 _TAPS = 3
 # Only these many phases are examined exactly. The others are far worse already with their approximate taps.
 _CANDIDATES = 12
 _FIRST_STEP, _LAST_STEP = 0.08, 0.005
+
+
+def _samples_at_phases(wave, symbols, phases, reach, spb):
+    """
+    Return the samples, the sent symbols, and the symbols before them for each tap.
+
+    The rows of the samples are the phases, with reach more before the first and after the last one. All
+    have the same symbols, so that no phase has an advantage.
+    """
+    sent_at = np.arange(NRZ_WARMUP_SYMBOLS, (len(wave) - phases[-1] - 1 - reach) // spb + 1)
+    samples = wave[np.arange(-reach, phases[-1] + reach + 1)[:, None] + spb * sent_at]
+    symbols = np.asarray(symbols, dtype=float)
+    return samples, symbols[sent_at], np.stack([symbols[sent_at - 1 - tap] for tap in range(_TAPS)])
+
+
+def _shifts(reach):
+    """The edge movements that are examined."""
+    return sorted({-reach, -(reach // 2), 0, reach // 2, reach})
+
+
+def _nearest_middle_order(heights, phases, spb):
+    """Sort by the height, then by the distance from the middle of the symbol. Rounded, so that equal heights are ties."""
+    return np.lexsort((phases, abs(phases - spb // 2), -np.round(heights, 9)))
 
 
 def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
@@ -27,26 +51,54 @@ def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
     """
     phases = np.arange(sampling_phase_count(spb))
     reach = jitter_reach_samples(jitter_rms, spb, NRZ_JITTER_REACH)
-    # The same symbols for every phase, so that no phase has an advantage.
-    sent_at = np.arange(NRZ_WARMUP_SYMBOLS, (len(wave) - phases[-1] - 1 - reach) // spb + 1)
-    samples = wave[np.arange(-reach, phases[-1] + reach + 1)[:, None] + spb * sent_at]
-    sent = np.asarray(symbols, dtype=float)[sent_at]
-    earlier = np.stack([np.asarray(symbols, dtype=float)[sent_at - 1 - tap] for tap in range(_TAPS)])
+    samples, sent, earlier = _samples_at_phases(wave, symbols, phases, reach, spb)
 
     def smallest_heights(phases, taps):
         feedback = taps @ earlier
-        shifts = sorted({-reach, -(reach // 2), 0, reach // 2, reach})
-        return np.min([_heights(samples[phases + reach + shift] - feedback, sent) for shift in shifts], axis=0)
+        return np.min([_heights(samples[phases + reach + shift] - feedback, sent) for shift in _shifts(reach)], axis=0)
 
     taps = _least_squares_taps(samples[phases + reach], sent, earlier)
 
     def order(phases, taps):
-        # Rounded, so that equal heights are ties.
-        return np.lexsort((phases, abs(phases - spb // 2), -np.round(smallest_heights(phases, taps), 9)))
+        return _nearest_middle_order(smallest_heights(phases, taps), phases, spb)
 
     phases = order(phases, taps)[:_CANDIDATES]
     taps = _tune_taps(samples[phases + reach], sent, earlier, taps[phases])
     return int(phases[order(phases, taps)[0]])
+
+
+def resolve_pam4_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
+    """
+    Return the phase with the largest minimum eye after the DFE, of the phases with the fewest wrong symbols.
+
+    wave is the output of the CTLE for random symbols, without noise, crosstalk and jitter. The transmitter is
+    a linear filter, so the taps with the smallest average error need no search. With jitter, the eyes have to stay
+    open at fixed thresholds while the edges move by PAM4_JITTER_REACH times the jitter.
+
+    Ties are resolved as for NRZ. If the eyes cannot be measured, the result is the middle of the symbol.
+    """
+    phases = np.arange(sampling_phase_count(spb))
+    reach = jitter_reach_samples(jitter_rms, spb, PAM4_JITTER_REACH)
+    samples, sent, earlier = _samples_at_phases(np.asarray(wave, dtype=float), symbols, phases, reach, spb)
+    groups = [np.isclose(sent, level) for level in PAM4_LEVELS]
+    if sent.size < 20 or min(np.count_nonzero(group) for group in groups) < 5:
+        return spb // 2
+
+    feedback = _fit_taps(samples[phases + reach], sent, earlier) @ earlier
+    moved = [samples[phases + reach + shift] - feedback for shift in _shifts(reach)]
+    # Per movement, level and phase, without the worst 5% as in measure_pam4_openings().
+    lows, highs = np.moveaxis(
+        [[np.percentile(values[:, group], (5, 95), axis=1) for group in groups] for values in moved], 2, 0
+    )
+    thresholds = (highs[:, :-1] + lows[:, 1:]) / 2
+    errors = [
+        np.count_nonzero((values >= limits[:, :, None]).sum(axis=0) != pam4_level_index(sent), axis=1)
+        for values, limits in zip(moved, thresholds)
+    ]
+    heights = (lows[:, 1:].min(axis=0) - highs[:, :-1].max(axis=0)).min(axis=0)
+    errors = np.max(errors, axis=0)
+    phases = phases[errors == errors.min()]
+    return int(phases[_nearest_middle_order(heights[phases], phases, spb)[0]])
 
 
 def _heights(samples, sent):
@@ -64,10 +116,15 @@ def _heights(samples, sent):
     return np.where(errors > 0, -errors, lows[0] + lows[1])
 
 
-def _least_squares_taps(samples, sent, earlier):
-    """The taps with the smallest average error for every row, or none where the eye is larger without a DFE."""
+def _fit_taps(samples, sent, earlier):
+    """The taps with the smallest average error for every row."""
     fit = np.linalg.lstsq(np.vstack([sent, earlier]).T, samples.T, rcond=None)[0]
-    taps = np.clip(fit[1:].T, -DFE_TAP_LIMIT, DFE_TAP_LIMIT)
+    return np.clip(fit[1:].T, -DFE_TAP_LIMIT, DFE_TAP_LIMIT)
+
+
+def _least_squares_taps(samples, sent, earlier):
+    """The taps of _fit_taps(), or none where the eye is larger without a DFE."""
+    taps = _fit_taps(samples, sent, earlier)
     is_better = _heights(samples - taps @ earlier, sent) >= _heights(samples, sent)
     return np.where(is_better[:, None], taps, 0.0)
 

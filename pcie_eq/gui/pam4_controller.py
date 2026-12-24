@@ -381,6 +381,8 @@ class Pam4ControllerMixin:
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- Crosstalk is what the transitions of one neighboring lane add. DFE cannot remove it.\n"
             "- The sampling phase and the three slicer thresholds are set without the noise and the crosstalk.\n"
+            "- The sampling phase is the best one after CTLE, or in the DFE view after a DFE with the best taps for each phase. "
+            "It does not follow the DFE taps in use.\n"
             "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
             "This is simplified visualization only. This is not a PCIe compliance calculator."
         )
@@ -415,7 +417,8 @@ class Pam4ControllerMixin:
         return stage, compare_pam4_presets(self.pam4_config(), stage)
 
     def is_found_pam4_eq_in_use(self, result):
-        return statistical_config(self.pam4_config(), result.stage, self.pam4_t_center_phase) == result.config
+        # The phase follows from the other settings, but the phase in use can be the one of another view.
+        return statistical_config(self.pam4_config(), result.stage, result.phase) == result.config
 
     def apply_found_pam4_eq(self, result):
         """Use a preset and a CTLE setting from the search, and show the DFE stage they were found for."""
@@ -476,6 +479,7 @@ class Pam4ControllerMixin:
             ctle_gain=self.pam4_ctle_boost_current,
             reference_ctle=self.pam4_ctle_menu.reference(),
             dfe_taps=list(self.pam4_dfe_taps_current),
+            phase_stage="DFE" if self.pam4_rx_stage() == "DFE" else "CTLE",
         )
 
     def pam4_redraw_all(self):

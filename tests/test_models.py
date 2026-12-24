@@ -108,10 +108,12 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "ctle_alpha",
         "dfe_taps",
         "reference_ctle",
+        "phase_stage",
     ]
     assert list(hints.keys()) == expected_fields
 
     cfg_default = Pam4SimulationConfig()
+    assert cfg_default.phase_stage == "CTLE"
     assert (cfg_default.ctle_gain, cfg_default.ctle_alpha, cfg_default.dfe_taps) == (0.0, 0.08, [0.0, 0.0, 0.0])
     assert isinstance(cfg_default.symbols, np.ndarray)
     assert cfg_default.symbols.size == 0

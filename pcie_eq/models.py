@@ -66,6 +66,9 @@ class Pam4SimulationConfig:
     dfe_taps: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
     # None uses the simplified CTLE with ctle_gain and ctle_alpha; otherwise these two are ignored.
     reference_ctle: ReferenceCtle | None = None
+    # Receiver stage that the common sampling phase is for. "DFE" uses the largest eye after a DFE with the best
+    # taps for each phase, not with dfe_taps. "Channel" and "CTLE" use the largest eye after the CTLE.
+    phase_stage: str = "CTLE"
 
 
 @dataclass
