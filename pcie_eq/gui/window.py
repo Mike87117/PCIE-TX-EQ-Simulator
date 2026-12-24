@@ -20,6 +20,7 @@ from pcie_eq.gui.constants import (
 )
 from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
+from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
@@ -69,6 +70,14 @@ class PCIeTxEqSimulator(
         initial_bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
         initialize_window_state(self, initial_bits, 2 * initial_bits - 1)
 
+        self.nrz_preset_table = PresetTable(
+            self, "Compare NRZ Presets", False, self.compare_presets_now, self.apply_compared_preset,
+            lambda: self.current_preset,
+        )
+        self.pam4_preset_table = PresetTable(
+            self, "Compare PAM4 Presets", True, self.compare_pam4_presets_now, self.apply_compared_pam4_preset,
+            lambda: self.gen6_preset_current,
+        )
         self.init_ui()
         build_file_menu(self)
         build_view_menu(self)
@@ -82,6 +91,10 @@ class PCIeTxEqSimulator(
         self.density_eye = checked
         self.redraw_all()
         self.pam4_redraw_all()
+
+    def on_compare_presets(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_preset_table if on_pam4 else self.nrz_preset_table).show_table()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)

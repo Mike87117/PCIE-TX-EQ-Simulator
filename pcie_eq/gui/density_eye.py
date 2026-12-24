@@ -1,4 +1,4 @@
-"""Density eye image and the View menu entry that switches to it."""
+"""Density eye image and the View menu."""
 
 import numpy as np
 import pyqtgraph as pg
@@ -74,3 +74,9 @@ def build_view_menu(window):
     )
     action.toggled.connect(window.on_density_eye_toggled)
     window.action_density_eye = action
+
+    compare = menu.addAction("Compare &Presets...")
+    compare.setShortcut("Ctrl+T")
+    compare.setToolTip("Measure every TX preset of the shown tab with its current channel, noise and jitter.")
+    compare.triggered.connect(window.on_compare_presets)
+    window.action_compare_presets = compare

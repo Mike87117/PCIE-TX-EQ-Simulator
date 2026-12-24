@@ -21,6 +21,7 @@ from pcie_eq.metrics import (
 )
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
+from pcie_eq.preset_compare import compare_pam4_presets
 from pcie_eq.gui.constants import (
     SPB,
     PLOT_BITS,
@@ -273,8 +274,20 @@ class Pam4ControllerMixin:
         taps = pam4_tx_taps(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)
         return {"Channel": measure_cursors(response, taps, self.pam4_t_center_phase, SPB)}
 
-    def pam4_redraw_all(self):
-        config = Pam4SimulationConfig(
+    def compare_pam4_presets_now(self):
+        return "Channel", compare_pam4_presets(self.pam4_config())
+
+    def apply_compared_pam4_preset(self, result):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.apply_gen6_preset(result.preset)
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def pam4_config(self):
+        """Simulation settings for the current PAM4 controls."""
+        return Pam4SimulationConfig(
             symbols=self.pam4_symbols,
             spb=SPB,
             cm2=self.pam4_cm2_current,
@@ -288,7 +301,10 @@ class Pam4ControllerMixin:
             noise_rms=self.pam4_noise_rms_current,
             jitter_rms=self.pam4_jitter_rms_current,
         )
-        res = run_simulation(config)
+
+    def pam4_redraw_all(self):
+        self.pam4_preset_table.schedule_update()
+        res = run_simulation(self.pam4_config())
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score
         self.pam4_eye_metrics = res.pam4_eye_metrics
