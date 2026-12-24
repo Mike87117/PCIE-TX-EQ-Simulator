@@ -7,10 +7,10 @@ from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMB
 __all__ = [
     "JITTER_PHASE_TOLERANCE",
     "calc_pam4_eye_openings_at_phase",
+    "measure_pam4_openings",
     "estimate_pam4_common_t_center_phase",
     "calculate_pam4_eye_metrics",
     "summarize_pam4_openings",
-    "count_pam4_symbol_errors",
     "calculate_dfe_eye_metrics",
     "calculate_nrz_eye_metrics",
     "resolve_nrz_sampling_phase",
@@ -21,7 +21,8 @@ __all__ = [
 JITTER_PHASE_TOLERANCE = 0.02
 
 
-def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
+def measure_pam4_openings(center_samples, ref_symbols):
+    """Measure the three eyes from one sample per symbol and the sent symbols."""
     invalid = {
         "valid": False,
         "upper_eye": 0.0,
@@ -33,25 +34,8 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
         "thresholds": None,
     }
 
-    start = 20 * spb
-    phase = int(np.clip(phase, 0, spb - 1))
-    center_positions = np.arange(start + phase, len(wave), spb, dtype=int)
-    center_positions = center_positions[
-        (center_positions >= 0) & (center_positions < len(wave))
-    ]
-    if center_positions.size < 20:
+    if len(center_samples) < 20:
         return invalid
-
-    center_samples = wave[center_positions]
-    symbol_indices = center_positions // spb
-    valid_mask = symbol_indices < len(pam4_symbols)
-    if np.count_nonzero(valid_mask) < 20:
-        return invalid
-
-    center_positions = center_positions[valid_mask]
-    symbol_indices = symbol_indices[valid_mask]
-    center_samples = wave[center_positions]
-    ref_symbols = pam4_symbols[symbol_indices]
 
     lower_band = center_samples[np.isclose(ref_symbols, -1.0)]
     mid_low_band = center_samples[np.isclose(ref_symbols, -1.0 / 3.0)]
@@ -83,6 +67,15 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
         "sample_count": int(center_samples.size),
         "thresholds": tuple(float((bottom + top) / 2) for bottom, top in edges),
     }
+
+
+def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
+    """Measure the three eyes at one sampling phase, after 20 warm-up symbols."""
+    phase = int(np.clip(phase, 0, spb - 1))
+    samples = wave[20 * spb + phase::spb]
+    symbols = pam4_symbols[20:]
+    count = min(len(samples), len(symbols))
+    return measure_pam4_openings(samples[:count], symbols[:count])
 
 
 def _middle_of_flat_range(heights, best, tolerance):
@@ -158,22 +151,6 @@ def summarize_pam4_openings(openings):
     """Return the displayed eye values. All are 0 if the eyes could not be measured."""
     names = ("upper_eye", "middle_eye", "lower_eye", "minimum_eye", "center_spread")
     return {name: openings[name] if openings["valid"] else 0.0 for name in names}
-
-
-def count_pam4_symbol_errors(wave, pam4_symbols, phase, thresholds, spb=32, warmup_symbols=20):
-    """
-    Slice one sample per symbol at three thresholds and compare with the sent symbols.
-
-    Returns the number of wrong symbols and the number of compared symbols.
-    """
-    count = min(len(wave) // spb, len(pam4_symbols))
-    if thresholds is None or count <= warmup_symbols:
-        return 0, 0
-    samples = wave[phase:count * spb:spb][warmup_symbols:]
-    decided = np.sum(samples[:, None] >= np.array(thresholds), axis=1)
-    # Levels -1, -1/3, 1/3, 1 become 0, 1, 2, 3.
-    sent = np.rint((pam4_symbols[warmup_symbols:count] + 1.0) * 1.5).astype(int)
-    return int(np.count_nonzero(decided != sent)), int(sent.size)
 
 
 def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32, tolerance=0.0):

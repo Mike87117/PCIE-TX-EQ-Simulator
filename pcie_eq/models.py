@@ -9,6 +9,7 @@ __all__ = [
     "NrzSimulationConfig",
     "Pam4SimulationConfig",
     "NrzSimulationResult",
+    "Pam4StageResult",
     "Pam4SimulationResult",
 ]
 
@@ -52,6 +53,10 @@ class Pam4SimulationConfig:
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
     impairment_seed: int = 0
+    ctle_gain: float = 0.0
+    ctle_alpha: float = 0.08
+    # Each tap is the part of an earlier symbol's level (-1 to 1) that is subtracted.
+    dfe_taps: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
 
 
 @dataclass
@@ -70,6 +75,17 @@ class NrzSimulationResult:
 
 
 @dataclass
+class Pam4StageResult:
+    """Eyes and errors after one receiver stage."""
+    eye_metrics: dict[str, float] = field(default_factory=dict)
+    # Slicer thresholds from the lowest to the highest eye. None if the eyes cannot be measured.
+    thresholds: tuple[float, float, float] | None = None
+    symbol_errors: int = 0
+    # Two Gray-coded bits per symbol.
+    bit_errors: int = 0
+
+
+@dataclass
 class Pam4SimulationResult:
     """Outputs produced by PAM4 signal simulation pipeline."""
     tx_symbols: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
@@ -77,8 +93,16 @@ class Pam4SimulationResult:
     ch_wave: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
     t_center_phase: int = 16
     t_center_score: float = 0.0
+    # The next three describe the channel stage, like stages["Channel"].
     pam4_eye_metrics: dict[str, float] = field(default_factory=dict)
     # Slicer thresholds from the lowest to the highest eye. None if the eyes cannot be measured.
     thresholds: tuple[float, float, float] | None = None
     symbol_errors: int = 0
     measured_symbols: int = 0
+    ctle_wave: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
+    dfe_input_samples: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
+    dfe_corrected_samples: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
+    # Decided levels: -1, -1/3, 1/3 or 1.
+    dfe_decisions: np.ndarray = field(default_factory=lambda: np.array([], dtype=float))
+    # Keys: "Channel", "CTLE" and "DFE".
+    stages: dict[str, Pam4StageResult] = field(default_factory=dict)
