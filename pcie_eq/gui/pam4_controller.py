@@ -13,14 +13,15 @@ from pcie_eq.tx_eq import (
     constrain_gen6_taps,
     calc_gen6_levels,
 )
-from pcie_eq.cursors import measure_cursors, pam4_tx_taps
+from pcie_eq.auto_tune import auto_pam4_dfe_taps
+from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
     estimate_pam4_common_t_center_phase,
     calculate_pam4_eye_metrics,
 )
 from pcie_eq.models import Pam4SimulationConfig
-from pcie_eq.pipeline import run_simulation
+from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
 from pcie_eq.preset_compare import compare_pam4_presets
 from pcie_eq.gui.constants import (
     SPB,
@@ -59,6 +60,16 @@ class Pam4ControllerMixin:
         self.set_slider_value_silent(
             self.pam4_slider_jitter["slider"], int(self.pam4_jitter_rms_current * 1000)
         )
+        self.set_slider_value_silent(
+            self.pam4_slider_ctle["slider"], round(self.pam4_ctle_boost_current * 1000)
+        )
+        for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current):
+            self.set_slider_value_silent(row["slider"], round(tap * 1000))
+        self.pam4_rx_view_combo.blockSignals(True)
+        try:
+            self.pam4_rx_view_combo.setCurrentText(self.pam4_rx_view_mode)
+        finally:
+            self.pam4_rx_view_combo.blockSignals(False)
         self.gen6_preset_combo.blockSignals(True)
         try:
             target = self.gen6_preset_current
@@ -86,6 +97,8 @@ class Pam4ControllerMixin:
             (self.pam4_slider_alpha["edit"], f"{self.pam4_alpha_current:.3f}"),
             (self.pam4_slider_noise["edit"], f"{self.pam4_noise_rms_current:.3f}"),
             (self.pam4_slider_jitter["edit"], f"{self.pam4_jitter_rms_current:.3f}"),
+            (self.pam4_slider_ctle["edit"], f"{self.pam4_ctle_boost_current:.3f}"),
+            *((row["edit"], f"{tap:.3f}") for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current)),
         ]
         for edit, text in edit_rows:
             if not edit.hasFocus():
@@ -189,6 +202,62 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def on_pam4_rx_slider_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_ctle_boost_current = self.pam4_slider_ctle["slider"].value() / 1000
+            self.pam4_dfe_taps_current = [row["slider"].value() / 1000 for row in self.pam4_slider_dfe]
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_rx_edit_change(self, index):
+        """Index 0 is the CTLE box, and 1 to 3 are the DFE taps."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            row = [self.pam4_slider_ctle, *self.pam4_slider_dfe][index]
+            try:
+                value = float(row["edit"].text())
+            except ValueError:
+                self.pam4_sync_ui_from_state(update_edits=True)
+                return
+            if index == 0:
+                self.pam4_ctle_boost_current = float(np.clip(value, 0.0, 1.0))
+            else:
+                self.pam4_dfe_taps_current[index - 1] = float(np.clip(value, -0.5, 0.5))
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_rx_view_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_rx_view_mode = self.pam4_rx_view_combo.currentText()
+            self.pam4_redraw_all()
+
+    def on_pam4_reset_rx(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_ctle_boost_current = 0.0
+            self.pam4_dfe_taps_current = [0.0, 0.0, 0.0]
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_auto_dfe(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_dfe_taps_current = auto_pam4_dfe_taps(self.pam4_config())
+            self.pam4_rx_view_mode = "DFE (Sample Margin)"
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def pam4_rx_stage(self):
+        """The stage selected in the RX view menu, as named in the simulation result."""
+        return next((stage for stage in ("CTLE", "DFE") if stage in self.pam4_rx_view_mode), "Channel")
+
     def on_pam4_generate_new_waveform(self):
         if self.syncing_ui:
             return
@@ -254,10 +323,15 @@ class Pam4ControllerMixin:
             "Eye Modes:\n"
             "- Raw Eye: Superimposes traces directly.\n"
             "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
+            "Receiver EQ:\n"
+            "- CTLE raises high frequencies, and the noise with them.\n"
+            "- DFE subtracts what the last three decided levels add to the current symbol. "
+            "A wrong decision can therefore cause more errors.\n"
+            "- PCIe 6.0 uses a stronger CTLE and 16 DFE taps.\n\n"
             "Noise, Jitter and Errors:\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- The sampling phase and the three slicer thresholds are set without the noise.\n"
-            "- Errors are wrong symbols in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
+            "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
             "This is simplified visualization only. This is not a PCIe compliance calculator."
         )
         msg.exec_()
@@ -270,18 +344,28 @@ class Pam4ControllerMixin:
             self.pam4_redraw_all()
 
     def pam4_cursor_stages(self, response):
-        """Cursors at the common t_center phase. The PAM4 tab has no receiver EQ."""
+        """Cursors at the common t_center phase after the channel, the CTLE, and the DFE."""
         taps = pam4_tx_taps(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)
-        return {"Channel": measure_cursors(response, taps, self.pam4_t_center_phase, SPB)}
+        phase = self.pam4_t_center_phase
+        after_ctle = measure_cursors(response, taps, phase, SPB, self.pam4_ctle_boost_current)
+        return {
+            "Channel": measure_cursors(response, taps, phase, SPB),
+            "CTLE": after_ctle,
+            "DFE": apply_dfe_to_cursors(after_ctle, self.pam4_dfe_taps_current),
+        }
 
     def compare_pam4_presets_now(self):
-        return "Channel", compare_pam4_presets(self.pam4_config())
+        stage = self.pam4_rx_stage()
+        return stage, compare_pam4_presets(self.pam4_config(), stage)
 
     def apply_compared_pam4_preset(self, result):
+        """Use a compared preset together with the DFE taps it was measured with."""
         with self.ui_sync() as active:
             if not active:
                 return
             self.apply_gen6_preset(result.preset)
+            if result.dfe_taps is not None:
+                self.pam4_dfe_taps_current = list(result.dfe_taps)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -300,6 +384,8 @@ class Pam4ControllerMixin:
             eye_ui=EYE_UI,
             noise_rms=self.pam4_noise_rms_current,
             jitter_rms=self.pam4_jitter_rms_current,
+            ctle_gain=self.pam4_ctle_boost_current,
+            dfe_taps=list(self.pam4_dfe_taps_current),
         )
 
     def pam4_redraw_all(self):
@@ -307,13 +393,25 @@ class Pam4ControllerMixin:
         res = run_simulation(self.pam4_config())
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score
-        self.pam4_eye_metrics = res.pam4_eye_metrics
-        self.pam4_symbol_errors = res.symbol_errors
+        stage = self.pam4_rx_stage()
+        measured = res.stages[stage]
+        self.pam4_eye_metrics = measured.eye_metrics
+        self.pam4_symbol_errors = measured.symbol_errors
+        self.pam4_bit_errors = measured.bit_errors
         self.pam4_measured_symbols = res.measured_symbols
 
         self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages)
-        self.update_pam4_waveform(res.tx_wave, res.ch_wave)
-        self.update_pam4_eye(res.ch_wave)
+        self.update_pam4_waveform(res.tx_wave, res.ch_wave, None if stage == "Channel" else res.ctle_wave)
+        # The DFE works on one sample per symbol, so it has no eye diagram.
+        self.pam4_eye_mode_combo.setEnabled(stage != "DFE")
+        if stage == "DFE":
+            self.update_pam4_dfe_plot(res)
+        else:
+            self.show_pam4_dfe_items(False)
+            self.pam4_eye_plot.setTitle(
+                "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel"
+            )
+            self.update_pam4_eye(res.ctle_wave if stage == "CTLE" else res.ch_wave)
         self.update_pam4_info()
 
     @staticmethod
@@ -321,14 +419,49 @@ class Pam4ControllerMixin:
         """Fixed scale, widened only when a reflection pushes the wave beyond it."""
         return max(1.4, 1.1 * float(np.max(np.abs(wave))))
 
-    def update_pam4_waveform(self, tx_wave, ch_wave):
+    def show_pam4_dfe_items(self, visible):
+        for item in (self.pam4_dfe_points, self.pam4_error_points, *self.pam4_threshold_lines):
+            item.setVisible(visible)
+        self.pam4_eye_plot.setLabel("bottom", "Symbol Index" if visible else "UI")
+        # Horizontal grid lines would hide the thresholds.
+        self.pam4_eye_plot.showGrid(x=True, y=not visible)
+        self.pam4_eye_plot.setLabel("left", "Sample Value" if visible else "Normalized Level")
+
+    def update_pam4_dfe_plot(self, res):
+        """Draw every corrected sample after the warm-up, and mark the wrong decisions."""
+        self.pam4_eye_curve.setData([], [])
+        self.pam4_eye_curve.hide()
+        self.pam4_eye_density.hide()
+        self.show_pam4_dfe_items(True)
+        self.pam4_eye_plot.setTitle("PAM4 DFE Corrected Samples (red X: wrong decision)")
+
+        index = np.arange(PAM4_WARMUP_SYMBOLS, len(res.dfe_corrected_samples))
+        samples = res.dfe_corrected_samples[index]
+        thresholds = res.stages["DFE"].thresholds
+        wrong = ~np.isclose(res.dfe_decisions[index], self.pam4_symbols[index])
+        if thresholds is None:
+            wrong[:] = False
+        self.pam4_dfe_points.setData(index[~wrong], samples[~wrong])
+        self.pam4_error_points.setData(index[wrong], samples[wrong])
+        for line, value in zip(self.pam4_threshold_lines, thresholds or ()):
+            line.setValue(value)
+        for line in self.pam4_threshold_lines:
+            line.setVisible(thresholds is not None)
+        self.pam4_eye_plot.setXRange(PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5, padding=0)
+        ymax = self.pam4_y_limit(samples)
+        self.pam4_eye_plot.setYRange(-ymax, ymax)
+
+    def update_pam4_waveform(self, tx_wave, ch_wave, rx_wave=None):
         length = PLOT_BITS * SPB
         t = np.arange(length) / SPB
 
         self.pam4_tx_curve.setData(t, tx_wave[:length])
         self.pam4_ch_curve.setData(t, ch_wave[:length])
         self.pam4_wave_plot.setXRange(0, PLOT_BITS)
+        self.pam4_rx_curve.setData(*(([], []) if rx_wave is None else (t, rx_wave[:length])))
         ymax = self.pam4_y_limit(ch_wave[:length])
+        if rx_wave is not None:
+            ymax = max(ymax, self.pam4_y_limit(rx_wave[:length]))
         self.pam4_wave_plot.setYRange(-ymax, ymax)
 
     def update_pam4_eye(self, wave):
@@ -447,10 +580,11 @@ class Pam4ControllerMixin:
 
         set_item(0, 0, "Preset:", self.gen6_preset_current)
         # The eye mode is already shown by its menu below the panel.
-        set_item(0, 1, "Errors:", str(self.pam4_symbol_errors))
+        set_item(0, 1, "Sym / Bit Errors:", f"{self.pam4_symbol_errors} / {self.pam4_bit_errors}")
         self.pam4_status_items[(0, 1)][1].setToolTip(
-            f"Wrong symbols out of {self.pam4_measured_symbols}, with one slicer threshold in the middle of each eye.\n"
-            "This is a count for one short sequence, not a symbol error rate."
+            f"Out of {self.pam4_measured_symbols} symbols and {2 * self.pam4_measured_symbols} Gray-coded bits, "
+            "with one slicer threshold in the middle of each eye.\n"
+            "These are counts for one short sequence, not error rates."
         )
         set_item(0, 2, "CH:", self.pam4_channel_menu.describe(self.pam4_alpha_current))
         set_item(0, 3, "tC:", f"{t_center_ui:.3f} UI")

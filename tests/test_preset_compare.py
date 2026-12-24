@@ -146,7 +146,7 @@ def test_closed_eyes_have_no_best(win):
     table = win.pam4_preset_table
     table._compare = lambda: ("Channel", [_result("Q0", -0.2), _result("Q1", 0.0)])
     table.show_table()
-    assert table.summary.text() == "Every eye is closed."
+    assert table.summary.text() == "Measured after: Channel    Every eye is closed."
     assert not any("best" in table.table.item(row, 0).text() for row in range(2))
 
 

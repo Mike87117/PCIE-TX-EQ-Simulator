@@ -17,7 +17,10 @@ NRZ_NOTE = (
     "Every preset uses its own Auto sampling phase. In the DFE view it also uses its own Auto DFE taps.\n"
     "Click a row to apply the preset with these receiver settings. The selected row is the preset in use."
 )
-PAM4_NOTE = "Click a row to apply the preset. The selected row is the preset in use."
+PAM4_NOTE = (
+    "In the DFE view, every preset uses its own Auto DFE taps, and a click applies them too.\n"
+    "Click a row to apply the preset. The selected row is the preset in use."
+)
 LIMIT_NOTE = (
     "One short sequence in a simplified model: small differences are not meaningful, "
     "and these are not recommended settings for real hardware."
@@ -123,7 +126,7 @@ class PresetTable(QDialog):
             )
         self._select_current()
 
-        where = "" if self._is_pam4 else f"Measured after: {stage}    "
+        where = f"Measured after: {stage}    "
         found = "Every eye is closed." if best is None else f"Largest eye: {self._name(best)}, {best.eye:.4f}"
         self.summary.setText(where + found)
 

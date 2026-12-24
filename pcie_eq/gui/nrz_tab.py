@@ -14,7 +14,7 @@ from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import ChannelMenu
-from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 
@@ -161,22 +161,8 @@ def build_nrz_tab(owner):
     tx_group = QGroupBox("TX EQ / Channel")
     rx_group = QGroupBox("RX EQ")
 
-    group_box_style = """
-    QGroupBox {
-        font-weight: bold;
-        border: 1px solid #b0b0b0;
-        border-radius: 4px;
-        margin-top: 8px;
-        padding-top: 8px;
-    }
-    QGroupBox::title {
-        subcontrol-origin: margin;
-        left: 8px;
-        padding: 0 4px;
-    }
-    """
-    tx_group.setStyleSheet(group_box_style)
-    rx_group.setStyleSheet(group_box_style)
+    tx_group.setStyleSheet(GROUP_BOX_STYLE)
+    rx_group.setStyleSheet(GROUP_BOX_STYLE)
 
     tx_layout = QVBoxLayout(tx_group)
     rx_layout = QVBoxLayout(rx_group)

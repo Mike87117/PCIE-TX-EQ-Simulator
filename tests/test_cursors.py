@@ -168,7 +168,7 @@ def test_cursor_chart_follows_tx_and_rx_settings(win):
 def test_pam4_cursor_chart_uses_the_current_sampling_phase(win):
     win.pam4_channel_menu.chart_button.click()
     chart = win.pam4_channel_menu._chart
-    assert list(chart.cursor_bars) == ["Channel"]
+    assert list(chart.cursor_bars) == ["Channel", "CTLE", "DFE"]
     win.gen6_preset_combo.setCurrentText("Q9")
     response = measure_channel_response(LOWPASS)
     taps = pam4_tx_taps(win.pam4_cm2_current, win.pam4_cm1_current, win.pam4_cp1_current)

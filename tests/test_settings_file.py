@@ -49,8 +49,9 @@ def _shown(win):
     rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle,
             win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
             win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
-            win.pam4_slider_noise, win.pam4_slider_jitter]
-    combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo]
+            win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe]
+    combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo,
+              win.pam4_rx_view_combo]
     controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
     for menu in (win.channel_menu, win.pam4_channel_menu):
         rows += [menu.strength_row, menu.delay_row]
@@ -58,9 +59,9 @@ def _shown(win):
         controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden()]
     controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
     controls += [combo.currentText() for combo in combos]
-    controls += [(label.text(), value.text()) for label, value in win.status_items.values()]
+    controls += [(label.text(), value.text()) for items in (win.status_items, win.pam4_status_items) for label, value in items.values()]
     curves = [win.tx_curve, win.ch_curve, win.rx_curve, win.eye_curve,
-              win.pam4_tx_curve, win.pam4_ch_curve, win.pam4_eye_curve]
+              win.pam4_tx_curve, win.pam4_ch_curve, win.pam4_rx_curve, win.pam4_eye_curve]
     return controls, [np.array(axis, dtype=float) for curve in curves for axis in curve.getOriginalDataset()]
 
 
@@ -97,6 +98,11 @@ def _change_everything(win, tmp_path):
     win.pam4_slider_alpha["slider"].setValue(133)
     win.pam4_slider_noise["slider"].setValue(31)
     win.pam4_slider_jitter["slider"].setValue(19)
+    win.pam4_slider_ctle["slider"].setValue(270)
+    win.on_pam4_auto_dfe()
+    win.pam4_slider_dfe[1]["edit"].setText("-0.0456")
+    win.on_pam4_rx_edit_change(2)
+    win.pam4_rx_view_combo.setCurrentText("CTLE")
     win.pam4_channel_menu.load_csv(str(csv))
     win.pam4_channel_menu.combo.setCurrentText(CUSTOM)
     win.pam4_eye_mode_combo.setCurrentText("Common t_center Eye")
@@ -130,6 +136,7 @@ def test_loading_defaults_undoes_every_change(make_window, tmp_path):
 
 @pytest.mark.parametrize("combo, control", [
     ("preset_combo", "NRZ"), ("gen6_preset_combo", "PAM4"), ("pattern_combo", "pattern"), ("rx_view_combo", "view"),
+    ("pam4_rx_view_combo", "PAM4 view"),
 ])
 def test_every_menu_entry_can_be_saved_and_loaded(make_window, tmp_path, combo, control):
     source, target = make_window(), make_window()
@@ -153,7 +160,7 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
     for value in ("minimum", "maximum"):
         for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle, win.slider_dfe1,
                     win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
-                    win.pam4_slider_noise, win.pam4_slider_jitter,
+                    win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe,
                     win.channel_menu.strength_row, win.channel_menu.delay_row):
             row["slider"].setValue(getattr(row["slider"], value)())
         saved = collect_settings(win)
@@ -162,13 +169,17 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
         assert collect_settings(win) == saved
 
 
-@pytest.mark.parametrize("version, nrz", [(1, (0.0, 0.0)), (2, (0.03, 0.02))])
-def test_older_files_load_with_missing_noise_and_jitter_off(win, tmp_path, version, nrz):
+@pytest.mark.parametrize("version, nrz, pam4", [
+    (1, (0.0, 0.0), (0.0, 0.0)), (2, (0.03, 0.02), (0.0, 0.0)), (3, (0.03, 0.02), (0.04, 0.015)),
+])
+def test_older_files_load_with_missing_settings_off(win, tmp_path, version, nrz, pam4):
     """Each file was written by the release that used this version."""
     _change_everything(win, tmp_path)
     win.load_settings(str(Path(__file__).parent / "data" / f"settings_v{version}.json"))
     assert (win.noise_rms_current, win.jitter_rms_current) == nrz
-    assert (win.pam4_noise_rms_current, win.pam4_jitter_rms_current) == (0.0, 0.0)
+    assert (win.pam4_noise_rms_current, win.pam4_jitter_rms_current) == pam4
+    assert (win.pam4_ctle_boost_current, win.pam4_dfe_taps_current) == (0.0, [0.0, 0.0, 0.0])
+    assert win.pam4_rx_view_combo.currentText() == "Channel (Before RX EQ)"
     assert (win.current_preset, win.ctle_boost_current, win.gen6_preset_current) == ("Preset 7", 0.25, "Q6")
 
 
@@ -243,7 +254,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=4), "newer version"),
+    "newer version": (_set("version", value=5), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -266,6 +277,10 @@ BAD_CHANGES = {
     "wrong symbol": (_set("pam4", "symbols", value="4" * 512), "one of 0123"),
     "DFE count": (_set("nrz", "dfe_taps", value=[0.1]), "three numbers"),
     "DFE range": (_set("nrz", "dfe_taps", value=[0, 0, 0.6]), r"dfe_taps\[2\]"),
+    "PAM4 view": (_set("pam4", "rx_view", value="FFE"), "pam4.rx_view"),
+    "PAM4 CTLE": (_set("pam4", "ctle_boost", value=-0.1), "pam4.ctle_boost"),
+    "PAM4 DFE": (_set("pam4", "dfe_taps", value=[0, -0.6, 0]), r"pam4.dfe_taps\[1\]"),
+    "PAM4 missing": (lambda data: data["pam4"].pop("dfe_taps"), "pam4.dfe_taps is missing"),
     "impulse type": (_set("nrz", "channel", "custom_impulse", value=5), "custom_impulse"),
     "impulse name": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "file_name": 1}), "file_name"),
     "impulse empty": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": []}), "values"),
