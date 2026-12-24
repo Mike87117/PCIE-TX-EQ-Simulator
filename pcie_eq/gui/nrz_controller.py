@@ -5,8 +5,6 @@ Contains NRZ-specific UI synchronization, handlers, simulation orchestration,
 plotting, and status rendering methods.
 """
 
-from dataclasses import replace
-
 import numpy as np
 from PyQt5.QtWidgets import QMessageBox
 from PyQt5.QtCore import Qt
@@ -15,14 +13,16 @@ import pyqtgraph as pg
 from pcie_eq.tx_eq import (
     PCIE_PRESET_DB_TABLE,
     db_to_taps,
+    resolve_nrz_preset,
     calc_levels,
 )
-from pcie_eq.channel_response import measure_channel_response
-from pcie_eq.cursors import apply_dfe_to_cursors, ideal_dfe_taps, measure_cursors, nrz_tx_taps, tune_dfe_taps
-from pcie_eq.metrics import JITTER_PHASE_TOLERANCE, calculate_eye_metrics, resolve_nrz_sampling_phase
+from pcie_eq.auto_tune import auto_dfe_taps, auto_sampling_phase
+from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
+from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
 from pcie_eq.pipeline import run_simulation
+from pcie_eq.preset_compare import compare_nrz_presets
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.gui.constants import (
     BIT_COUNT,
@@ -38,8 +38,6 @@ from pcie_eq.gui.nrz_patterns import RANDOM_PATTERN, generate_nrz_pattern_bits
 __all__ = ["NrzControllerMixin"]
 
 CTLE_ALPHA = 0.08
-# Fixed bits, so that Auto DFE does not depend on the displayed test pattern.
-DFE_TRAINING_SEED = 99
 
 
 class NrzControllerMixin:
@@ -109,26 +107,31 @@ class NrzControllerMixin:
         self.current_preset = "Custom"
 
     def apply_preset(self, preset_id):
-        pre_db, de_db = PCIE_PRESET_DB_TABLE[preset_id]
-
-        requested_pre_db = float(np.clip(pre_db, 0.0, 6.0))
-        requested_de_db = float(np.clip(de_db, -12.0, 0.0))
-
-        self.cm1_current, self.cp1_current = db_to_taps(
-            requested_pre_db,
-            requested_de_db
+        self.cm1_current, self.cp1_current, self.pre_db_current, self.de_db_current = (
+            resolve_nrz_preset(preset_id)
         )
-
-        _, _, _, _, actual_pre_db, actual_de_db = calc_levels(
-            self.cm1_current,
-            self.cp1_current
-        )
-
-        self.pre_db_current = float(np.clip(actual_pre_db, 0.0, 6.0))
-        self.de_db_current = float(np.clip(actual_de_db, -12.0, 0.0))
-
         self.control_mode = "preset"
         self.current_preset = f"Preset {preset_id}"
+
+    def nrz_rx_stage(self):
+        """The stage selected in the RX view menu, as named in preset_compare."""
+        return next((stage for stage in ("CTLE", "DFE") if stage in self.rx_view_mode), "Channel")
+
+    def compare_presets_now(self):
+        stage = self.nrz_rx_stage()
+        return stage, compare_nrz_presets(self.nrz_config(MAX_EYE_TRACES), stage)
+
+    def apply_compared_preset(self, result):
+        """Use a compared preset together with the receiver settings it was measured with."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.apply_preset(result.preset)
+            self.sampling_phase_current = result.phase
+            if result.dfe_taps is not None:
+                self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = result.dfe_taps
+            self.sync_ui_from_state(update_edits=True)
+            self.redraw_all()
 
     def preset_target_if_clipped(self):
         """Return the preset's (pre_db, de_db) target if tap limits prevent reaching it, else None."""
@@ -354,10 +357,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            # Noise is equally strong at every phase, so it would only make the choice random.
-            result = run_simulation(replace(self.nrz_config(MAX_EYE_TRACES), noise_rms=0.0))
-            tolerance = JITTER_PHASE_TOLERANCE if self.jitter_rms_current > 0.0 else 0.0
-            self.sampling_phase_current = resolve_nrz_sampling_phase(result.ctle_wave, self.symbols, SPB, tolerance)
+            self.sampling_phase_current = auto_sampling_phase(self.nrz_config(MAX_EYE_TRACES))
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -365,14 +365,9 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            channel = self.channel_menu.active_config(self.channel_alpha_current)
-            cursors = self.nrz_cursor_stages(measure_channel_response(channel, SPB))["CTLE"]
-            symbols = 2 * generate_random_nrz_bits(BIT_COUNT, seed=DFE_TRAINING_SEED) - 1
-            # The taps do not change the noise, so it would only disturb the tuning.
-            training = run_simulation(replace(self.nrz_config(MAX_EYE_TRACES), symbols=symbols, noise_rms=0.0))
-            taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
-            # Match the three decimals that the sliders and boxes can show.
-            self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (round(tap, 3) for tap in taps)
+            self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (
+                auto_dfe_taps(self.nrz_config(MAX_EYE_TRACES))
+            )
             self.rx_view_mode = "DFE (Sample Margin)"
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -536,6 +531,7 @@ class NrzControllerMixin:
         )
 
     def update_nrz_realtime(self):
+        self.nrz_preset_table.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
         config = self.nrz_config(REALTIME_EYE_TRACES)
         res = run_simulation(config)
@@ -563,6 +559,7 @@ class NrzControllerMixin:
             self.update_info()
 
     def redraw_all(self):
+        self.nrz_preset_table.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
         config = self.nrz_config(MAX_EYE_TRACES)
         res = run_simulation(config)

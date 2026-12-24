@@ -13,6 +13,7 @@ __all__ = [
     "taps_to_db",
     "calc_levels",
     "db_to_taps",
+    "resolve_nrz_preset",
     "tx_fir",
     "tx_eq_levels",
     "constrain_gen6_taps",
@@ -101,6 +102,14 @@ def db_to_taps(pre_db, de_db):
     q = float(np.clip(q, 0.0, 0.3))
 
     return -p, -q
+
+
+def resolve_nrz_preset(preset_id):
+    """Return the preset's (cm1, cp1, pre_db, de_db) after the tap limits."""
+    pre_db, de_db = PCIE_PRESET_DB_TABLE[preset_id]
+    cm1, cp1 = db_to_taps(float(np.clip(pre_db, 0.0, 6.0)), float(np.clip(de_db, -12.0, 0.0)))
+    _, _, _, _, actual_pre_db, actual_de_db = calc_levels(cm1, cp1)
+    return cm1, cp1, float(np.clip(actual_pre_db, 0.0, 6.0)), float(np.clip(actual_de_db, -12.0, 0.0))
 
 
 def tx_fir(symbols_in, cm1, cp1, normalize_mode="none"):

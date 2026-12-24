@@ -17,6 +17,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation. **Auto DFE** sets the taps from the first three post-cursors and fine-tunes them for eye height.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
+- **Preset Comparison**: **View > Compare Presets** (Ctrl+T) measures every TX preset of the current tab with the same channel, noise and jitter, marks the largest eye, and applies the preset that you click. Each NRZ preset gets its own Auto sampling phase, and its own Auto DFE taps in the DFE view.
 - **Density Eye**: **View > Density Eye** (Ctrl+D) colors both eye diagrams by how often the signal passes each point, on a logarithmic scale. It changes only the drawing, not the measured values.
 - **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.
