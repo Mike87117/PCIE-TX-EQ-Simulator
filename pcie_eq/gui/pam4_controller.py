@@ -334,11 +334,13 @@ class Pam4ControllerMixin:
             self.pam4_alpha_current = 0.08
             self.pam4_noise_rms_current = 0.0
             self.pam4_jitter_rms_current = 0.0
+            self.pam4_crosstalk_menu.reset()
             self.pam4_channel_menu.reset()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
     def on_pam4_channel_menu_change(self):
+        """Also for the crosstalk menu."""
         with self.ui_sync() as active:
             if not active:
                 return
@@ -370,14 +372,15 @@ class Pam4ControllerMixin:
             "- Raw Eye: Superimposes traces directly.\n"
             "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening among the phases with the fewest wrong symbols, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
             "Receiver EQ:\n"
-            "- CTLE raises high frequencies, and the noise with them.\n"
+            "- CTLE raises high frequencies, and the noise and crosstalk with them.\n"
             "- DFE subtracts what the last three decided levels add to the current symbol. "
             "A wrong decision can therefore cause more errors.\n"
             "- The simplified CTLE is weaker than the CTLE of PCIe 6.0. The PCIe reference CTLE uses published poles and zeros.\n"
             "- PCIe 6.0 uses 16 DFE taps.\n\n"
-            "Noise, Jitter and Errors:\n"
+            "Noise, Jitter, Crosstalk and Errors:\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
-            "- The sampling phase and the three slicer thresholds are set without the noise.\n"
+            "- Crosstalk is what the transitions of one neighboring lane add. DFE cannot remove it.\n"
+            "- The sampling phase and the three slicer thresholds are set without the noise and the crosstalk.\n"
             "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
             "This is simplified visualization only. This is not a PCIe compliance calculator."
         )
@@ -451,6 +454,7 @@ class Pam4ControllerMixin:
             eye_ui=EYE_UI,
             noise_rms=self.pam4_noise_rms_current,
             jitter_rms=self.pam4_jitter_rms_current,
+            crosstalk=self.pam4_crosstalk_menu.crosstalk(),
             ctle_gain=self.pam4_ctle_boost_current,
             reference_ctle=self.pam4_ctle_menu.reference(),
             dfe_taps=list(self.pam4_dfe_taps_current),

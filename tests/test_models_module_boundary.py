@@ -106,7 +106,7 @@ def test_models_only_allowed_imports():
             if node.module:
                 imported_modules.add(node.module)
 
-    allowed_exact = {"numpy", "dataclasses", "pcie_eq.channel_config", "pcie_eq.reference_ctle"}
+    allowed_exact = {"numpy", "dataclasses", "pcie_eq.channel_config", "pcie_eq.crosstalk", "pcie_eq.reference_ctle"}
     disallowed = set()
 
     for mod_name in imported_modules:

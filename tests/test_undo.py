@@ -49,6 +49,10 @@ def _steps(tmp_path):
         "nrz tap": lambda w: w.slider_cm1["slider"].setValue(-200),
         "nrz alpha": lambda w: w.slider_alpha["slider"].setValue(30),
         "nrz noise": lambda w: w.slider_noise["slider"].setValue(20),
+        "nrz crosstalk": lambda w: (
+            w.crosstalk_menu.combo.setCurrentIndex(1), w.crosstalk_menu.strength_row["slider"].setValue(50)
+        ),
+        "pam4 crosstalk": lambda w: w.pam4_crosstalk_menu.combo.setCurrentIndex(2),
         "nrz jitter": lambda w: w.slider_jitter["slider"].setValue(20),
         "nrz pattern": lambda w: w.pattern_combo.setCurrentText("PRBS7"),
         "nrz waveform": lambda w: w.btn_new_wave.click(),
@@ -95,7 +99,8 @@ def _steps(tmp_path):
 
 
 STEP_NAMES = [
-    "nrz preset", "nrz tap", "nrz alpha", "nrz noise", "nrz jitter", "nrz pattern", "nrz waveform", "nrz phase",
+    "nrz preset", "nrz tap", "nrz alpha", "nrz noise", "nrz jitter", "nrz crosstalk", "nrz pattern", "nrz waveform",
+    "nrz phase", "pam4 crosstalk",
     "nrz ctle", "nrz reference ctle", "nrz reference rate", "nrz auto ctle", "nrz dfe", "nrz auto dfe", "nrz auto phase", "nrz lossless", "nrz reflection", "nrz csv", "nrz s4p",
     "pam4 preset", "pam4 tap", "pam4 alpha", "pam4 noise", "pam4 waveform", "pam4 ctle", "pam4 reference ctle", "pam4 dfe",
     "pam4 auto dfe", "pam4 s4p",

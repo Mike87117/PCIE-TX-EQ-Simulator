@@ -11,6 +11,7 @@ from pcie_eq import statistical_eye
 from pcie_eq.auto_tune import measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_response import HALF_SPAN
+from pcie_eq.crosstalk import FAR_END, NEAR_END, Crosstalk
 from pcie_eq.gui.channel_menu import build_reflection_channel
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
@@ -115,6 +116,23 @@ def test_every_simulated_sample_is_a_possible_voltage(config, stage):
         assert distance.max() < 1.5 * (eye.voltage[1] - eye.voltage[0])
 
 
+def _worst_neighbor(config, stage, levels, count, phase):
+    """
+    Try every delay of the neighboring lane, and return its crosstalk with the most power at the phase.
+
+    The delay is chosen after the CTLE. At the other times of the eye, the crosstalk is weaker than calculated.
+    """
+    sent = np.repeat(np.random.RandomState(3).choice(levels, count), SPB)
+    wave = config.crosstalk.strength * (sent - np.roll(sent, SPB // 4))
+    if config.crosstalk.kind == FAR_END:
+        kernel = np.zeros(wave.size)
+        kernel[np.arange(-HALF_SPAN, HALF_SPAN) % wave.size] = measure_config_channel(config).impulse
+        wave = np.fft.irfft(np.fft.rfft(wave) * np.fft.rfft(kernel), wave.size)
+    seen = apply_ctle(wave, config.ctle_gain, config.ctle_alpha, config.reference_ctle, SPB)
+    power = [np.mean(seen[start::SPB] ** 2) for start in range(SPB)]
+    return np.roll(wave, phase - int(np.argmax(power)))
+
+
 def _long_simulation(config, stage, count, phase, offsets):
     """Build a periodic waveform sample by sample. Unlike in the program, jitter is not limited."""
     rng = np.random.RandomState(2)
@@ -133,6 +151,8 @@ def _long_simulation(config, stage, count, phase, offsets):
     kernel[np.arange(-HALF_SPAN, HALF_SPAN) % wave.size] = measure_config_channel(config).impulse
     wave = np.fft.irfft(np.fft.rfft(wave) * np.fft.rfft(kernel), wave.size)
     wave = wave + rng.normal(0, 1, wave.size) * config.noise_rms
+    if config.crosstalk is not None:
+        wave = wave + _worst_neighbor(config, stage, np.unique(symbols), count, phase)
     if stage != "Channel":
         wave = apply_ctle(wave, config.ctle_gain, config.ctle_alpha, config.reference_ctle, SPB)
     used = np.arange(400, count - 400)
@@ -145,10 +165,13 @@ def _long_simulation(config, stage, count, phase, offsets):
     (replace(NRZ, dfe_taps=TAPS, jitter_rms=0.02, noise_rms=0.02, reference_ctle=ReferenceCtle("32 GT/s", -7)), "DFE"),
     (replace(PAM4, noise_rms=0.01), "CTLE"),
     (replace(PAM4, dfe_taps=TAPS, jitter_rms=0.02, noise_rms=0.005), "DFE"),
+    (replace(NRZ, crosstalk=Crosstalk(NEAR_END, 0.08), ctle_gain=0.5, noise_rms=0.01), "Channel"),
+    (replace(NRZ, crosstalk=Crosstalk(NEAR_END, 0.08), noise_rms=0.01, reference_ctle=ReferenceCtle("32 GT/s", -7)), "CTLE"),
+    (replace(PAM4, crosstalk=Crosstalk(FAR_END, 0.08), dfe_taps=TAPS, ctle_gain=0.3, noise_rms=0.005), "DFE"),
 ])
 def test_long_simulation_gives_the_same_error_rates(config, stage):
-    # The next edge is at 12.
-    offsets, count = (-10, -4, 0, 6, 11), 100_000
+    # The next edge is at 12. With crosstalk, only the sampling point has the same delay.
+    offsets, count = (-10, -4, 0, 6, 11) if config.crosstalk is None else (0,), 100_000
     symbols, samples = _long_simulation(config, stage, count, 20, offsets)
     eye = calculate_statistical_eye(config, stage, 20)
     levels = np.unique(symbols)
@@ -169,7 +192,7 @@ def test_long_simulation_gives_the_same_error_rates(config, stage):
                         compared += 1
                         # Mostly chance: at 1e-3 only 100 symbols are wrong. 10 times more symbols halve it.
                         assert abs(edges[0] - edges[1]) * step < 0.015
-    assert compared >= 12
+    assert compared >= (12 if config.crosstalk is None else 4)
 
 
 @pytest.mark.parametrize("config, stage", [
@@ -223,6 +246,30 @@ def test_lower_targets_and_more_noise_close_the_eye():
                for noise, target in ((0.01, 1e-4), (0.01, 1e-12), (0.05, 1e-12), (0.2, 1e-12))]
     assert heights[0].height > heights[1].height > heights[2].height > heights[3].height == 0.0
     assert heights[0].width_ui > heights[1].width_ui > heights[2].width_ui > heights[3].width_ui == 0.0
+
+
+@pytest.mark.parametrize("config", [NRZ, PAM4])
+def test_crosstalk_is_equal_at_every_time(config):
+    """The time between the lanes is always the worst one, so another sampling phase gives the calculated rates."""
+    config = replace(config, crosstalk=Crosstalk(FAR_END, 0.08), noise_rms=0.01, ctle_gain=0.3)
+    first, second = (calculate_statistical_eye(config, "CTLE", phase) for phase in (20, 24))
+    rates = [np.interp(first.voltage, eye.voltage, eye.errors[0, _column(eye, offset)])
+             for eye, offset in ((first, 4), (second, 0))]
+    np.testing.assert_allclose(*rates, atol=2e-3)
+
+
+def test_near_end_crosstalk_has_the_distribution_of_a_transition():
+    """Without a channel, a neighbor's transition moves the voltage by 0 or by twice the strength."""
+    config = replace(NRZ, pre_db=0.0, de_db=0.0, channel=LOSSLESS, noise_rms=0.05, crosstalk=Crosstalk(NEAR_END, 0.1))
+    eye = calculate_statistical_eye(config, "Channel", 16)
+    for wanted in (0.0, 0.3, 0.6):
+        index = int(np.argmin(np.abs(eye.voltage - wanted)))
+        v = eye.voltage[index]
+        expected = sum(
+            share * (_tail((1 + v - move) / 0.05) + _tail((1 - v + move) / 0.05)) / 2
+            for share, move in ((0.25, -0.2), (0.5, 0.0), (0.25, 0.2))
+        )
+        assert eye.errors[0, _column(eye, 0), index] == pytest.approx(expected, rel=0.05)
 
 
 def test_unknown_stage_is_rejected():

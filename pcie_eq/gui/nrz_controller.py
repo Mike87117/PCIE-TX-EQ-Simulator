@@ -284,6 +284,7 @@ class NrzControllerMixin:
                 self.redraw_all()
 
     def on_channel_menu_change(self):
+        """Also for the crosstalk menu."""
         with self.ui_sync() as active:
             if not active:
                 return
@@ -294,7 +295,8 @@ class NrzControllerMixin:
                 self.redraw_all()
 
     def is_any_slider_down(self):
-        return self.channel_menu.is_slider_down() or self.ctle_menu.is_slider_down() or any(
+        menus = self.channel_menu, self.ctle_menu, self.crosstalk_menu
+        return any(menu.is_slider_down() for menu in menus) or any(
             s["slider"].isSliderDown()
             for s in (
                 self.slider_cm1, self.slider_cp1, self.slider_alpha, self.slider_noise, self.slider_jitter,
@@ -515,6 +517,7 @@ class NrzControllerMixin:
             self.channel_alpha_current = 0.08
             self.noise_rms_current = 0.0
             self.jitter_rms_current = 0.0
+            self.crosstalk_menu.reset()
             self.channel_menu.reset()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -535,6 +538,7 @@ class NrzControllerMixin:
             self.channel_alpha_current = 0.08
             self.noise_rms_current = 0.0
             self.jitter_rms_current = 0.0
+            self.crosstalk_menu.reset()
             self.channel_menu.reset()
 
             # Reset RX EQ too
@@ -575,6 +579,7 @@ class NrzControllerMixin:
             "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
             "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
+            "- Crosstalk is what the transitions of one neighboring lane add. CTLE amplifies it, and DFE cannot remove it.\n"
             "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"
             "- The simplified CTLE provides high-frequency boost. The PCIe reference CTLE uses published poles and zeros.\n"
             "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
@@ -626,6 +631,7 @@ class NrzControllerMixin:
             eye_ui=EYE_UI,
             noise_rms=self.noise_rms_current,
             jitter_rms=self.jitter_rms_current,
+            crosstalk=self.crosstalk_menu.crosstalk(),
         )
 
     def update_nrz_realtime(self):

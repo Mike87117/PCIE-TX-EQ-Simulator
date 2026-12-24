@@ -84,5 +84,5 @@ Below 1.25 times the symbol rate, the window shows "limited data" next to the fi
 ## Limits
 
 - Source and load are matched to the file's reference resistance. S11 and S22 are not used, so reflections between the channel and a mismatched transmitter or receiver are missing.
-- One channel only: no crosstalk, and no package model.
+- One channel only: no crosstalk from the file, and no package model.
 - Files are not corrected for causality or passivity.

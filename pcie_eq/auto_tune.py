@@ -1,10 +1,8 @@
 """Automatic receiver settings, shared by the Auto buttons and the preset comparison."""
 
 from dataclasses import replace
-from functools import lru_cache
 
-from pcie_eq.channel_config import ChannelConfig
-from pcie_eq.channel_response import measure_channel_response
+from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.cursors import ideal_dfe_taps, measure_cursors, nrz_tx_taps, pam4_tx_taps, tune_dfe_taps
 from pcie_eq.metrics import JITTER_PHASE_TOLERANCE, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
@@ -25,25 +23,19 @@ DFE_TRAINING_SEED = 99
 DFE_TRAINING_BITS = 512
 
 
-def measure_config_channel(config):
-    """Measure the response of the channel that a simulation config uses."""
-    channel = config.channel or ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
-    return _measure_channel(channel, config.spb)
+def _without_noise(config):
+    """
+    Return the config without noise and crosstalk.
 
-
-@lru_cache(maxsize=4)
-def _measure_channel(channel, spb):
-    """The search and the comparisons need the same response many times, so it must not be changed."""
-    response = measure_channel_response(channel, spb)
-    for values in (response.time_ui, response.impulse, response.frequency, response.gain_db):
-        values.setflags(write=False)
-    return response
+    Both are equally strong at every sampling phase, and the DFE taps do not change them. They would only
+    make the automatic choices random.
+    """
+    return replace(config, noise_rms=0.0, crosstalk=None)
 
 
 def auto_sampling_phase(config):
     """Return the sampling phase with the largest eye after the CTLE."""
-    # Noise is equally strong at every phase, so it would only make the choice random.
-    result = run_simulation(replace(config, noise_rms=0.0))
+    result = run_simulation(_without_noise(config))
     tolerance = JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0
     return resolve_nrz_sampling_phase(result.ctle_wave, config.symbols, config.spb, tolerance)
 
@@ -57,8 +49,7 @@ def auto_dfe_taps(config, response=None):
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
     )
     symbols = 2 * generate_random_nrz_bits(DFE_TRAINING_BITS, seed=DFE_TRAINING_SEED) - 1
-    # The taps do not change the noise, so it would only disturb the tuning.
-    training = run_simulation(replace(config, symbols=symbols, noise_rms=0.0))
+    training = run_simulation(replace(_without_noise(config), symbols=symbols))
     taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
     # Match the three decimals that the sliders and boxes can show.
     return [round(tap, 3) for tap in taps]
@@ -72,7 +63,7 @@ def auto_pam4_dfe_taps(config, response=None):
     """
     if response is None:
         response = measure_config_channel(config)
-    phase = run_simulation(replace(config, noise_rms=0.0)).t_center_phase
+    phase = run_simulation(_without_noise(config)).t_center_phase
     cursors = measure_cursors(
         response, pam4_tx_taps(config.cm2, config.cm1, config.cp1), phase,
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
@@ -87,7 +78,7 @@ def auto_reference_ctle(config, stage):
 
     The stage is "CTLE" or "DFE". Every Adc gets its own automatic sampling phase, and for the
     DFE stage its own automatic taps, and these belong to the returned config. Unlike the phase
-    and the taps, Adc is chosen with the noise, because a stronger boost amplifies it more.
+    and the taps, Adc is chosen with the noise and the crosstalk, because a stronger boost amplifies them more.
     """
     is_nrz = isinstance(config, NrzSimulationConfig)
     response = measure_config_channel(config) if stage == "DFE" else None
