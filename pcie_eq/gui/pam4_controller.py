@@ -5,6 +5,8 @@ Contains PAM4-specific UI synchronization, handlers, simulation orchestration,
 plotting, and status rendering methods.
 """
 
+from dataclasses import replace
+
 import numpy as np
 from PyQt5.QtWidgets import QMessageBox
 
@@ -13,7 +15,7 @@ from pcie_eq.tx_eq import (
     constrain_gen6_taps,
     calc_gen6_levels,
 )
-from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_reference_ctle
+from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_reference_ctle, measure_config_channel
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
@@ -22,6 +24,7 @@ from pcie_eq.metrics import (
 )
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
+from pcie_eq.pcie6_dfe import FIRST_TAP_LIMIT, PCIE6_TAPS, WEIGHTED_SUM_LIMIT, pcie6_tap_ratios
 from pcie_eq.preset_compare import compare_pam4_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.gui.constants import (
@@ -31,6 +34,7 @@ from pcie_eq.gui.constants import (
     MAX_EYE_TRACES,
     PAM4_SYMBOL_COUNT,
 )
+from pcie_eq.gui.preset_table import format_numbers
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.gui.tab_layout import set_eye_title
 from pcie_eq.gui.value_edit import no_negative_zero
@@ -69,6 +73,11 @@ class Pam4ControllerMixin:
         self.pam4_ctle_menu.sync()
         for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current):
             self.set_slider_value_silent(row["slider"], round(tap * 1000))
+        self.pam4_tap_count_combo.blockSignals(True)
+        try:
+            self.pam4_tap_count_combo.setCurrentIndex(len(self.pam4_dfe_taps_current) == PCIE6_TAPS)
+        finally:
+            self.pam4_tap_count_combo.blockSignals(False)
         self.pam4_rx_view_combo.blockSignals(True)
         try:
             self.pam4_rx_view_combo.setCurrentText(self.pam4_rx_view_mode)
@@ -223,6 +232,8 @@ class Pam4ControllerMixin:
                 value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
                 for row, value in zip([self.pam4_slider_ctle, *self.pam4_slider_dfe], before)
             )
+            # Only the first three taps have a slider.
+            self.pam4_dfe_taps_current += before[4:]
             self.show_changed_pam4_rx_stage(before)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -271,6 +282,22 @@ class Pam4ControllerMixin:
             self.pam4_ctle_menu.reset()
             self.pam4_dfe_taps_current = [0.0, 0.0, 0.0]
             self.pam4_dfe_hint.forget()
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_tap_count_change(self):
+        """Keep the first three taps, unless Auto DFE has set them. The others are always set automatically."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.undo_history.begin_step()
+            taps, is_auto = self.pam4_dfe_taps_current, self.pam4_dfe_hint.is_auto_result()
+            count = PCIE6_TAPS if self.pam4_tap_count_combo.currentIndex() else 3
+            tuned = auto_pam4_dfe_taps(replace(self.pam4_config(), dfe_taps=[0.0] * count))
+            self.pam4_dfe_taps_current = tuned if is_auto else taps[:3] + tuned[3:]
+            if is_auto:
+                self.pam4_dfe_hint.remember()
+            self.pam4_rx_view_mode = "DFE (Sample Margin)"
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -373,10 +400,11 @@ class Pam4ControllerMixin:
             "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening among the phases with the fewest wrong symbols, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
             "Receiver EQ:\n"
             "- CTLE raises high frequencies, and the noise and crosstalk with them.\n"
-            "- DFE subtracts what the last three decided levels add to the current symbol. "
+            "- DFE subtracts what the last 3 or 16 decided levels add to the current symbol. "
             "A wrong decision can therefore cause more errors.\n"
             "- The simplified CTLE is weaker than the CTLE of PCIe 6.0. The PCIe reference CTLE uses published poles and zeros.\n"
-            "- PCIe 6.0 uses 16 DFE taps.\n\n"
+            "- PCIe 6.0 uses 16 DFE taps. Its limits keep one wrong decision from causing many more: "
+            "the first tap stays below 0.55 of the main cursor, and a weighted sum of all taps below 0.85.\n\n"
             "Noise, Jitter, Crosstalk and Errors:\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- Crosstalk is what the transitions of one neighboring lane add. DFE cannot remove it.\n"
@@ -512,8 +540,29 @@ class Pam4ControllerMixin:
                 self.pam4_eye_problem(),
             )
             self.update_pam4_eye(res.ctle_wave if stage == "CTLE" else res.ch_wave)
+        self.update_pam4_more_taps(stage)
         self.update_pam4_info()
         self.after_redraw()
+
+    def update_pam4_more_taps(self, stage):
+        """Show the taps without a slider, and in the DFE view how close all taps are to the limits."""
+        taps = self.pam4_dfe_taps_current
+        self.pam4_more_taps_label.setVisible(len(taps) == PCIE6_TAPS)
+        if len(taps) != PCIE6_TAPS:
+            return
+        text = f"Taps 4 to 16: {format_numbers(taps[3:], 3)}"
+        if stage == "DFE":
+            # Only this view has the sampling phase that the taps are for.
+            cursors = self.pam4_cursor_stages(measure_config_channel(self.pam4_config()))["CTLE"]
+            first, weighted = pcie6_tap_ratios(taps, cursors[0])
+            text += (
+                f"\nPCIe 6.0 limits: tap 1 is {first:.2f} of the main cursor (at most {FIRST_TAP_LIMIT}), "
+                f"the weighted sum is {weighted:.2f} (at most {WEIGHTED_SUM_LIMIT})."
+            )
+            # The text shows two decimals, so smaller differences are not named.
+            if first > FIRST_TAP_LIMIT + 0.005 or weighted > WEIGHTED_SUM_LIMIT + 0.005:
+                text += " Over the limit."
+        self.pam4_more_taps_label.setText(text)
 
     def pam4_eye_problem(self):
         names = ("upper", "middle", "lower")

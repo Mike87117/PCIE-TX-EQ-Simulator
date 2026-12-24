@@ -62,7 +62,8 @@ class Pam4SimulationConfig:
     crosstalk: Crosstalk | None = None
     ctle_gain: float = 0.0
     ctle_alpha: float = 0.08
-    # Each tap is the part of an earlier symbol's level (-1 to 1) that is subtracted.
+    # Each tap is the part of an earlier symbol's level (-1 to 1) that is subtracted. The Auto functions keep their
+    # number. With 16, they also keep the limits of the PCIe 6.0 reference receiver.
     dfe_taps: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
     # None uses the simplified CTLE with ctle_gain and ctle_alpha; otherwise these two are ignored.
     reference_ctle: ReferenceCtle | None = None

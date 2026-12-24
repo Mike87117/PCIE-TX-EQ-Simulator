@@ -13,7 +13,7 @@ from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 from pcie_eq.preset_compare import SmallestOpening, best_opening, best_preset, preset_statistical_eye, smallest_opening
 
-__all__ = ["PresetTable", "format_numbers", "make_item", "opening_texts", "preset_headers", "preset_texts"]
+__all__ = ["PresetTable", "dfe_taps_text", "format_numbers", "make_item", "opening_texts", "preset_headers", "preset_texts"]
 
 # Long enough that dragging a slider does not recalculate every preset at each step.
 UPDATE_DELAY_MS = 200
@@ -43,6 +43,11 @@ def format_numbers(values, digits):
     return " / ".join(f"{round(float(value), digits) + 0.0:.{digits}f}" for value in values)
 
 
+def dfe_taps_text(taps):
+    """Return the first three taps, and a mark if there are more. All of them would be too wide for a table."""
+    return format_numbers(taps[:3], 3) + (" / ..." if len(taps) > 3 else "")
+
+
 def opening_texts(opening):
     """Return the height and the width."""
     if opening.height <= 0.0:
@@ -63,7 +68,7 @@ def preset_texts(result, height_and_width, is_pam4):
         result.preset if is_pam4 else f"Preset {result.preset}", format_numbers(result.tx, 3 if is_pam4 else 2),
         *height_and_width, format_numbers([result.eye], 4), f"{result.errors} of {result.measured}",
         format_numbers([result.phase / SPB], 3),
-        *([format_numbers(result.dfe_taps, 3)] if result.dfe_taps is not None else []),
+        *([dfe_taps_text(result.dfe_taps)] if result.dfe_taps is not None else []),
     ]
 
 
@@ -212,6 +217,8 @@ class PresetTable(QDialog):
                 item = make_item(text, is_best=row == best)
                 if column in (2, 3) and opening is not None:
                     item.setToolTip(self._rate_text(row, opening))
+                elif column == 7:
+                    item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
         header = self.table.horizontalHeader()
         for column in range(len(headers)):

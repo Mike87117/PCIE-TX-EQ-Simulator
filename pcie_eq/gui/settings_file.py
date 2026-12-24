@@ -23,6 +23,7 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
+from pcie_eq.pcie6_dfe import PCIE6_TAPS
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
 from pcie_eq.sampling import sampling_phase_count
 from pcie_eq.touchstone import MAX_POINTS, PORT_PAIRS, s21_to_impulse
@@ -31,7 +32,7 @@ from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 8
+VERSION = 9
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -100,10 +101,12 @@ def _section(fields):
     return check
 
 
-def _dfe_taps(value, name):
-    if type(value) is not list or len(value) != 3:
-        raise ValueError(f"{name} must be a list of three numbers.")
-    return [_number(-0.5, 0.5)(tap, f"{name}[{i}]") for i, tap in enumerate(value)]
+def _dfe_taps(*counts):
+    def check(value, name):
+        if type(value) is not list or len(value) not in counts:
+            raise ValueError(f"{name} must be a list of {' or '.join(map(str, counts))} numbers.")
+        return [_number(-0.5, 0.5)(tap, f"{name}[{i}]") for i, tap in enumerate(value)]
+    return check
 
 
 def _impulse(value, name):
@@ -212,7 +215,7 @@ _CHECK_FILE = _section({
         "rx_view": _choice(*RX_VIEWS),
         "sampling_phase_ui": _number(0.0, (sampling_phase_count(SPB) - 1) / SPB),
         **_CTLE_FIELDS,
-        "dfe_taps": _dfe_taps,
+        "dfe_taps": _dfe_taps(3),
     }),
     "pam4": _section({
         "preset": _choice(CUSTOM_PRESET, *PCIE_GEN6_PRESET_TAP_TABLE),
@@ -226,7 +229,8 @@ _CHECK_FILE = _section({
         "eye_mode": _choice("raw", "centered"),
         "rx_view": _choice(*RX_VIEWS),
         **_CTLE_FIELDS,
-        "dfe_taps": _dfe_taps,
+        # 16 taps were added in version 9.
+        "dfe_taps": _dfe_taps(3, PCIE6_TAPS),
         "symbols": _digits(PAM4_SYMBOL_COUNT, "0123"),
     }),
 })

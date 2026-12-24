@@ -154,7 +154,9 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
     if config.jitter_rms > 0.0:
         still_ctle = apply_ctle(apply_channel(np.repeat(tx_symbols, config.spb), channel).values, *ctle)
     if config.phase_stage == "DFE":
-        phase = resolve_pam4_dfe_sampling_phase(still_ctle, config.symbols, config.jitter_rms, config.spb)
+        phase = resolve_pam4_dfe_sampling_phase(
+            still_ctle, config.symbols, config.jitter_rms, config.spb, len(config.dfe_taps)
+        )
     else:
         phase, _ = estimate_pam4_common_t_center_phase(
             still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,

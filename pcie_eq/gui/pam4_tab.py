@@ -19,6 +19,7 @@ from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
+from pcie_eq.pcie6_dfe import PCIE6_TAPS
 
 __all__ = ["build_pam4_tab"]
 
@@ -197,7 +198,7 @@ def build_pam4_tab(owner):
     owner.btn_pam4_reset_rx.clicked.connect(owner.on_pam4_reset_rx)
     owner.btn_pam4_auto_dfe = QPushButton("Auto DFE")
     owner.btn_pam4_auto_dfe.setToolTip(
-        "Set the three DFE taps from the first three post-cursors, and show the DFE view.\n"
+        "Set all DFE taps from the first post-cursors, and show the DFE view.\n"
         "Press again after changing TX EQ, the channel, or CTLE."
     )
     owner.btn_pam4_auto_dfe.clicked.connect(owner.on_pam4_auto_dfe)
@@ -232,8 +233,26 @@ def build_pam4_tab(owner):
     owner.pam4_ctle_menu.auto_button.clicked.connect(owner.on_pam4_auto_ctle)
     owner.pam4_ctle_menu.changed.connect(owner.on_pam4_ctle_menu_change)
     rx_layout.addWidget(owner.pam4_ctle_menu)
+    tap_count_layout = QHBoxLayout()
+    tap_count_label = QLabel("DFE Taps")
+    tap_count_label.setFixedWidth(120)
+    owner.pam4_tap_count_combo = QComboBox()
+    owner.pam4_tap_count_combo.addItems(["3 Taps", f"{PCIE6_TAPS} Taps (PCIe 6.0)"])
+    owner.pam4_tap_count_combo.setToolTip(
+        "3 taps remove what the last three symbols leave behind, and 16 taps also later reflections.\n"
+        "With 16, taps 4 to 16 are set automatically now and by Auto DFE. Auto DFE then also keeps the limits\n"
+        "of the PCIe 6.0 reference receiver, which can leave a part of a strong reflection."
+    )
+    owner.pam4_tap_count_combo.currentIndexChanged.connect(owner.on_pam4_tap_count_change)
+    tap_count_layout.addWidget(tap_count_label)
+    tap_count_layout.addWidget(owner.pam4_tap_count_combo, stretch=1)
+    rx_layout.addLayout(tap_count_layout)
     for row in owner.pam4_slider_dfe:
         rx_layout.addLayout(row["layout"])
+    owner.pam4_more_taps_label = QLabel()
+    owner.pam4_more_taps_label.setWordWrap(True)
+    owner.pam4_more_taps_label.hide()
+    rx_layout.addWidget(owner.pam4_more_taps_label)
     for index, row in enumerate([owner.pam4_slider_ctle, *owner.pam4_slider_dfe]):
         row["slider"].valueChanged.connect(owner.on_pam4_rx_slider_change)
         row["edit"].committed.connect(lambda index=index: owner.on_pam4_rx_edit_change(index))

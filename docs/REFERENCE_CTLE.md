@@ -54,7 +54,7 @@ For comparison, the simplified CTLE reaches at most about 4.2 dB in the last col
 - The real reference receiver optimizes CTLE and DFE together, for a given eye height and width at a very low error
   ratio. Here the choice of **Auto** rests on one short sequence. **View > Find Best Equalization** uses the
   height at a low error rate instead, see [STATISTICAL_EYE.md](STATISTICAL_EYE.md). Neighboring settings are often nearly equal.
-- The DFE has three taps at every data rate. The number of taps in the reference receiver depends on the data rate, and
+- The DFE has three taps at every data rate, or optionally 16 for PAM4. The number of taps in the reference receiver depends on the data rate, and
   is 16 at 64 GT/s.
 - There is no package model and no clock recovery. [Crosstalk](CROSSTALK.md) is a simplified model.
 

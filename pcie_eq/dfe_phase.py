@@ -5,6 +5,7 @@ import numpy as np
 from pcie_eq.cursors import DFE_TAP_LIMIT
 from pcie_eq.metrics import NRZ_JITTER_REACH, PAM4_JITTER_REACH, jitter_reach_samples
 from pcie_eq.pam4_rx import PAM4_LEVELS, pam4_level_index
+from pcie_eq.pcie6_dfe import PCIE6_TAPS, limit_pcie6_taps
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count
 
 __all__ = ["resolve_dfe_sampling_phase", "resolve_pam4_dfe_sampling_phase"]
@@ -15,7 +16,7 @@ _CANDIDATES = 12
 _FIRST_STEP, _LAST_STEP = 0.08, 0.005
 
 
-def _samples_at_phases(wave, symbols, phases, reach, spb):
+def _samples_at_phases(wave, symbols, phases, reach, spb, tap_count=_TAPS):
     """
     Return the samples, the sent symbols, and the symbols before them for each tap.
 
@@ -25,7 +26,7 @@ def _samples_at_phases(wave, symbols, phases, reach, spb):
     sent_at = np.arange(NRZ_WARMUP_SYMBOLS, (len(wave) - phases[-1] - 1 - reach) // spb + 1)
     samples = wave[np.arange(-reach, phases[-1] + reach + 1)[:, None] + spb * sent_at]
     symbols = np.asarray(symbols, dtype=float)
-    return samples, symbols[sent_at], np.stack([symbols[sent_at - 1 - tap] for tap in range(_TAPS)])
+    return samples, symbols[sent_at], symbols[sent_at - 1 - np.arange(tap_count)[:, None]]
 
 
 def _shifts(reach):
@@ -67,19 +68,20 @@ def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
     return int(phases[order(phases, taps)[0]])
 
 
-def resolve_pam4_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
+def resolve_pam4_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32, tap_count=_TAPS):
     """
     Return the phase with the largest minimum eye after the DFE, of the phases with the fewest wrong symbols.
 
     wave is the output of the CTLE for random symbols, without noise, crosstalk and jitter. The transmitter is
-    a linear filter, so the taps with the smallest average error need no search. With jitter, the eyes have to stay
+    a linear filter, so the taps with the smallest average error need no search. 16 taps keep the limits of the
+    PCIe 6.0 reference receiver. With jitter, the eyes have to stay
     open at fixed thresholds while the edges move by PAM4_JITTER_REACH times the jitter.
 
     Ties are resolved as for NRZ. If the eyes cannot be measured, the result is the middle of the symbol.
     """
     phases = np.arange(sampling_phase_count(spb))
     reach = jitter_reach_samples(jitter_rms, spb, PAM4_JITTER_REACH)
-    samples, sent, earlier = _samples_at_phases(np.asarray(wave, dtype=float), symbols, phases, reach, spb)
+    samples, sent, earlier = _samples_at_phases(np.asarray(wave, dtype=float), symbols, phases, reach, spb, tap_count)
     groups = [np.isclose(sent, level) for level in PAM4_LEVELS]
     if sent.size < 20 or min(np.count_nonzero(group) for group in groups) < 5:
         return spb // 2
@@ -117,8 +119,10 @@ def _heights(samples, sent):
 
 
 def _fit_taps(samples, sent, earlier):
-    """The taps with the smallest average error for every row."""
+    """The taps with the smallest average error for every row, within their limits."""
     fit = np.linalg.lstsq(np.vstack([sent, earlier]).T, samples.T, rcond=None)[0]
+    if len(earlier) == PCIE6_TAPS:
+        return limit_pcie6_taps(fit[1:].T, fit[0], DFE_TAP_LIMIT)
     return np.clip(fit[1:].T, -DFE_TAP_LIMIT, DFE_TAP_LIMIT)
 
 

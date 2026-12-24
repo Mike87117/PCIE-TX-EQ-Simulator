@@ -73,7 +73,8 @@ def sweep_key(sweep, stage, is_automatic):
     config = sweep.configs[0]
     unused = {}
     if is_automatic or stage != "DFE":
-        unused["dfe_taps"] = ()
+        # Auto sets the taps but keeps their number.
+        unused["dfe_taps"] = (0.0,) * len(config.dfe_taps) if stage == "DFE" else ()
     if is_automatic and isinstance(config, NrzSimulationConfig):
         unused["sampling_phase"] = 0
     return replace(config, symbols=tuple(config.symbols), **unused), sweep.values, stage, is_automatic

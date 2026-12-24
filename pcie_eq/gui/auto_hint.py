@@ -46,7 +46,7 @@ class AutoHint(QObject):
         self.tuned = None
 
     def schedule_check(self):
-        if self._advise is not None or self._is_auto_result():
+        if self._advise is not None or self.is_auto_result():
             self._timer.start()
         else:
             self._timer.stop()
@@ -56,7 +56,7 @@ class AutoHint(QObject):
         better = self._tune()
         if better == self._current():
             self._mark(None)
-        elif self._is_auto_result():
+        elif self.is_auto_result():
             now, then = (no_negative_zero(" / ".join(f"{x:.3f}" for x in values)) for values in (better, self.tuned))
             self._mark(
                 f"Other settings have changed since the last Auto. It would now choose\n{now} instead of {then}.\n"
@@ -68,7 +68,7 @@ class AutoHint(QObject):
     def is_marked(self):
         return self._button.text() == self._marked_text
 
-    def _is_auto_result(self):
+    def is_auto_result(self):
         return self.tuned is not None and self._current() == self.tuned
 
     def _mark(self, reason):
@@ -105,6 +105,16 @@ def _phase_advice(window, better):
     )
 
 
+def _more_taps_advice(window, better):
+    """The PAM4 taps without a slider are never chosen by hand, so they should always fit."""
+    if tuple(window.pam4_dfe_taps_current[3:]) == better[3:]:
+        return None
+    return (
+        "Other settings have changed, and DFE taps 4 to 16 do not fit any more.\n"
+        "Click to set all taps, including the first three."
+    )
+
+
 def build_auto_hints(window):
     window.phase_hint = AutoHint(
         window.btn_auto_phase, "Auto !",
@@ -121,5 +131,6 @@ def build_auto_hints(window):
         window.btn_pam4_auto_dfe, "Auto DFE (outdated)",
         lambda: tuple(window.pam4_dfe_taps_current),
         lambda: tuple(auto_pam4_dfe_taps(window.pam4_config())),
+        lambda better: _more_taps_advice(window, better),
     )
     window.auto_hints = (window.phase_hint, window.dfe_hint, window.pam4_dfe_hint)
