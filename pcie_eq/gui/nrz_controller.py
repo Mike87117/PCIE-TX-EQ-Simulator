@@ -117,6 +117,14 @@ class NrzControllerMixin:
         self.control_mode = "preset"
         self.current_preset = f"Preset {preset_id}"
 
+    def use_taps(self, cm1, cp1):
+        self.control_mode = "tap"
+        self.set_custom_preset()
+        self.cm1_current, self.cp1_current = self.enforce_tap_constraint(cm1, cp1)
+        _, _, _, _, pre_db, de_db = calc_levels(self.cm1_current, self.cp1_current)
+        self.pre_db_current = float(np.clip(pre_db, 0.0, 6.0))
+        self.de_db_current = float(np.clip(de_db, -12.0, 0.0))
+
     def nrz_rx_stage(self):
         """The stage selected in the RX view menu, as named in preset_compare."""
         return next((stage for stage in ("CTLE", "DFE") if stage in self.rx_view_mode), "Channel")
@@ -138,6 +146,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.undo_history.begin_step()
             if with_ctle:
                 if result.config.reference_ctle is None:
                     self.ctle_boost_current = result.config.ctle_gain
@@ -145,11 +154,29 @@ class NrzControllerMixin:
                     self.ctle_menu.set_adc(result.config.reference_ctle.adc_db)
                 self.rx_view_mode = "DFE (Sample Margin)"
             self.apply_preset(result.preset)
-            self.sampling_phase_current = result.phase
-            self.phase_hint.remember()
-            if result.dfe_taps is not None:
-                self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = result.dfe_taps
-                self.dfe_hint.remember()
+            self.use_auto_receiver(result)
+            self.sync_ui_from_state(update_edits=True)
+            self.redraw_all()
+
+    def use_auto_receiver(self, result):
+        """Use the automatic sampling phase and, if there are any, the automatic DFE taps of a result."""
+        self.sampling_phase_current = result.phase
+        self.phase_hint.remember()
+        if result.dfe_taps is not None:
+            self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = result.dfe_taps
+            self.dfe_hint.remember()
+
+    def apply_mapped_taps(self, measured):
+        """Use a cell or a preset of the tap map together with the receiver settings it was measured with."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.undo_history.begin_step()
+            if measured.preset is None:
+                self.use_taps(measured.cm1, measured.cp1)
+            else:
+                self.apply_preset(measured.preset)
+            self.use_auto_receiver(measured)
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -243,14 +270,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.control_mode = "tap"
-            self.set_custom_preset()
-            cm1 = self.slider_cm1["slider"].value() / 1000
-            cp1 = self.slider_cp1["slider"].value() / 1000
-            self.cm1_current, self.cp1_current = self.enforce_tap_constraint(cm1, cp1)
-            _, _, _, _, pre_db, de_db = calc_levels(self.cm1_current, self.cp1_current)
-            self.pre_db_current = float(np.clip(pre_db, 0.0, 6.0))
-            self.de_db_current = float(np.clip(de_db, -12.0, 0.0))
+            self.use_taps(self.slider_cm1["slider"].value() / 1000, self.slider_cp1["slider"].value() / 1000)
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
@@ -639,6 +659,7 @@ class NrzControllerMixin:
         self.nrz_statistical.schedule_update()
         self.nrz_compare.schedule_update()
         self.nrz_sweep.schedule_update()
+        self.nrz_tap_map.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)
@@ -671,6 +692,7 @@ class NrzControllerMixin:
         self.nrz_statistical.schedule_update()
         self.nrz_compare.schedule_update()
         self.nrz_sweep.schedule_update()
+        self.nrz_tap_map.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)

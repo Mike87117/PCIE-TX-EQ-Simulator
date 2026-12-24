@@ -426,6 +426,7 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.undo_history.begin_step()
             if with_ctle:
                 if result.config.reference_ctle is None:
                     self.pam4_ctle_boost_current = result.config.ctle_gain
@@ -435,6 +436,23 @@ class Pam4ControllerMixin:
             self.apply_gen6_preset(result.preset)
             if result.dfe_taps is not None:
                 self.pam4_dfe_taps_current = list(result.dfe_taps)
+                self.pam4_dfe_hint.remember()
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def apply_mapped_pam4_taps(self, measured):
+        """Use a cell or a preset of the tap map together with the DFE taps it was measured with."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.undo_history.begin_step()
+            if measured.preset is None:
+                self.set_gen6_custom_preset()
+                self.pam4_cm1_current, self.pam4_cp1_current = measured.cm1, measured.cp1
+            else:
+                self.apply_gen6_preset(measured.preset)
+            if measured.dfe_taps is not None:
+                self.pam4_dfe_taps_current = list(measured.dfe_taps)
                 self.pam4_dfe_hint.remember()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -465,6 +483,7 @@ class Pam4ControllerMixin:
         self.pam4_statistical.schedule_update()
         self.pam4_compare.schedule_update()
         self.pam4_sweep.schedule_update()
+        self.pam4_tap_map.schedule_update()
         res = run_simulation(self.pam4_config())
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score

@@ -75,9 +75,9 @@ class UndoHistory:
         self._sliders = self._window.findChildren(QSlider)
         # Pressing any control starts a new step, even right after another change.
         for slider in self._sliders:
-            slider.sliderPressed.connect(self._last_names.clear)
+            slider.sliderPressed.connect(self.begin_step)
         for button in self._window.findChildren(QAbstractButton):
-            button.pressed.connect(self._last_names.clear)
+            button.pressed.connect(self.begin_step)
         self._current = _capture(self._window)
         self.mark_saved()
         self._update_actions()
@@ -89,6 +89,10 @@ class UndoHistory:
     def has_unsaved_changes(self):
         """What is only shown does not count, as for the steps."""
         return bool(_differences(self._saved, self._current) - set(_VIEW))
+
+    def begin_step(self):
+        """The next change is a step of its own, even right after another change of the same settings."""
+        self._last_names.clear()
 
     def record(self):
         if self._current is None or self._is_restoring:
@@ -192,5 +196,6 @@ def build_edit_menu(window):
     window.action_redo = menu.addAction("&Redo", window.undo_history.redo, "Ctrl+Y")
     # Settings can be applied from these windows, so the keys must work there too.
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
-                  window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep):
+                  window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,
+                  window.nrz_tap_map, window.pam4_tap_map):
         other.addActions([window.action_undo, window.action_redo])

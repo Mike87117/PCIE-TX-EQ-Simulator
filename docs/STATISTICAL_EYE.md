@@ -44,6 +44,17 @@ the short simulation, because rare noise and jitter count here.
 - The sweep of the CTLE is measured after the CTLE at the earliest.
 - The noise reaches to 0.1 and not to the 0.2 of the main window, because the eye is almost always closed before that.
 
+**View > TX Tap Map** calculates the height for C-1 and C+1 in steps of 0.02, up to the limits of the sliders:
+
+- Every cell gets its own Auto sampling phase, and its own Auto DFE taps after the DFE.
+- The presets are calculated separately with their exact taps, because most of them lie between the cells.
+- The PAM4 map uses the current C-2, and shows only the presets with this C-2.
+- The NRZ map has no cells where the sizes of C-1 and C+1 add up to 0.49 or more, which the sliders do not allow.
+- The colors can have small steps, because the sampling phase has steps of 1/32 UI. Where the best phase moves on to
+  the next step, the height can even rise a little although the taps get worse.
+- The NRZ Auto sampling phase gives the largest eye after the CTLE. After the DFE, another phase can be better, so the
+  NRZ map after the DFE can have a clear edge where this phase changes by many steps.
+
 The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.
 
 ## Targets

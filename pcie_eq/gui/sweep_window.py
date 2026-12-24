@@ -1,22 +1,19 @@
 """Window with the statistical eye height and width for many values of one setting."""
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 import pyqtgraph as pg
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout
+from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
-from pcie_eq.gui.background_job import BackgroundJob
+from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import NOTE, OPENING_TIP, TARGETS, FollowingWindow, make_target_combo
+from pcie_eq.gui.statistical_window import NOTE, OPENING_TIP, TARGETS, make_target_combo
 from pcie_eq.sweep import ALPHA, CROSSTALK, CTLE, JITTER, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key
 
 __all__ = ["SweepWindow"]
 
-# A sweep needs seconds. It must not keep the other statistical windows waiting, or touch any Qt object.
-_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sweep")
 _NAMES = {
     CTLE: "CTLE", ALPHA: "Low-pass Alpha", NOISE: "Noise", JITTER: "Jitter", CROSSTALK: "Crosstalk Strength",
 }
@@ -41,7 +38,7 @@ class _Inputs:
     key: tuple | None
 
 
-class SweepWindow(FollowingWindow):
+class SweepWindow(KeyedWindow):
     """
     Follows the settings while it is open. Only the swept setting itself needs no new calculation.
 
@@ -51,7 +48,6 @@ class SweepWindow(FollowingWindow):
     def __init__(self, main_window, title, is_pam4, inputs, channel_at):
         super().__init__(main_window, title)
         self._is_pam4, self._config, self._channel_at = is_pam4, inputs, channel_at
-        self._background = None
 
     def _build(self):
         self.setting_combo = QComboBox()
@@ -72,18 +68,12 @@ class SweepWindow(FollowingWindow):
         self.automatic_box.toggled.connect(self.update_now)
         self.target_combo = make_target_combo(self._is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
-        self.progress = QProgressBar()
-        self.progress.setTextVisible(False)
-        # The row must not move when the calculation ends.
-        policy = self.progress.sizePolicy()
-        policy.setRetainSizeWhenHidden(True)
-        self.progress.setSizePolicy(policy)
         self.status = QLabel()
         top = QHBoxLayout()
         for widget in (QLabel("Setting"), self.setting_combo, self.automatic_box, QLabel("Target Error Rate"),
                        self.target_combo, self.status):
             top.addWidget(widget)
-        top.addWidget(self.progress, stretch=1)
+        top.addWidget(self._make_progress(), stretch=1)
 
         smallest = "Smallest " if self._is_pam4 else ""
         self.plots, self.lines, self.points, self.markers = [], [], [], []
@@ -130,58 +120,11 @@ class SweepWindow(FollowingWindow):
         key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic))
         return _Inputs(setting, sweep, stage, is_automatic, key)
 
-    # ---------- Calculation ----------
-
-    def _start(self, inputs):
-        self._background = BackgroundJob(_WORKER, self._calculate, inputs)
-        return self._background.future
-
     @staticmethod
     def _calculate(inputs, report):
         if inputs.sweep is None:
             return None
         return calculate_sweep(inputs.sweep, inputs.stage, inputs.is_automatic, TARGETS.values(), report)
-
-    def _is_result_for(self, inputs):
-        return self.result is not None and self.inputs.key == inputs.key
-
-    def schedule_update(self):
-        if not self.isVisible():
-            return
-        inputs = self._take_inputs()
-        is_waiting = self._timer.isActive() or self._is_outdated
-        if self._job is not None and not is_waiting and self._job_inputs.key == inputs.key:
-            return  # This is already being calculated.
-        if self._job is None and not is_waiting and self._is_result_for(inputs):
-            self._draw()
-            return
-        super().schedule_update()
-
-    def update_now(self):
-        if self._job is None:
-            inputs = self._take_inputs()
-            if self._is_result_for(inputs):
-                self._timer.stop()
-                self._draw()
-                self._set_status("")
-                return
-        else:
-            self._background.is_stopped = True
-        super().update_now()
-
-    def _check_job(self):
-        self.progress.setRange(0, self._background.total)
-        self.progress.setValue(self._background.done)
-        super()._check_job()
-
-    def _set_status(self, text):
-        super()._set_status(text)
-        self.progress.setVisible(self.is_busy())
-
-    def hideEvent(self, event):
-        if self._job is not None and not event.spontaneous():  # Not when the window is only minimized.
-            self._background.is_stopped = True
-        super().hideEvent(event)
 
     # ---------- Drawing ----------
 
