@@ -87,7 +87,7 @@ def test_models_no_forbidden_imports():
 
 def test_models_only_allowed_imports():
     """
-    Verify that pcie_eq.models only imports approved dependencies (dataclasses, numpy, stdlib).
+    Verify that pcie_eq.models only imports approved dependencies (dataclasses, numpy, stdlib, pcie_eq.channel_config).
     """
     import pcie_eq.models as models
 
@@ -106,7 +106,7 @@ def test_models_only_allowed_imports():
             if node.module:
                 imported_modules.add(node.module)
 
-    allowed_exact = {"numpy", "dataclasses"}
+    allowed_exact = {"numpy", "dataclasses", "pcie_eq.channel_config"}
     disallowed = set()
 
     for mod_name in imported_modules:

@@ -24,6 +24,13 @@ __all__ = [
 ]
 
 
+def _resolve_channel(config) -> ChannelConfig:
+    """Return the requested channel, or the default low-pass model."""
+    if config.channel is not None:
+        return config.channel
+    return ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
+
+
 def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
     """Execute the full NRZ simulation pipeline."""
     validate_sampling_phase(config.spb, config.sampling_phase)
@@ -32,8 +39,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         config.symbols, config.pre_db, config.de_db
     )
     tx_wave = np.repeat(tx_symbols, config.spb)
-    channel_config = ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
-    ch_wave = apply_channel(tx_wave, channel_config).values
+    ch_wave = apply_channel(tx_wave, _resolve_channel(config)).values
 
     rx_results = run_rx_pipeline(
         ch_wave,
@@ -90,8 +96,7 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
         config.cp1,
     )
     tx_wave = np.repeat(tx_symbols, config.spb)
-    channel_config = ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
-    ch_wave = apply_channel(tx_wave, channel_config).values
+    ch_wave = apply_channel(tx_wave, _resolve_channel(config)).values
 
     t_center_phase, t_center_score, pam4_eye_metrics = calculate_pam4_eye_metrics(
         ch_wave, config.symbols, old_phase=config.old_phase, spb=config.spb

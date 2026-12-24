@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 import numpy as np
 
+from pcie_eq.channel_config import ChannelConfig
+
 __all__ = [
     "NrzSimulationConfig",
     "Pam4SimulationConfig",
@@ -25,6 +27,8 @@ class NrzSimulationConfig:
     sampling_phase: int = 16
     max_traces: int = 200
     eye_ui: int = 2
+    # None uses the low-pass model with channel_alpha; otherwise channel_alpha is ignored.
+    channel: ChannelConfig | None = None
 
 
 @dataclass
@@ -38,6 +42,8 @@ class Pam4SimulationConfig:
     channel_alpha: float = 0.08
     old_phase: int = 16
     eye_ui: int = 2
+    # None uses the low-pass model with channel_alpha; otherwise channel_alpha is ignored.
+    channel: ChannelConfig | None = None
 
 
 @dataclass
