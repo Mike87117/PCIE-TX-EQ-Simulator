@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase, measure_config_channel
+from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_receiver, measure_config_channel
 from pcie_eq.metrics import calculate_dfe_eye_metrics
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
@@ -91,10 +91,7 @@ def compare_nrz_presets(config, stage):
     results = []
     for preset in PCIE_PRESET_DB_TABLE:
         _, _, pre_db, de_db = resolve_nrz_preset(preset)
-        tuned = replace(config, pre_db=pre_db, de_db=de_db)
-        tuned = replace(tuned, sampling_phase=auto_sampling_phase(tuned))
-        if stage == "DFE":
-            tuned = replace(tuned, dfe_taps=auto_dfe_taps(tuned, response))
+        tuned = auto_receiver(replace(config, pre_db=pre_db, de_db=de_db), stage, response)
         result = run_simulation(tuned)
         eye, errors, measured = measure_nrz_stage(result, tuned, stage)
         results.append(PresetResult(

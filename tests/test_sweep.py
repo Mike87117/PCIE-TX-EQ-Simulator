@@ -79,7 +79,7 @@ def test_every_value_has_the_statistical_eye_of_its_settings(config, stage, is_a
     assert reports == [(0, 2), (1, 2)] and list(openings) == [1e-4, 1e-9]
     for index, tuned in enumerate(sweep.configs):
         if is_automatic and config is NRZ:
-            tuned = replace(tuned, sampling_phase=auto_sampling_phase(tuned))
+            tuned = replace(tuned, sampling_phase=auto_sampling_phase(tuned, stage))
         if is_automatic and stage == "DFE":
             tuned = replace(tuned, dfe_taps=(auto_dfe_taps if config is NRZ else auto_pam4_dfe_taps)(tuned))
         eye = calculate_statistical_eye(tuned, stage)

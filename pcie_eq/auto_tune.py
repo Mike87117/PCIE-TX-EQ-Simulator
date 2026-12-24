@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.cursors import ideal_dfe_taps, measure_cursors, nrz_tx_taps, pam4_tx_taps, tune_dfe_taps
+from pcie_eq.dfe_phase import resolve_dfe_sampling_phase
 from pcie_eq.metrics import JITTER_PHASE_TOLERANCE, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
@@ -19,7 +20,7 @@ __all__ = [
     "measure_config_channel",
 ]
 
-# Fixed bits, so that the DFE taps do not depend on the displayed test pattern.
+# Fixed bits, so that the DFE taps and the sampling phase for the DFE do not depend on the displayed test pattern.
 DFE_TRAINING_SEED = 99
 DFE_TRAINING_BITS = 512
 
@@ -34,8 +35,19 @@ def _without_noise(config):
     return replace(config, noise_rms=0.0, crosstalk=None)
 
 
-def auto_sampling_phase(config):
-    """Return the sampling phase with the largest eye after the CTLE."""
+def _training_symbols():
+    return 2 * generate_random_nrz_bits(DFE_TRAINING_BITS, seed=DFE_TRAINING_SEED) - 1
+
+
+def auto_sampling_phase(config, stage="CTLE"):
+    """
+    Return the sampling phase with the largest eye after the CTLE, or for the DFE stage after a DFE that is
+    tuned for this phase. The channel stage has the phase of the CTLE stage.
+    """
+    if stage == "DFE":
+        symbols = _training_symbols()
+        training = run_simulation(replace(_without_noise(config), symbols=symbols, jitter_rms=0.0))
+        return resolve_dfe_sampling_phase(training.ctle_wave, symbols, config.jitter_rms, config.spb)
     result = run_simulation(_without_noise(config))
     tolerance = JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0
     return resolve_nrz_sampling_phase(result.ctle_wave, config.symbols, config.spb, tolerance)
@@ -49,7 +61,7 @@ def auto_dfe_taps(config, response=None):
         response, nrz_tx_taps(config.pre_db, config.de_db), config.sampling_phase,
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
     )
-    symbols = 2 * generate_random_nrz_bits(DFE_TRAINING_BITS, seed=DFE_TRAINING_SEED) - 1
+    symbols = _training_symbols()
     training = run_simulation(replace(_without_noise(config), symbols=symbols))
     taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
     # Match the three decimals that the sliders and boxes can show.
@@ -74,10 +86,10 @@ def auto_pam4_dfe_taps(config, response=None):
 
 
 def auto_receiver(config, stage, response=None):
-    """Return the config with its automatic sampling phase, and with its automatic taps for the DFE stage."""
+    """Return the config with its automatic sampling phase for the stage, and with its automatic taps for the DFE stage."""
     is_nrz = isinstance(config, NrzSimulationConfig)
     if is_nrz:
-        config = replace(config, sampling_phase=auto_sampling_phase(config))
+        config = replace(config, sampling_phase=auto_sampling_phase(config, stage))
     if stage == "DFE":
         auto_taps = auto_dfe_taps if is_nrz else auto_pam4_dfe_taps
         config = replace(config, dfe_taps=auto_taps(config, response))

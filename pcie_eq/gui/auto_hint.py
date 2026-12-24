@@ -86,16 +86,22 @@ class AutoHint(QObject):
 def _phase_advice(window, better):
     """Point out a phase that hides an eye: it shows less than half of the height that Auto would find."""
     config = replace(window.nrz_config(), noise_rms=0.0)
-    phase = round(better[0] * SPB)
-    height, best = (
-        run_simulation(replace(config, sampling_phase=p)).ctle_eye_metrics["eye_height"]
-        for p in (config.sampling_phase, phase)
-    )
+    is_dfe = window.nrz_rx_stage() == "DFE"
+
+    def eye(phase):
+        tuned = replace(config, sampling_phase=phase)
+        if not is_dfe:
+            return run_simulation(tuned).ctle_eye_metrics["eye_height"]
+        # Only the phase is judged here, so both phases get their best taps.
+        return run_simulation(replace(tuned, dfe_taps=auto_dfe_taps(tuned))).dfe_eye_metrics["eye_height"]
+
+    height, best = eye(config.sampling_phase), eye(round(better[0] * SPB))
     if best <= 0.0 or height >= best / 2:
         return None
     return (
         f"The eye height at this phase is only {height:.2f}. Auto would use the phase {better[0]:.3f}, "
-        f"where it is {best:.2f}.\nBoth are measured after CTLE and without noise and crosstalk. Click to use it."
+        f"where it is {best:.2f}.\nBoth are measured after "
+        + ("a DFE with Auto taps" if is_dfe else "CTLE") + " and without noise and crosstalk. Click to use it."
     )
 
 
@@ -103,7 +109,7 @@ def build_auto_hints(window):
     window.phase_hint = AutoHint(
         window.btn_auto_phase, "Auto !",
         lambda: (window.sampling_phase_current / SPB,),
-        lambda: (auto_sampling_phase(window.nrz_config()) / SPB,),
+        lambda: (auto_sampling_phase(window.nrz_config(), window.nrz_rx_stage()) / SPB,),
         lambda better: _phase_advice(window, better),
     )
     window.dfe_hint = AutoHint(
