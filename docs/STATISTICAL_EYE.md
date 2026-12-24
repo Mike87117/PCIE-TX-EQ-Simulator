@@ -24,6 +24,17 @@ phase, and with its own DFE taps in the DFE view. For PAM4 it shows the smallest
 three eyes. The best preset is the one with the largest height. It can differ from the preset with the largest eye in
 the short simulation, because rare noise and jitter count here.
 
+**View > Find Best Equalization** uses the same values to search for the best preset and CTLE setting together:
+
+- It tries all 11 NRZ or 10 PAM4 presets with every Adc of the PCIe reference CTLE, or with boosts of 0 to 1 in steps
+  of 0.1 for the simplified CTLE. Each combination has its own sampling phase and DFE taps from the Auto functions.
+- The height needs only the sampling point, so it is calculated for every combination and none is left out by an
+  estimate. It differed by at most 0.0002 from the whole eye in the cases that were tried. The ten best are then
+  calculated completely.
+- The largest height wins. The width does not count, and neighboring settings are often nearly equal.
+- It is not the best possible receiver: the sampling phase and the DFE taps are those of the Auto functions, which do
+  not use the statistical eye. TX taps between the presets are not tried.
+
 The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.
 
 ## Targets

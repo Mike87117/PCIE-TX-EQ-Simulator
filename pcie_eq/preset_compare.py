@@ -23,6 +23,7 @@ __all__ = [
     "compare_pam4_presets",
     "preset_statistical_eye",
     "smallest_opening",
+    "statistical_config",
 ]
 
 NRZ_STAGES = PAM4_STAGES = ("Channel", "CTLE", "DFE")
@@ -39,7 +40,7 @@ class PresetResult:
     phase: int
     dfe_taps: tuple[float, ...] | None = None
     stage: str = "Channel"
-    # Only what decides the statistical eye, so equal configs have equal statistical eyes.
+    # Made by statistical_config().
     config: NrzSimulationConfig | Pam4SimulationConfig | None = field(default=None, compare=False, repr=False)
 
 
@@ -51,8 +52,12 @@ class SmallestOpening:
     error_rate: float
 
 
-def _statistical_config(tuned, stage, phase):
-    """The statistical eye uses random data and a given phase, and only the DFE stage uses the DFE taps."""
+def statistical_config(tuned, stage, phase):
+    """
+    Return only what decides the statistical eye, so that equal configs have equal eyes.
+
+    The statistical eye uses random data and a given phase, and only the DFE stage uses the DFE taps.
+    """
     taps = tuple(tuned.dfe_taps) if stage == "DFE" else (0.0, 0.0, 0.0)
     phase_name = "sampling_phase" if isinstance(tuned, NrzSimulationConfig) else "old_phase"
     return replace(tuned, symbols=(), dfe_taps=taps, **{phase_name: phase})
@@ -90,7 +95,7 @@ def compare_nrz_presets(config, stage):
             preset=preset, tx=(pre_db, de_db), eye=eye, errors=errors,
             measured=max(0, len(result.dfe_input_samples) - NRZ_WARMUP_SYMBOLS), phase=tuned.sampling_phase,
             dfe_taps=tuple(tuned.dfe_taps) if stage == "DFE" else None,
-            stage=stage, config=_statistical_config(tuned, stage, tuned.sampling_phase),
+            stage=stage, config=statistical_config(tuned, stage, tuned.sampling_phase),
         ))
     return results
 
@@ -117,7 +122,7 @@ def compare_pam4_presets(config, stage="Channel"):
             preset=preset, tx=taps, eye=measured.eye_metrics["minimum_eye"], errors=measured.symbol_errors,
             measured=result.measured_symbols, phase=result.t_center_phase,
             dfe_taps=tuple(tuned.dfe_taps) if stage == "DFE" else None,
-            stage=stage, config=_statistical_config(tuned, stage, result.t_center_phase),
+            stage=stage, config=statistical_config(tuned, stage, result.t_center_phase),
         ))
     return results
 

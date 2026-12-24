@@ -158,6 +158,6 @@ def build_edit_menu(window):
     menu = window.menuBar().addMenu("&Edit")
     window.action_undo = menu.addAction("&Undo", window.undo_history.undo, "Ctrl+Z")
     window.action_redo = menu.addAction("&Redo", window.undo_history.redo, "Ctrl+Y")
-    # A preset can be applied from the comparison windows, so the keys must work there too.
-    for table in (window.nrz_preset_table, window.pam4_preset_table):
-        table.addActions([window.action_undo, window.action_redo])
+    # Settings can be applied from these windows, so the keys must work there too.
+    for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search):
+        other.addActions([window.action_undo, window.action_redo])

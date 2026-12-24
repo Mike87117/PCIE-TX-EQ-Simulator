@@ -81,6 +81,12 @@ def build_view_menu(window):
     compare.triggered.connect(window.on_compare_presets)
     window.action_compare_presets = compare
 
+    search = menu.addAction("Find &Best Equalization...")
+    search.setShortcut("Ctrl+B")
+    search.setToolTip("Try every TX preset of the shown tab with every CTLE setting, and list the largest eyes.")
+    search.triggered.connect(window.on_find_best_eq)
+    window.action_find_best_eq = search
+
     statistical = menu.addAction("&Statistical Eye...")
     statistical.setShortcut("Ctrl+E")
     statistical.setToolTip("Calculate the eye of the shown tab at error rates that no short simulation can reach.")
