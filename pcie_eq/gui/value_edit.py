@@ -1,0 +1,70 @@
+"""Number box used next to every slider."""
+
+from PyQt5.QtCore import QPoint, QTimer, pyqtSignal
+from PyQt5.QtGui import QDoubleValidator
+from PyQt5.QtWidgets import QLineEdit, QToolTip
+
+__all__ = ["ValueEdit"]
+
+
+class _RangeValidator(QDoubleValidator):
+    """Corrects a rejected number. Qt would leave the text in the box without using it."""
+
+    def fixup(self, text):
+        edit = self.parent()
+        try:
+            value = float(text)
+        except ValueError:
+            return edit.shown
+        if self.top() == 0.0 and value > 0.0:
+            value = -value  # A forgotten minus sign, for example 0.1 for C-1.
+        value = min(max(value, self.bottom()), self.top())
+        corrected = f"{value:.{self.decimals()}f}"
+        edit.explain(f"{text} was changed to {corrected}.\nAllowed range: {self.bottom():g} to {self.top():g}")
+        return corrected
+
+
+class ValueEdit(QLineEdit):
+    """
+    A box that always ends up showing a value that is in use.
+
+    committed is sent only when the finished text differs from the last value shown by the
+    program. Clicking into a box and leaving it again therefore changes nothing.
+    """
+
+    committed = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.shown = ""
+        self._explanation = ""
+        # Shown a moment later, because the focus change that ends an edit hides every tooltip.
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._show_explanation)
+        self.editingFinished.connect(self._on_editing_finished)
+
+    def set_range(self, bottom, top, decimals):
+        self.setValidator(_RangeValidator(bottom, top, decimals, self))
+        self.setToolTip(f"Allowed range: {bottom:g} to {top:g}")
+
+    def show_value(self, text):
+        """Show a value that is in use."""
+        self.shown = text
+        self.setText(text)
+
+    def is_being_typed(self):
+        return self.hasFocus() and self.isModified()
+
+    def explain(self, text):
+        self._explanation = text
+        self._timer.start(0)
+
+    def _show_explanation(self):
+        if self.isVisible():
+            QToolTip.showText(self.mapToGlobal(QPoint(0, self.height() // 2)), self._explanation, self)
+
+    def _on_editing_finished(self):
+        self.setModified(False)
+        if self.text() != self.shown:
+            self.committed.emit()

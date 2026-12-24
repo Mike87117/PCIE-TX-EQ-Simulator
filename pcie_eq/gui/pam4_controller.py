@@ -101,7 +101,7 @@ class Pam4ControllerMixin:
             *((row["edit"], f"{tap:.3f}") for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current)),
         ]
         for edit, text in edit_rows:
-            if not edit.hasFocus():
+            if not edit.is_being_typed():
                 self.set_edit_text_silent(edit, text)
 
     def apply_gen6_preset(self, preset_name):
@@ -202,12 +202,24 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def show_changed_pam4_rx_stage(self, before):
+        """Switch to the first view that shows what was changed. Otherwise the plots would not react."""
+        if self.pam4_dfe_taps_current != before[1:]:
+            self.pam4_rx_view_mode = "DFE (Sample Margin)"
+        elif self.pam4_ctle_boost_current != before[0] and self.pam4_rx_stage() == "Channel":
+            self.pam4_rx_view_mode = "CTLE"
+
     def on_pam4_rx_slider_change(self):
         with self.ui_sync() as active:
             if not active:
                 return
-            self.pam4_ctle_boost_current = self.pam4_slider_ctle["slider"].value() / 1000
-            self.pam4_dfe_taps_current = [row["slider"].value() / 1000 for row in self.pam4_slider_dfe]
+            before = [self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current]
+            # Keep the exact value of the sliders that did not move. They only show three decimals.
+            self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current = (
+                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
+                for row, value in zip([self.pam4_slider_ctle, *self.pam4_slider_dfe], before)
+            )
+            self.show_changed_pam4_rx_stage(before)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -216,6 +228,7 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            before = [self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current]
             row = [self.pam4_slider_ctle, *self.pam4_slider_dfe][index]
             try:
                 value = float(row["edit"].text())
@@ -226,6 +239,7 @@ class Pam4ControllerMixin:
                 self.pam4_ctle_boost_current = float(np.clip(value, 0.0, 1.0))
             else:
                 self.pam4_dfe_taps_current[index - 1] = float(np.clip(value, -0.5, 0.5))
+            self.show_changed_pam4_rx_stage(before)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 

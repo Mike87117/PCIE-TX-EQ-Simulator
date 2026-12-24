@@ -20,9 +20,10 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **PAM4 Receiver EQ**: CTLE boost and a 3-tap DFE that feeds back the decided four-level symbols, so that a wrong decision can cause more errors. **Auto DFE** sets the taps from the first three post-cursors. The view menu selects the stage for the eye values and the symbol and bit errors. See [the model notes](docs/PAM4_RECEIVER.md) for the differences from PCIe 6.0.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.
 - **Preset Comparison**: **View > Compare Presets** (Ctrl+T) measures every TX preset of the current tab with the same channel, noise and jitter, marks the largest eye, and applies the preset that you click. Each NRZ preset gets its own Auto sampling phase, and its own Auto DFE taps in the DFE view.
+- **Views Follow the Controls**: Moving CTLE Boost or a DFE tap switches **RX Eye/Wave View** to a stage that shows its effect.
 - **Density Eye**: **View > Density Eye** (Ctrl+D) colors both eye diagrams by how often the signal passes each point, on a logarithmic scale. It changes only the drawing, not the measured values.
 - **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
-- **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height, DFE decision margin, and PAM4 Upper/Middle/Lower eye openings.
+- **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height (the same eye height in the Channel, CTLE, and DFE views), and PAM4 Upper/Middle/Lower eye openings.
 
 ### Custom Impulse CSV
 

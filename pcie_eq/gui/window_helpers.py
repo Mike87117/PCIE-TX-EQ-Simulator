@@ -5,8 +5,10 @@ Provides common UI widget creation and silent synchronization helper methods.
 """
 
 from contextlib import contextmanager
-from PyQt5.QtWidgets import QHBoxLayout, QLabel, QSlider, QLineEdit
+from PyQt5.QtWidgets import QHBoxLayout, QLabel, QSlider
 from PyQt5.QtCore import Qt
+
+from pcie_eq.gui.value_edit import ValueEdit
 
 __all__ = ["WindowUiHelpersMixin"]
 
@@ -28,7 +30,7 @@ class WindowUiHelpersMixin:
         slider.setMaximum(maximum)
         slider.setValue(value)
 
-        value_edit = QLineEdit()
+        value_edit = ValueEdit()
         value_edit.setFixedWidth(80)
         value_edit.setAlignment(Qt.AlignRight)
 
@@ -63,6 +65,9 @@ class WindowUiHelpersMixin:
     def set_edit_text_silent(self, edit, text):
         edit.blockSignals(True)
         try:
-            edit.setText(text)
+            if isinstance(edit, ValueEdit):
+                edit.show_value(text)
+            else:
+                edit.setText(text)
         finally:
             edit.blockSignals(False)

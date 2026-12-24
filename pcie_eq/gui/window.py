@@ -64,7 +64,7 @@ class PCIeTxEqSimulator(
         super().__init__()
 
         self.setWindowTitle("PCIe TX/RX EQ Teaching Simulator")
-        self.resize(1200, 850)
+        self.resize(1280, 850)
 
         self.pattern_rng = np.random.RandomState(INITIAL_PATTERN_SEED)
         initial_bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)

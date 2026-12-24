@@ -91,7 +91,7 @@ class NrzControllerMixin:
             (self.slider_dfe3["edit"], f"{self.dfe_tap3_current:.3f}"),
         ]
         for edit, text in edit_rows:
-            if not edit.hasFocus():
+            if not edit.is_being_typed():
                 self.set_edit_text_silent(edit, text)
 
     def enforce_tap_constraint(self, cm1, cp1):
@@ -277,17 +277,32 @@ class NrzControllerMixin:
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
+    def nrz_rx_values(self):
+        return self.ctle_boost_current, self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current
+
+    def show_changed_rx_stage(self, before):
+        """Switch to the first view that shows what was changed. Otherwise the plots would not react."""
+        after = self.nrz_rx_values()
+        if after[1:] != before[1:]:
+            self.rx_view_mode = "DFE (Sample Margin)"
+        elif after != before and self.nrz_rx_stage() == "Channel":
+            self.rx_view_mode = "CTLE"
+
     def on_rx_slider_change(self):
         if self.syncing_ui:
             return
         with self.ui_sync() as active:
             if not active:
                 return
+            before = self.nrz_rx_values()
             self.sampling_phase_current = self.slider_phase["slider"].value()
-            self.ctle_boost_current = self.slider_ctle["slider"].value() / 1000
-            self.dfe_tap1_current = self.slider_dfe1["slider"].value() / 1000
-            self.dfe_tap2_current = self.slider_dfe2["slider"].value() / 1000
-            self.dfe_tap3_current = self.slider_dfe3["slider"].value() / 1000
+            rows = (self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3)
+            # Keep the exact value of the sliders that did not move. They only show three decimals.
+            self.ctle_boost_current, self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (
+                value if row["slider"].value() == int(value * 1000) else row["slider"].value() / 1000
+                for row, value in zip(rows, before)
+            )
+            self.show_changed_rx_stage(before)
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
@@ -300,6 +315,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            before = self.nrz_rx_values()
             try:
                 if target == "phase":
                     val = float(self.slider_phase["edit"].text())
@@ -319,6 +335,7 @@ class NrzControllerMixin:
             except ValueError:
                 self.sync_ui_from_state(update_edits=True)
                 return
+            self.show_changed_rx_stage(before)
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -747,15 +764,17 @@ class NrzControllerMixin:
         set_item(0, 1, "Mode:", self.control_mode)
 
         if "DFE" in self.rx_view_mode:
+            eye_tip = (
+                "The height is twice the distance from the decision level that 95% of the samples keep.\n"
+                "0 or less means that the eye is closed. An open eye can still have a few wrong bits."
+            )
             set_item(0, 2, "RX:", "DFE Margin")
             self.status_items[(0, 2)][1].setToolTip("")
             set_item(0, 3, "CTLE:", f"{self.ctle_boost_current:.3f}")
 
             set_item(1, 0, "DFE:", f"{self.dfe_tap1_current:.3f} / {self.dfe_tap2_current:.3f} / {self.dfe_tap3_current:.3f}")
-            set_item(1, 1, "Margin:", f"{self.eye_metrics.get('margin_5pct', 0.0):.4f}")
-            set_item(1, 2, "Errors:", str(self.eye_metrics.get('error_count', 0)))
-            set_item(1, 3, "Spread:", f"{self.eye_metrics.get('center_spread', 0.0):.4f}")
-            self.status_items[(1, 3)][1].setToolTip("")
+            set_item(1, 1, "Errors:", str(self.eye_metrics.get('error_count', 0)))
+            set_item(1, 2, "", "")
         else:
             pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
             pre_de_tip = ""
@@ -773,9 +792,13 @@ class NrzControllerMixin:
             set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
             set_item(1, 1, "C0:", f"{c0:.4f}")
             set_item(1, 2, "C+1:", f"{self.cp1_current:.4f}")
-            set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
-            self.status_items[(1, 3)][1].setToolTip(
-                "Eye height / range of all samples, at the sampling phase.\n"
+            eye_tip = (
                 "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
                 "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
             )
+
+        # The same quantity in every view, so that the stages can be compared.
+        set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
+        self.status_items[(1, 3)][1].setToolTip(
+            "Eye height / range of all samples, at the sampling phase.\n" + eye_tip
+        )

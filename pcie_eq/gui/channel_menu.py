@@ -10,7 +10,6 @@ import os
 
 import numpy as np
 from PyQt5.QtCore import pyqtSignal
-from PyQt5.QtGui import QDoubleValidator
 from PyQt5.QtWidgets import (
     QComboBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 )
@@ -96,12 +95,12 @@ class ChannelMenu(QWidget):
         combo_row.addWidget(self.chart_button)
 
         self.strength_row = owner.make_slider("Reflection", -500, 500, round(DEFAULT_STRENGTH * 1000))
-        self.strength_row["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, self))
+        self.strength_row["edit"].set_range(-0.5, 0.5, 3)
         self.strength_row["slider"].setToolTip("Echo size relative to the main signal. Negative values invert the echo.")
         self.delay_row = owner.make_slider(
             "Refl. Delay (UI)", _DELAY_STEPS_PER_UI, 16 * _DELAY_STEPS_PER_UI, round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI)
         )
-        self.delay_row["edit"].setValidator(QDoubleValidator(1.0, 16.0, 2, self))
+        self.delay_row["edit"].set_range(1.0, 16.0, 2)
 
         self.reflection_rows = QWidget()
         rows = QVBoxLayout(self.reflection_rows)
@@ -119,10 +118,10 @@ class ChannelMenu(QWidget):
         self.load_button.clicked.connect(self._choose_csv)
         self.file_label = QLabel()
         self.custom_row = QWidget()
-        custom = QHBoxLayout(self.custom_row)
+        custom = QVBoxLayout(self.custom_row)
         custom.setContentsMargins(0, 0, 0, 0)
         custom.addWidget(self.load_button)
-        custom.addWidget(self.file_label, stretch=1)
+        custom.addWidget(self.file_label)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -138,7 +137,7 @@ class ChannelMenu(QWidget):
         for row, scale in ((self.strength_row, 1000), (self.delay_row, _DELAY_STEPS_PER_UI)):
             row["slider"].valueChanged.connect(self._on_changed)
             row["slider"].sliderReleased.connect(self.released)
-            row["edit"].editingFinished.connect(lambda row=row, scale=scale: self._on_edit(row, scale))
+            row["edit"].committed.connect(lambda row=row, scale=scale: self._on_edit(row, scale))
 
     def _build_s21_row(self):
         self.s21_button = QPushButton("Load S-params...")
@@ -157,8 +156,7 @@ class ChannelMenu(QWidget):
         self.s21_label = QLabel()
         row = QHBoxLayout()
         row.addWidget(self.s21_button)
-        row.addWidget(self.rate_combo)
-        row.addWidget(self.s21_label, stretch=1)
+        row.addWidget(self.rate_combo, stretch=1)
 
         self.pairs_combo = QComboBox()
         self.pairs_combo.addItems(PORT_PAIRS)
@@ -179,6 +177,7 @@ class ChannelMenu(QWidget):
         rows = QVBoxLayout(self.s21_row)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.addLayout(row)
+        rows.addWidget(self.s21_label)
         rows.addWidget(self.pairs_row)
         return self.s21_row
 
@@ -393,8 +392,8 @@ class ChannelMenu(QWidget):
             QMessageBox.warning(self, title, f"Could not load {os.path.basename(path)}.\n\n{error}")
 
     def _sync(self):
-        self.strength_row["edit"].setText(f"{self.strength:.3f}")
-        self.delay_row["edit"].setText(f"{self.delay_ui:.2f}")
+        self.strength_row["edit"].show_value(f"{self.strength:.3f}")
+        self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
         self.reflection_rows.setVisible(self.model == REFLECTION)
         self.custom_row.setVisible(self.model == CUSTOM)
         self.s21_row.setVisible(self.model == TOUCHSTONE)
