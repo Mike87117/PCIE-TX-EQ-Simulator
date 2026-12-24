@@ -121,12 +121,18 @@ clock.
 | Samples of the program | Every one is a possible voltage at that time |
 | Separate simulation of 300,000 symbols, NRZ and PAM4, with noise, jitter, CTLE and DFE | The voltages at error rates of 1e-1 to 1e-4 differ by 0.012 or less |
 | Separate simulation of 100,000 symbols with crosstalk, NRZ and PAM4, at the sampling point | The voltages at error rates of 1e-1 to 1e-3 differ by less than 0.015 |
+| Separate simulation of up to 20 million NRZ bits, random settings, rates of 1e-6 to 5e-2 | With noise of 0.01 or more, the rates agree within 17%, and on average within 2% |
+| NRZ with 16 times finer voltage steps and exact edge sizes, 2042 random settings | The height at 1e-4, 1e-9 and 1e-12 changes by up to 0.007, and on average by less than 0.001. The lowest rate changes by up to 24% |
 | PAM4 with 16 times finer voltage steps and all edges linked | The height changes by less than 0.004. The rate changes by up to about 25%, at 5e-11, and by about 1% without jitter |
 | [Separate simulation](ERROR_BURSTS.md) of up to 30 million PAM4 symbols, 35 random settings with jitter, rates of 4e-6 to 3e-3 | On average 1% lower. All but 2 within 14% of the rate. These 2 have noise below 0.004, and differ by up to 31% |
 | Voltage steps 4 times finer, more edges linked | The height changes by less than 0.01 and the width by less than 0.015 UI. The width is least exact for an eye that is almost closed |
 
-For PAM4, rates below about 1e-6 are checked only by the formulas, the worst patterns and the finer steps. For NRZ, this
-holds below about 1e-4. The simulations are too short for them.
+With almost no noise, the rate can change many times over within one voltage step. In the comparison with NRZ bits, the
+rate at a fixed threshold was then up to 40 times too low or 2 times too high. This is a shift of the voltage by 0.002 or
+less, and disappears with finer steps, so the height is still right.
+
+Rates below about 1e-6 are checked only by the formulas, the worst patterns and the finer steps. The simulations are too
+short for them.
 
 ## Sources
 
