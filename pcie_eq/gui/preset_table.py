@@ -13,7 +13,7 @@ from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 from pcie_eq.preset_compare import SmallestOpening, best_opening, best_preset, preset_statistical_eye, smallest_opening
 
-__all__ = ["PresetTable", "format_numbers", "make_item"]
+__all__ = ["PresetTable", "format_numbers", "make_item", "opening_texts", "preset_headers", "preset_texts"]
 
 # Long enough that dragging a slider does not recalculate every preset at each step.
 UPDATE_DELAY_MS = 200
@@ -41,6 +41,30 @@ LIMIT_NOTE = (
 def format_numbers(values, digits):
     # Adding 0.0 turns -0.0 into 0.0.
     return " / ".join(f"{round(float(value), digits) + 0.0:.{digits}f}" for value in values)
+
+
+def opening_texts(opening):
+    """Return the height and the width."""
+    if opening.height <= 0.0:
+        return "closed", "closed"
+    return format_numbers([opening.height], 4), format_numbers([opening.width_ui], 3)
+
+
+def preset_headers(stage, is_pam4):
+    return [
+        "Preset", "TX Taps (C-2 / C-1 / C+1)" if is_pam4 else "Pre / De (dB)", "Height", "Width (UI)",
+        "Simulated Eye", "Errors", "Phase (UI)", *(["DFE Taps"] if stage == "DFE" else []),
+    ]
+
+
+def preset_texts(result, height_and_width, is_pam4):
+    """Return one row of a table with these headers."""
+    return [
+        result.preset if is_pam4 else f"Preset {result.preset}", format_numbers(result.tx, 3 if is_pam4 else 2),
+        *height_and_width, format_numbers([result.eye], 4), f"{result.errors} of {result.measured}",
+        format_numbers([result.phase / SPB], 3),
+        *([format_numbers(result.dfe_taps, 3)] if result.dfe_taps is not None else []),
+    ]
 
 
 def make_item(text, is_best):
@@ -171,15 +195,9 @@ class PresetTable(QDialog):
     def _draw(self):
         if not self.results:
             return
-        openings, is_dfe = self._openings(), self.results[0].stage == "DFE"
+        openings = self._openings()
         best = None if None in openings else best_opening(openings)
-        headers = [
-            "Preset", "TX Taps (C-2 / C-1 / C+1)" if self._is_pam4 else "Pre / De (dB)", "Height", "Width (UI)",
-            "Simulated Eye", f"Errors (of {self.results[0].measured})",
-            "Phase (UI)",
-        ]
-        if is_dfe:
-            headers.append("DFE Taps")
+        headers = preset_headers(self.results[0].stage, self._is_pam4)
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         smallest = "\nThe smallest of the three eyes counts." if self._is_pam4 else ""
@@ -194,12 +212,7 @@ class PresetTable(QDialog):
         )
         self.table.setRowCount(len(self.results))
         for row, (result, opening) in enumerate(zip(self.results, openings)):
-            texts = [
-                self._name(result), format_numbers(result.tx, 3 if self._is_pam4 else 2), *self._opening_texts(row, opening),
-                format_numbers([result.eye], 4), str(result.errors), format_numbers([result.phase / SPB], 3),
-            ]
-            if is_dfe:
-                texts.append(format_numbers(result.dfe_taps, 3))
+            texts = preset_texts(result, self._opening_texts(row, opening), self._is_pam4)
             if row == best:
                 texts[0] += " (best)"
             for column, text in enumerate(texts):
@@ -219,9 +232,7 @@ class PresetTable(QDialog):
             return "...", "..."
         if isinstance(self._eyes[row], Exception):
             return "failed", "failed"
-        if opening.height <= 0.0:
-            return "closed", "closed"
-        return format_numbers([opening.height], 4), format_numbers([opening.width_ui], 3)
+        return opening_texts(opening)
 
     def _rate_text(self, row, opening):
         eye = self._eyes[row]

@@ -235,6 +235,22 @@ class ChannelMenu(QWidget):
             return f"{'S4P' if self._s21.port_pairs else 'S2P'}, {self.rate}"
         return f"{alpha:.3f}"
 
+    def full_description(self, alpha):
+        """Everything that decides the channel, for a report. A file is given by its name, without its folder."""
+        lowpass = f"alpha {alpha:.3f}"
+        if self.model == LOSSLESS:
+            return LOSSLESS
+        if self.model == REFLECTION:
+            return f"{REFLECTION}, {lowpass}, strength {self.strength:+.3f}, delay {self.delay_ui:.3f} UI"
+        if self.model in (CUSTOM, TOUCHSTONE):
+            if self.channel_config(alpha) is None:
+                return f"{self.model} without a file, so {LOWPASS}, {lowpass}"
+            if self.model == CUSTOM:
+                return f"{CUSTOM}, {self._custom_name}, {self._custom_details}"
+            pairs = f", ports {self._s21.port_pairs}" if self._s21.port_pairs else ""
+            return f"{TOUCHSTONE}, {self._s21_name}{pairs}, {self._s21_details}"
+        return f"{LOWPASS}, {lowpass}"
+
     def active_config(self, alpha):
         """Return the channel in use, with the default low-pass model spelled out."""
         return self.channel_config(alpha) or ChannelConfig(mode="legacy_lowpass", alpha=alpha)
@@ -267,6 +283,7 @@ class ChannelMenu(QWidget):
             return
         self._custom_channel = ChannelConfig(mode="impulse_response", impulse_source=source)
         details = f"{len(source.values) / SPB:.1f} UI, DC gain {sum(source.values):.3f}"
+        self._custom_details = details
         shown = name if len(name) <= 24 else name[:21] + "..."
         self.file_label.setText(f"{shown} ({details})")
         self.file_label.setToolTip(f"{origin}\n{details}")
@@ -304,6 +321,7 @@ class ChannelMenu(QWidget):
                 f"\nThe file ends below {FULL_STOP * symbol_rate / 1e9:g} GHz, "
                 "so the eye looks smaller here than with complete data."
             )
+        self._s21_details = details
         shown = name if len(name) <= 24 else name[:21] + "..."
         self.s21_label.setText(f"{shown} ({details})")
         self.s21_label.setToolTip(tip)
