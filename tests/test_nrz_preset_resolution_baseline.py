@@ -189,6 +189,37 @@ def test_nrz_preset_boundary_effective_db_clipping_preset10(qapp):
         win.close()
 
 
+def test_nrz_preset_status_shows_target_only_when_clipped(qapp):
+    """
+    Verify the status panel shows the requested target next to the effective dB
+    values for Preset 10 only, and drops it once the user leaves the preset.
+    """
+    win = PCIeTxEqSimulator()
+    try:
+        value_label = win.status_items[(0, 2)][1]
+        for preset_id in range(10):
+            win.preset_combo.setCurrentText(f"Preset {preset_id}")
+            assert "target" not in value_label.text(), f"Preset {preset_id} is not clipped"
+            assert value_label.toolTip() == ""
+
+        win.preset_combo.setCurrentText("Preset 10")
+        assert value_label.text() == "0.00 / -7.96 dB (target 0.00 / -9.50)"
+        assert "limited to 0.3" in value_label.toolTip()
+
+        # Same taps as Preset 10, but set by hand: there is no target to report.
+        win.slider_cp1["edit"].setText("-0.3")
+        win.on_edit_change("cp1")
+        assert win.current_preset == "Custom"
+        assert value_label.text() == "0.00 / -7.96 dB"
+        assert value_label.toolTip() == ""
+
+        win.preset_combo.setCurrentText("Preset 10")
+        win.on_reset_no_eq()
+        assert value_label.text() == "0.00 / 0.00 dB"
+    finally:
+        win.close()
+
+
 def test_nrz_preset_reapplication_idempotency(qapp):
     """
     Verify applying the same preset twice consecutively yields identical state.

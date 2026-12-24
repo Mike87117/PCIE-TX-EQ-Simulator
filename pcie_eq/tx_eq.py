@@ -32,6 +32,7 @@ PCIE_PRESET_DB_TABLE = {
     7: (3.5, -6.0),
     8: (3.5, -3.5),
     9: (3.5, 0.0),
+    # Target only: the 0.3 tap limit in db_to_taps() yields about -7.96 dB.
     10: (0.0, -9.5),
 }
 

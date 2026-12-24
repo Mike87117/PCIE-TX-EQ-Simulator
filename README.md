@@ -68,6 +68,7 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 ## Educational Scope & Limitations
 
 - **Not a Compliance Tool**: This software does NOT perform PCI-SIG compliance certification, SigTest, or Seasim evaluation.
+- **Preset 10 Is Clipped**: Its -9.5 dB de-emphasis target exceeds the simulator's 0.3 tap limit, so the waveform uses about -7.96 dB. The status panel shows both values.
 - **Simplified Channel**: Channel loss is modeled using a simple first-order low-pass filter, not Touchstone S-parameter matrices or empirical loss curves.
 - **Teaching CTLE & DFE Models**: CTLE is a simplified high-frequency boost model, and DFE is a manual symbol-rate model (not adaptive LMS).
 - **Approximate Visualization Metrics**: Eye height, eye margin, and PAM4 eye openings are visual approximations for learning. They do NOT represent compliance-grade Eye Width, Bathtub curves, BER/SER models, Density Eye, or formal PCIe reference receiver metrics.
