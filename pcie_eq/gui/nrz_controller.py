@@ -217,8 +217,17 @@ class NrzControllerMixin:
             else:
                 self.redraw_all()
 
+    def on_channel_menu_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            if self.is_any_slider_down():
+                self.update_nrz_realtime()
+            else:
+                self.redraw_all()
+
     def is_any_slider_down(self):
-        return any(
+        return self.channel_menu.is_slider_down() or any(
             s["slider"].isSliderDown()
             for s in (
                 self.slider_cm1, self.slider_cp1, self.slider_alpha,
@@ -344,6 +353,7 @@ class NrzControllerMixin:
             if not active:
                 return
             self.channel_alpha_current = 0.08
+            self.channel_menu.reset()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -361,6 +371,7 @@ class NrzControllerMixin:
             self.current_preset = "Preset 4"
             self.control_mode = "preset"
             self.channel_alpha_current = 0.08
+            self.channel_menu.reset()
 
             # Reset RX EQ too
             self.ctle_boost_current = 0.0
@@ -392,6 +403,8 @@ class NrzControllerMixin:
             "- This is a teaching simulator, not a PCIe compliance calculator.\n\n"
             "Channel & RX EQ:\n"
             "- Low-pass Alpha is a simplified ISI model, not a real PCIe channel.\n"
+            "- Lossless passes the TX waveform through unchanged.\n"
+            "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
             "- CTLE provides high-frequency boost.\n"
             "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
             "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
@@ -429,6 +442,7 @@ class NrzControllerMixin:
             pre_db=self.pre_db_current,
             de_db=self.de_db_current,
             channel_alpha=self.channel_alpha_current,
+            channel=self.channel_menu.channel_config(self.channel_alpha_current),
             ctle_gain=self.ctle_boost_current,
             ctle_alpha=0.08,
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
@@ -467,6 +481,7 @@ class NrzControllerMixin:
             pre_db=self.pre_db_current,
             de_db=self.de_db_current,
             channel_alpha=self.channel_alpha_current,
+            channel=self.channel_menu.channel_config(self.channel_alpha_current),
             ctle_gain=self.ctle_boost_current,
             ctle_alpha=0.08,
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
@@ -656,7 +671,7 @@ class NrzControllerMixin:
                 )
             set_item(0, 2, "Pre/De:", pre_de_text)
             self.status_items[(0, 2)][1].setToolTip(pre_de_tip)
-            set_item(0, 3, "CH:", f"{self.channel_alpha_current:.3f}")
+            set_item(0, 3, "CH:", self.channel_menu.describe(self.channel_alpha_current))
 
             set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
             set_item(1, 1, "C0:", f"{c0:.4f}")

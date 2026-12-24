@@ -54,6 +54,7 @@ def test_nrz_controller_methods_presence():
         "on_edit_change",
         "on_tap_slider_change",
         "on_alpha_slider_change",
+        "on_channel_menu_change",
         "is_any_slider_down",
         "on_slider_released",
         "on_rx_slider_change",

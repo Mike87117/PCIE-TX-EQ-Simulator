@@ -13,6 +13,8 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
+from pcie_eq.gui.channel_menu import ChannelMenu
+
 __all__ = ["build_pam4_tab"]
 
 
@@ -141,6 +143,9 @@ def build_pam4_tab(owner):
     layout.addLayout(owner.pam4_slider_cm1["layout"])
     layout.addLayout(owner.pam4_slider_cp1["layout"])
     layout.addLayout(owner.pam4_slider_alpha["layout"])
+    owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha)
+    owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
+    layout.addWidget(owner.pam4_channel_menu)
 
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
