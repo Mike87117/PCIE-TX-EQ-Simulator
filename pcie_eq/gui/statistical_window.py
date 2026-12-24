@@ -29,7 +29,7 @@ NOTE = (
 )
 
 
-def _rate(value):
+def format_rate(value):
     return f"below {FLOOR:.0e}" if value <= FLOOR else f"{value:.1e}"
 
 
@@ -200,7 +200,7 @@ class StatisticalWindow(QDialog):
             else:
                 elsewhere = eye.nearest_open_time(index, target)
                 size = "closed" if elsewhere is None else f"closed here, but open at {elsewhere:+.2f} UI"
-            lines.append(f"{name}:   {size}   Error rate at the sampling point: {_rate(found.error_rate)}")
+            lines.append(f"{name}:   {size}   Error rate at the sampling point: {format_rate(found.error_rate)}")
         self.summary.setText("\n".join(lines))
         self.target_line.setValue(np.log10(target))
         self.bathtub_plot.setYRange(np.log10(FLOOR), 0.0, padding=0.02)
