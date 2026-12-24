@@ -29,7 +29,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **Auto Hints**: The Auto buttons of the sampling phase and the DFE are highlighted when other settings have changed and they would now choose different values. The Auto button of the sampling phase is also highlighted when the current phase shows less than half of the eye height that Auto would find. A closed eye is named in red above the eye diagram.
 - **Zoom**: Zooming into a plot is kept while settings change. **Reset Zoom** in the corner of the plot returns to the automatic range.
 - **Mouse Wheel**: The wheel scrolls the controls and does not change menus. It adjusts a slider only after the slider was clicked.
-- **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
+- **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer. Closing the program with unsaved changes offers to save them, and a failed save keeps the old file.
 - **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height (the same eye height in the Channel, CTLE, and DFE views, measured from every bit after the first 20), and PAM4 Upper/Middle/Lower eye openings.
 
 ### Custom Impulse CSV

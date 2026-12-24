@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt5.QtCore import QEvent, Qt, QTimer
+from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from pcie_eq.gui.screen_fit import resize_within_screen
@@ -68,8 +68,6 @@ class StatisticalWindow(QDialog):
         self._poll = QTimer(self)
         self._poll.setInterval(POLL_MS)
         self._poll.timeout.connect(self._check_job)
-        # An open window would otherwise outlive the main window and keep the program running.
-        main_window.installEventFilter(self)
 
     def _build(self):
         """Create the plots. They would slow down the start of the program, so this waits for the first use."""
@@ -124,11 +122,6 @@ class StatisticalWindow(QDialog):
         layout.addWidget(self.summary)
         layout.addWidget(note)
         resize_within_screen(self, 760, 820, self.parent().screen())
-
-    def eventFilter(self, watched, event):
-        if watched is self.parent() and event.type() == QEvent.Close:
-            self.close()
-        return super().eventFilter(watched, event)
 
     def show_eye(self):
         if self.layout() is None:

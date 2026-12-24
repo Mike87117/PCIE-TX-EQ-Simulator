@@ -61,7 +61,7 @@ class UndoHistory:
 
     def __init__(self, window):
         self._window = window
-        self._current = None
+        self._current = self._saved = None
         self._undo, self._redo = [], []
         self._last_names = set()
         self._timer = QElapsedTimer()
@@ -76,7 +76,16 @@ class UndoHistory:
         for button in self._window.findChildren(QAbstractButton):
             button.pressed.connect(self._last_names.clear)
         self._current = _capture(self._window)
+        self.mark_saved()
         self._update_actions()
+
+    def mark_saved(self):
+        """The current settings are now in a file, or are those of a new window."""
+        self._saved = self._current
+
+    def has_unsaved_changes(self):
+        """What is only shown does not count, as for the steps."""
+        return bool(_differences(self._saved, self._current) - set(_VIEW))
 
     def record(self):
         if self._current is None or self._is_restoring:

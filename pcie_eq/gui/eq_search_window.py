@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from PyQt5.QtCore import QEvent, Qt, QTimer
+from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import (
     QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget, QVBoxLayout,
 )
@@ -77,13 +77,6 @@ class EqSearchWindow(QDialog):
         self._poll = QTimer(self)
         self._poll.setInterval(POLL_MS)
         self._poll.timeout.connect(self._check_search)
-        # An open window would otherwise outlive the main window and keep the program running.
-        main_window.installEventFilter(self)
-
-    def eventFilter(self, watched, event):
-        if watched is self.parent() and event.type() == QEvent.Close:
-            self.close()
-        return super().eventFilter(watched, event)
 
     def hideEvent(self, event):
         if not event.spontaneous():  # Not when the window is only minimized.

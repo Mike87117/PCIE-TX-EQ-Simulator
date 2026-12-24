@@ -78,6 +78,7 @@ def test_window_import_surface_ast_allowlist():
     assert imports == [("numpy", "np")]
 
     expected_from_imports = {
+        ("PyQt5.QtWidgets", "QDialog"),
         ("PyQt5.QtWidgets", "QMainWindow"),
         ("pcie_eq.gui.constants", "BIT_COUNT"),
         ("pcie_eq.gui.constants", "SPB"),
