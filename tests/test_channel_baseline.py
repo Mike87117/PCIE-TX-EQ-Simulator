@@ -278,3 +278,19 @@ def test_channel_immutability_and_non_aliasing():
     empty_wave = np.array([], dtype=np.float64)
     out_empty = simple_channel(empty_wave, alpha=0.08)
     assert not np.shares_memory(out_empty, empty_wave)
+
+
+def test_every_type_follows_the_recurrence_exactly():
+    """64-bit input takes a faster way, which must not change a single bit."""
+    rng = np.random.default_rng(4)
+    for dtype in (np.float64, np.float32, np.int32):
+        wave = (rng.normal(size=500) * 9).astype(dtype)
+        for alpha in (0.01, 0.08, 0.77, 1.0):
+            work = wave.astype(np.float64) if dtype is np.int32 else wave
+            expected = np.empty_like(work)
+            expected[0] = work[0]
+            for i in range(1, len(work)):
+                expected[i] = expected[i - 1] + alpha * (work[i] - expected[i - 1])
+            out = simple_channel(wave, alpha=alpha)
+            assert out.dtype == work.dtype
+            np.testing.assert_array_equal(out, expected)
