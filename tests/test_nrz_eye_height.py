@@ -82,6 +82,14 @@ def test_each_trace_uses_the_bit_at_its_center(phase):
         assert metrics["eye_height"] == 2.0
 
 
+def test_each_trace_uses_its_own_bit_at_a_late_phase():
+    """After a delay of half a bit, phase 40 still samples the same bit and not the next one."""
+    wave = np.roll(np.repeat(SYMBOLS.astype(float), SPB), 16)
+    for max_traces in (60, 200):
+        metrics = calculate_nrz_eye_metrics(wave, max_traces=max_traces, sampling_phase=40, symbols=SYMBOLS)
+        assert metrics["eye_height"] == 2.0
+
+
 @pytest.mark.parametrize("ctle", [0.0, 0.4])
 def test_main_window_and_preset_table_agree_with_many_errors(ctle):
     config = NrzSimulationConfig(

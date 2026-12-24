@@ -145,11 +145,11 @@ def test_rejected_text_never_stays_on_screen(tab, qapp, name, text, expected, ke
         assert QToolTip.isVisible() and "Allowed range" in QToolTip.text()
 
 
-@pytest.mark.parametrize("text", ["9", "0.969"])
+@pytest.mark.parametrize("text", ["9", "1.469"])
 def test_largest_sampling_phase_can_be_typed(win, text):
-    """It is 0.96875, which the box shows as 0.969. That must not count as too large."""
-    assert _type(win.slider_phase, text) == "0.969"
-    assert win.sampling_phase_current == 31
+    """It is 1.46875, which the box shows as 1.469. That must not count as too large."""
+    assert _type(win.slider_phase, text) == "1.469"
+    assert win.sampling_phase_current == 47
 
 
 def test_box_shows_the_limited_tap_at_once_and_leaving_it_changes_nothing(tab, qapp):

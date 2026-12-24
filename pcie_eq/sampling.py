@@ -3,7 +3,7 @@ Sampling Phase Core Module for PCIe TX/RX EQ Simulator.
 
 Provides pure sampling coordinate validation, decision-point index mapping,
 and phase-centered 2-UI trace-start population selection according to contract
-pcie_eq-sampling-phase-v1 (revision 1.0).
+pcie_eq-sampling-phase-v1 (revision 1.1).
 """
 
 import numpy as np
@@ -14,10 +14,21 @@ NRZ_WARMUP_SYMBOLS = 20
 __all__ = [
     "SAMPLING_PHASE_CONTRACT_ID",
     "NRZ_WARMUP_SYMBOLS",
+    "sampling_phase_count",
     "validate_sampling_phase",
     "symbol_sample_index",
     "select_phase_centered_trace_starts",
 ]
+
+
+def sampling_phase_count(spb: int) -> int:
+    """
+    Return the number of valid sampling phases, from the start of a symbol.
+
+    A slow channel delays the symbol, so its largest eye is often after the start of the next one.
+    The last symbol of a waveform has no sample at such a phase.
+    """
+    return spb + spb // 2
 
 
 def validate_sampling_phase(spb: int, phase: int) -> None:
@@ -27,7 +38,7 @@ def validate_sampling_phase(spb: int, phase: int) -> None:
     1. spb exact int (bool rejected with TypeError)
     2. spb > 0 (otherwise ValueError)
     3. phase exact int (bool rejected with TypeError)
-    4. 0 <= phase < spb (otherwise ValueError)
+    4. 0 <= phase < sampling_phase_count(spb) (otherwise ValueError)
     """
     if type(spb) is not int:
         raise TypeError(f"spb must be exact int, got {type(spb).__name__}")
@@ -36,8 +47,8 @@ def validate_sampling_phase(spb: int, phase: int) -> None:
 
     if type(phase) is not int:
         raise TypeError(f"phase must be exact int, got {type(phase).__name__}")
-    if not (0 <= phase < spb):
-        raise ValueError(f"phase must satisfy 0 <= phase < spb ({spb}), got {phase}")
+    if not (0 <= phase < sampling_phase_count(spb)):
+        raise ValueError(f"phase must satisfy 0 <= phase < {sampling_phase_count(spb)} for spb {spb}, got {phase}")
 
 
 def symbol_sample_index(symbol_index: int, spb: int, phase: int) -> int:

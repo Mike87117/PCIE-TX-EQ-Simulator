@@ -1,7 +1,7 @@
 # Sampling Phase Contract
 
 Contract ID: `pcie_eq-sampling-phase-v1`  
-Revision: `1.0`
+Revision: `1.1`
 
 Related tracking: Issue #97  
 Design gate: Issue #68  
@@ -17,6 +17,8 @@ This contract exists because the pre-contract code used incompatible reference f
 - NRZ eye metrics built 2-UI traces at symbol boundaries and sampled `center_idx = seg_len // 2`; with `eye_ui == 2`, that is `trace_start + spb`, which is the next symbol's phase 0 rather than the same symbol-local phase used by DFE.
 - NRZ line-eye rendering visually placed x=1 UI at the middle of those symbol-boundary traces.
 - PAM4 already used integer candidate phases `0 .. spb - 1`, but with a separate common-t-center resolver and hysteresis algorithm.
+
+Revision 1.1 (2026-12-24) extends the valid range from `0 <= phase < spb` to `0 <= phase < spb + spb // 2`. A slow channel delays the symbol, and its largest eye is then after the start of the next one. The text below is updated accordingly.
 
 Revision 1.0 defines one coordinate representation. It does not claim PCIe receiver compliance and does not implement a CDR, PLL, timing recovery loop, or fractional interpolation.
 
@@ -74,7 +76,7 @@ phase = integer sample offset from the first sample of that symbol
 Valid range:
 
 ```text
-0 <= phase < spb
+0 <= phase < spb + spb // 2
 ```
 
 Normalized reporting value:
@@ -92,7 +94,7 @@ phase 28 -> 0.87500 UI
 phase 31 -> 0.96875 UI
 ```
 
-`phase == spb` is invalid. It is the next symbol's phase 0, not a valid phase value for the current symbol.
+A phase of `spb` or more is after the end of the symbol, but the sample still belongs to it: `n * spb + phase` is the decision for symbol `n`. The last symbol of a waveform then has no sample and is left out of every result.
 
 ## 5. Exact type and validation contract
 
@@ -108,7 +110,7 @@ For any public sampling-phase validation introduced by Implementation 30B or lat
 
 - exact `int` only;
 - `bool` rejected;
-- must satisfy `0 <= phase < spb`.
+- must satisfy `0 <= phase < spb + spb // 2`.
 
 Error taxonomy:
 
@@ -196,7 +198,7 @@ SPB // 2
 
 until a separately scoped manual-phase or auto-center feature is designed.
 
-> Update 2026-12-24: the NRZ tab now has a manual phase slider and an Auto button. Auto uses `resolve_nrz_sampling_phase()` on the CTLE output, always with `reference_phase = spb // 2`. It follows the candidate set and tie rules of Section 17, but changes the score: Section 17 uses an `eye_height` that ignores the transmitted symbols, and with a low-pass channel and Preset 7 that selects phase 0, where samples still show the previous bit and about half of the decisions are wrong. The score is therefore `2 * percentile(sample * symbol, 5)` over all symbols after warmup. The default phase is still `SPB // 2`. With transmitter jitter enabled, Auto returns the middle of the unbroken phase range whose score is within 2% of the best one, because a flat eye scores almost equally up to its edge. Noise is excluded from the score.
+> Update 2026-12-24: the NRZ tab now has a manual phase slider and an Auto button. Auto uses `resolve_nrz_sampling_phase()` on the CTLE output, always with `reference_phase = spb // 2`. It follows the candidate set and tie rules of Section 17, but changes the score: Section 17 uses an `eye_height` that ignores the transmitted symbols, and with a low-pass channel and Preset 7 that selects phase 0, where samples still show the previous bit and about half of the decisions are wrong. The score is therefore `2 * percentile(sample * symbol, 5)` over all symbols after warmup. The default phase is still `SPB // 2`. With transmitter jitter enabled, Auto returns the middle of the unbroken phase range whose score is within 2% of the best one, because a flat eye scores almost equally up to its edge. Noise is excluded from the score. Since revision 1.1, only the phases with the fewest wrong decisions are candidates, because the percentile ignores the worst 5% of the samples and would sometimes prefer a phase with errors.
 
 30B must not introduce a second hidden NRZ phase resolver.
 
@@ -281,7 +283,7 @@ The following metrics are phase-sensitive and must be derived from these `center
 Rail partition, by the sent symbol of each center sample:
 
 ```text
-sent = symbols[(sampled_starts + spb) // spb]
+sent = symbols[(sampled_starts + spb - sampling_phase) // spb]
 upper = center_samples[sent > 0]
 lower = center_samples[sent < 0]
 ```
@@ -354,7 +356,7 @@ PAM4 shares the same exact phase representation:
 
 ```text
 exact int
-0 <= phase < spb
+0 <= phase < spb + spb // 2
 phase_ui = phase / spb for reporting
 ```
 
@@ -371,6 +373,8 @@ Current PAM4 conceptual resolver remains:
 
 The exact PAM4 regression baseline must remain unchanged in 30B.
 
+Since revision 1.1, only the phases with the fewest wrong decisions are candidates, as for NRZ.
+
 ## 17. Future NRZ auto-center contract
 
 This section freezes the future resolver semantics but does not authorize implementation in 30B.
@@ -378,7 +382,7 @@ This section freezes the future resolver semantics but does not authorize implem
 Candidate set:
 
 ```text
-0 .. spb - 1
+0 .. spb + spb // 2 - 1
 ```
 
 Objective for candidate phase `p`:
@@ -414,7 +418,7 @@ The future resolver must return the same exact integer phase representation and 
 
 For a no-delay waveform, an analytically known best sample phase may be used as a validation oracle.
 
-For a waveform delayed by a known integer sample offset, the phase-dependent opening must move accordingly within the one-symbol candidate domain `0 .. spb - 1`.
+For a waveform delayed by a known integer sample offset, the phase-dependent opening must move accordingly within the candidate domain `0 .. spb + spb // 2 - 1`.
 
 The implementation must not automatically compensate the waveform before scoring. The observed shift in best phase is part of the validation evidence that the resolver is measuring the waveform it receives.
 
@@ -466,11 +470,11 @@ At minimum, production implementation tests must cover all of the following.
 - exact int `spb` accepted when positive;
 - bool `spb` rejected;
 - zero/negative `spb` rejected;
-- exact int boundary phases `0` and `spb - 1` accepted;
+- exact int boundary phases `0` and `spb + spb // 2 - 1` accepted;
 - bool phase rejected;
 - float phase rejected even if integral-valued;
 - negative phase rejected;
-- `phase == spb` rejected;
+- `phase == spb + spb // 2` rejected;
 - no clipping/wrapping.
 
 ### 21.2 Known coordinate cases

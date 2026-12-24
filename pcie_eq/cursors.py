@@ -66,7 +66,7 @@ def tune_dfe_taps(samples, symbols, start, warmup_symbols=20):
     The search starts from the better of the given taps and no DFE, so for these
     samples the result is never worse than either.
     """
-    n = np.arange(max(warmup_symbols, len(start)), len(symbols))
+    n = np.arange(max(warmup_symbols, len(start)), min(len(symbols), len(samples)))
     earlier = np.stack([symbols[n - 1 - i] for i in range(len(start))], axis=1)
 
     def margin(taps):

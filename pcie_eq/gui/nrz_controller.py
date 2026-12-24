@@ -20,7 +20,7 @@ from pcie_eq.auto_tune import auto_dfe_taps, auto_reference_ctle, auto_sampling_
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
-from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
+from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, select_phase_centered_trace_starts
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_nrz_presets
 from pcie_eq.rx_eq import apply_ctle
@@ -339,7 +339,7 @@ class NrzControllerMixin:
             try:
                 if target == "phase":
                     val = float(self.slider_phase["edit"].text())
-                    self.sampling_phase_current = int(np.clip(round(val * SPB), 0, SPB - 1))
+                    self.sampling_phase_current = int(np.clip(round(val * SPB), 0, sampling_phase_count(SPB) - 1))
                 elif target == "ctle":
                     val = float(self.slider_ctle["edit"].text())
                     self.ctle_boost_current = float(np.clip(val, 0.0, 1.0))

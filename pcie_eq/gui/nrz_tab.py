@@ -19,6 +19,7 @@ from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
+from pcie_eq.sampling import sampling_phase_count
 
 __all__ = ["build_nrz_tab"]
 
@@ -216,12 +217,16 @@ def build_nrz_tab(owner):
     rx_button_layout.addWidget(owner.btn_auto_dfe)
     rx_layout.addLayout(rx_button_layout)
 
-    owner.slider_phase = owner.make_slider("Sample Phase (UI)", 0, SPB - 1, owner.sampling_phase_current)
-    owner.slider_phase["slider"].setToolTip("When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.")
+    owner.slider_phase = owner.make_slider("Sample Phase (UI)", 0, sampling_phase_count(SPB) - 1, owner.sampling_phase_current)
+    owner.slider_phase["slider"].setToolTip(
+        "When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.\n"
+        "A slow channel delays the bit, so the best time can be above 1, after the next bit has started."
+    )
     owner.btn_auto_phase = QPushButton("Auto")
     owner.btn_auto_phase.setFixedSize(60, 24)
     owner.btn_auto_phase.setToolTip(
         "Find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "Phases with more wrong bits than others are ruled out first.\n"
         "Noise is left out, because it is equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
         "Press again after changing other settings. Use Auto DFE afterwards, because its taps depend on the phase."
     )
@@ -232,7 +237,7 @@ def build_nrz_tab(owner):
     owner.slider_dfe2 = owner.make_slider("DFE Tap 2", -500, 500, int(owner.dfe_tap2_current * 1000))
     owner.slider_dfe3 = owner.make_slider("DFE Tap 3", -500, 500, int(owner.dfe_tap3_current * 1000))
 
-    owner.slider_phase["edit"].set_range(0.0, (SPB - 1) / SPB, 3)
+    owner.slider_phase["edit"].set_range(0.0, (sampling_phase_count(SPB) - 1) / SPB, 3)
     owner.slider_ctle["edit"].set_range(0.0, 1.0, 3)
     owner.slider_dfe1["edit"].set_range(-0.5, 0.5, 3)
     owner.slider_dfe2["edit"].set_range(-0.5, 0.5, 3)

@@ -51,14 +51,11 @@ def apply_dfe(ctle_wave, taps, spb, sampling_phase):
     """
     validate_sampling_phase(spb, sampling_phase)
 
-    num_symbols = len(ctle_wave) // spb
+    # A phase after the end of the symbol leaves no sample for the last one.
+    num_symbols = min(len(ctle_wave) // spb, len(ctle_wave[sampling_phase::spb]))
     samples = np.zeros(num_symbols)
     for i in range(num_symbols):
-        idx = symbol_sample_index(i, spb, sampling_phase)
-        if idx < len(ctle_wave):
-            samples[i] = ctle_wave[idx]
-        else:
-            samples[i] = ctle_wave[-1]
+        samples[i] = ctle_wave[symbol_sample_index(i, spb, sampling_phase)]
 
     decisions = np.zeros(num_symbols)
     corrected_samples = np.zeros(num_symbols)

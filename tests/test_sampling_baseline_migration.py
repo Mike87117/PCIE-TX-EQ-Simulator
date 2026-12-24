@@ -75,7 +75,7 @@ def test_boundary_phase_goldens():
     with pytest.raises(ValueError, match="phase must satisfy"):
         calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=-1)
     with pytest.raises(ValueError, match="phase must satisfy"):
-        calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=4)
+        calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=6)
     with pytest.raises(TypeError, match="phase must be exact int"):
         calculate_nrz_eye_metrics(wave, eye_ui=2, spb=spb, sampling_phase=True)
     with pytest.raises(TypeError, match="phase must be exact int"):

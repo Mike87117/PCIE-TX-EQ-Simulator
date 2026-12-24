@@ -109,7 +109,7 @@ def _change_everything(win, tmp_path):
     win.channel_menu.delay_row["slider"].setValue(21)
     win.slider_noise["slider"].setValue(29)
     win.slider_jitter["slider"].setValue(17)
-    win.slider_phase["slider"].setValue(23)
+    win.slider_phase["slider"].setValue(47)
     win.slider_ctle["slider"].setValue(350)
     win.ctle_menu.combo.setCurrentIndex(1)
     win.ctle_menu.adc_row["slider"].setValue(-10)

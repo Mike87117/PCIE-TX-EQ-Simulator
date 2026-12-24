@@ -151,7 +151,8 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
         clean_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
         tolerance=JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0,
     )
-    symbols = np.asarray(config.symbols, dtype=float)
+    # A phase after the end of the symbol leaves no sample for the last one.
+    symbols = np.asarray(config.symbols, dtype=float)[:len(clean_ctle[phase::config.spb])]
     ch_samples, clean_ch_samples, ctle_samples, clean_ctle_samples = (
         wave[phase::config.spb][:symbols.size] for wave in (ch_wave, clean_ch, ctle_wave, clean_ctle)
     )

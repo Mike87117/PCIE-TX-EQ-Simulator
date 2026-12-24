@@ -368,7 +368,7 @@ class Pam4ControllerMixin:
             "- Metrics: De-emphasis, Preshoot 1, Preshoot 2, Boost.\n\n"
             "Eye Modes:\n"
             "- Raw Eye: Superimposes traces directly.\n"
-            "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
+            "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening among the phases with the fewest wrong symbols, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
             "Receiver EQ:\n"
             "- CTLE raises high frequencies, and the noise with them.\n"
             "- DFE subtracts what the last three decided levels add to the current symbol. "
@@ -544,9 +544,7 @@ class Pam4ControllerMixin:
     def update_pam4_eye_centered(self, wave):
         seg_len = EYE_UI * SPB
         half_seg = seg_len // 2
-        phase = int(np.clip(self.pam4_t_center_phase, 0, SPB - 1))
-
-        center_positions = np.arange(20 * SPB + phase, len(wave), SPB, dtype=int)
+        center_positions = np.arange(20 * SPB + self.pam4_t_center_phase, len(wave), SPB, dtype=int)
         trace_starts = center_positions - half_seg
         self.draw_pam4_eye(wave, trace_starts[
             (trace_starts >= 0) & (trace_starts + seg_len <= len(wave))
@@ -654,6 +652,10 @@ class Pam4ControllerMixin:
         )
         set_item(0, 2, "CH:", self.pam4_channel_menu.describe(self.pam4_alpha_current))
         set_item(0, 3, "tC:", f"{t_center_ui:.3f} UI")
+        self.pam4_status_items[(0, 3)][1].setToolTip(
+            "Common sampling time of all three eyes, from the start of the symbol.\n"
+            "Above 1 UI, the channel delays the symbol so much that the largest eye comes after its end."
+        )
 
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")
         set_item(1, 1, "U/M/L:", f"{self.pam4_eye_metrics['upper_eye']:.3f} / {self.pam4_eye_metrics['middle_eye']:.3f} / {self.pam4_eye_metrics['lower_eye']:.3f}")
