@@ -44,9 +44,8 @@ __all__ = [
 
 # Density eye rendering is not implemented; line eye rendering is always used.
 
-np.random.seed(7)
-bits = generate_random_nrz_bits(BIT_COUNT)
-symbols = 2 * bits - 1
+# Every window starts from the same patterns and never touches the NumPy global RNG.
+INITIAL_PATTERN_SEED = 7
 
 
 # =========================
@@ -65,7 +64,9 @@ class PCIeTxEqSimulator(
         self.setWindowTitle("PCIe TX/RX EQ Teaching Simulator")
         self.resize(1200, 850)
 
-        initialize_window_state(self, bits, symbols)
+        self.pattern_rng = np.random.RandomState(INITIAL_PATTERN_SEED)
+        initial_bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
+        initialize_window_state(self, initial_bits, 2 * initial_bits - 1)
 
         self.init_ui()
         self.full_refresh()

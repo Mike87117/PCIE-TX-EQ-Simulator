@@ -9,7 +9,7 @@ Verifies:
 5. bits and symbols are copied (.copy()), not referenced as aliases.
 6. cm1_current and cp1_current match db_to_taps(1.5, -3.5).
 7. QElapsedTimer instance created and started.
-8. pam4_symbols_from_random(PAM4_SYMBOL_COUNT) called exactly once and assigned by identity.
+8. pam4_symbols_from_random(PAM4_SYMBOL_COUNT, rng=window.pattern_rng) called exactly once and assigned by identity.
 """
 
 import ast
@@ -142,6 +142,7 @@ def test_initialize_window_state_values_and_copies():
         pass
 
     dummy = DummyWindow()
+    dummy.pattern_rng = np.random.RandomState(0)
     test_bits = np.array([1, 0, 1, 1, 0], dtype=int)
     test_symbols = np.array([1, -1, 1, 1, -1], dtype=float)
 
@@ -151,7 +152,7 @@ def test_initialize_window_state_values_and_copies():
 
         window_state.initialize_window_state(dummy, test_bits, test_symbols)
 
-        mock_rand.assert_called_once_with(PAM4_SYMBOL_COUNT)
+        mock_rand.assert_called_once_with(PAM4_SYMBOL_COUNT, rng=dummy.pattern_rng)
 
     assert dummy.syncing_ui is False
     assert dummy.control_mode == "db"

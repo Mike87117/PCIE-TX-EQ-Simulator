@@ -50,7 +50,7 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     window.pam4_eye_mode = "raw"
     window.pam4_t_center_phase = SPB // 2
     window.pam4_t_center_score = 0.0
-    window.pam4_symbols = pam4_symbols_from_random(PAM4_SYMBOL_COUNT)
+    window.pam4_symbols = pam4_symbols_from_random(PAM4_SYMBOL_COUNT, rng=window.pattern_rng)
     window.pam4_eye_metrics = {
         "upper_eye": 0.0,
         "middle_eye": 0.0,

@@ -162,7 +162,7 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.pam4_symbols = pam4_symbols_from_random(PAM4_SYMBOL_COUNT)
+            self.pam4_symbols = pam4_symbols_from_random(PAM4_SYMBOL_COUNT, rng=self.pattern_rng)
             self.pam4_redraw_all()
 
     def on_pam4_reset_eq(self):
@@ -231,7 +231,8 @@ class Pam4ControllerMixin:
             cm1=self.pam4_cm1_current,
             cp1=self.pam4_cp1_current,
             channel_alpha=self.pam4_alpha_current,
-            old_phase=self.pam4_t_center_phase,
+            # Fixed reference, not the previous result: equal settings must give equal output.
+            old_phase=SPB // 2,
             eye_ui=EYE_UI,
         )
         res = run_simulation(config)
@@ -330,12 +331,12 @@ class Pam4ControllerMixin:
 
     def estimate_pam4_common_t_center_phase(self, wave):
         return estimate_pam4_common_t_center_phase(
-            wave, self.pam4_symbols, old_phase=self.pam4_t_center_phase, spb=SPB
+            wave, self.pam4_symbols, old_phase=SPB // 2, spb=SPB
         )
 
     def update_pam4_eye_metrics(self, wave):
         best_phase, best_score, metrics = calculate_pam4_eye_metrics(
-            wave, self.pam4_symbols, old_phase=self.pam4_t_center_phase, spb=SPB
+            wave, self.pam4_symbols, old_phase=SPB // 2, spb=SPB
         )
         self.pam4_t_center_phase = int(best_phase)
         self.pam4_t_center_score = float(best_score)
