@@ -4,9 +4,17 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QScrollArea, QSplitter, QStyle, QVBoxLayout, QWidget
 
-__all__ = ["add_wave_legend", "arrange_tab"]
+__all__ = ["add_wave_legend", "arrange_tab", "make_compact"]
 
 CONTROLS_WIDTH = 440
+# Room for the longest status text in its smallest size. The controls give way first.
+RESULTS_MIN_WIDTH = 571
+
+
+def make_compact(layout):
+    """Reduce the space between rows, so that all controls fit on a 720 pixel high screen."""
+    layout.setContentsMargins(9, 4, 9, 4)
+    layout.setSpacing(4)
 
 
 def arrange_tab(tab, wave_plot, eye_plot, status_panel, controls):
@@ -26,6 +34,7 @@ def arrange_tab(tab, wave_plot, eye_plot, status_panel, controls):
     )
 
     results = QWidget()
+    results.setMinimumWidth(RESULTS_MIN_WIDTH)
     column = QVBoxLayout(results)
     column.setContentsMargins(0, 0, 0, 0)
     column.addWidget(wave_plot, stretch=2)
@@ -45,6 +54,8 @@ def arrange_tab(tab, wave_plot, eye_plot, status_panel, controls):
 
 def add_wave_legend(plot, tx_curve, channel_curve, rx_curve):
     """Name the curves of a waveform plot. The receiver curve is listed only while it is drawn."""
+    # A centered title would touch the legend in a narrow window.
+    plot.setTitle(plot.plotItem.titleLabel.text, justify="left")
     legend = pg.LegendItem(colCount=3)
     # In the title row, where it cannot cover the curves.
     legend.setParentItem(plot.plotItem)

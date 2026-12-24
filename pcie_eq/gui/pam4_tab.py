@@ -6,7 +6,7 @@ validators, and connects UI signals to handlers on owner.
 """
 
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout, QFrame
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout
 )
 from PyQt5.QtCore import Qt
 import pyqtgraph as pg
@@ -14,7 +14,8 @@ import pyqtgraph as pg
 from pcie_eq.gui.channel_menu import PAM4_RATES, ChannelMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
-from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab
+from pcie_eq.gui.status_panel import StatusPanel
+from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab, make_compact
 
 __all__ = ["build_pam4_tab"]
 
@@ -61,48 +62,22 @@ def build_pam4_tab(owner):
         curve.setClipToView(True)
 
     # Status Panel
-    owner.pam4_status_panel = QFrame()
-    owner.pam4_status_panel.setMinimumHeight(90)
-    owner.pam4_status_panel.setMaximumHeight(110)
-    owner.pam4_status_panel.setStyleSheet("""
-        QFrame {
-            border: 1px solid #c0c0c0;
-            border-radius: 4px;
-            background-color: #f9f9f9;
-        }
-    """)
-
-    owner.pam4_status_layout = QGridLayout(owner.pam4_status_panel)
-    owner.pam4_status_layout.setContentsMargins(8, 4, 8, 4)
-    owner.pam4_status_layout.setSpacing(4)
-    owner.pam4_status_layout.setHorizontalSpacing(12)
-    owner.pam4_status_items = {}
-
-    for r in range(2):
-        for c in range(4):
-            container = QWidget()
-            hlay = QHBoxLayout(container)
-            hlay.setContentsMargins(0, 0, 0, 0)
-            hlay.setSpacing(4)
-            lbl = QLabel()
-            lbl.setStyleSheet("font-size: 13px; color: #555; border: none; background: transparent;")
-            val = QLabel()
-            val.setStyleSheet("font-size: 16px; font-weight: bold; color: #111; border: none; background: transparent;")
-            hlay.addWidget(lbl)
-            hlay.addWidget(val)
-            hlay.addStretch()
-            owner.pam4_status_layout.addWidget(container, r, c)
-            owner.pam4_status_items[(r, c)] = (lbl, val)
+    owner.pam4_status_panel = StatusPanel()
+    owner.pam4_status_layout = owner.pam4_status_panel.layout()
+    owner.pam4_status_items = owner.pam4_status_panel.items
 
     # Controls
     controls = QWidget()
     controls_layout = QVBoxLayout(controls)
+    make_compact(controls_layout)
     tx_group = QGroupBox("TX EQ / Channel")
     rx_group = QGroupBox("RX EQ")
     tx_group.setStyleSheet(GROUP_BOX_STYLE)
     rx_group.setStyleSheet(GROUP_BOX_STYLE)
     tx_layout = QVBoxLayout(tx_group)
     rx_layout = QVBoxLayout(rx_group)
+    make_compact(tx_layout)
+    make_compact(rx_layout)
 
     # Control Layout
     control_layout = QGridLayout()

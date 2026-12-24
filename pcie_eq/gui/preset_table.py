@@ -5,6 +5,7 @@ from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import QAbstractItemView, QDialog, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout
 
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.preset_compare import best_preset
 
 __all__ = ["PresetTable"]
@@ -63,7 +64,7 @@ class PresetTable(QDialog):
         layout.addWidget(self.summary)
         layout.addWidget(self.table)
         layout.addWidget(note)
-        self.resize(760, 520)
+        resize_within_screen(self, 760, 520, main_window.screen())
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)

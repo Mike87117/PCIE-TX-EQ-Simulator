@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import QDialog, QLabel, QVBoxLayout
 
 from pcie_eq.channel_response import measure_channel_response
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.screen_fit import resize_within_screen
 
 __all__ = ["ChannelChart"]
 
@@ -30,7 +31,7 @@ class ChannelChart(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self.resize(760, 820)
+        resize_within_screen(self, 760, 820, parent.window().screen())
 
         self.summary = QLabel()
         self.impulse_plot = pg.PlotWidget(title="Impulse Response")

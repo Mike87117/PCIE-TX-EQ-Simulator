@@ -6,7 +6,7 @@ and connects UI signals to handlers on owner.
 """
 
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout, QFrame
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout
 )
 from PyQt5.QtCore import Qt
 import pyqtgraph as pg
@@ -15,7 +15,8 @@ from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
-from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab
+from pcie_eq.gui.status_panel import StatusPanel
+from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab, make_compact
 
 __all__ = ["build_nrz_tab"]
 
@@ -58,42 +59,14 @@ def build_nrz_tab(owner):
     owner.rx_curve.setClipToView(True)
 
     # Status Panel
-    owner.status_panel = QFrame()
-    owner.status_panel.setMinimumHeight(90)
-    owner.status_panel.setMaximumHeight(110)
-    owner.status_panel.setStyleSheet("""
-        QFrame {
-            border: 1px solid #c0c0c0;
-            border-radius: 4px;
-            background-color: #f9f9f9;
-        }
-    """)
-
-    owner.status_layout = QGridLayout(owner.status_panel)
-    owner.status_layout.setContentsMargins(8, 4, 8, 4)
-    owner.status_layout.setSpacing(4)
-    owner.status_layout.setHorizontalSpacing(12)
-    owner.status_items = {}
-
-    for r in range(2):
-        for c in range(4):
-            container = QWidget()
-            hlay = QHBoxLayout(container)
-            hlay.setContentsMargins(0, 0, 0, 0)
-            hlay.setSpacing(4)
-            lbl = QLabel()
-            lbl.setStyleSheet("font-size: 13px; color: #555; border: none; background: transparent;")
-            val = QLabel()
-            val.setStyleSheet("font-size: 16px; font-weight: bold; color: #111; border: none; background: transparent;")
-            hlay.addWidget(lbl)
-            hlay.addWidget(val)
-            hlay.addStretch()
-            owner.status_layout.addWidget(container, r, c)
-            owner.status_items[(r, c)] = (lbl, val)
+    owner.status_panel = StatusPanel()
+    owner.status_layout = owner.status_panel.layout()
+    owner.status_items = owner.status_panel.items
 
     # Controls
     controls = QWidget()
     controls_layout = QVBoxLayout(controls)
+    make_compact(controls_layout)
 
     control_layout = QGridLayout()
     preset_label = QLabel("PCIe Preset")
@@ -147,6 +120,8 @@ def build_nrz_tab(owner):
 
     tx_layout = QVBoxLayout(tx_group)
     rx_layout = QVBoxLayout(rx_group)
+    make_compact(tx_layout)
+    make_compact(rx_layout)
 
     owner.slider_cm1 = owner.make_slider(
         "C-1", -300, 0, int(owner.cm1_current * 1000)
