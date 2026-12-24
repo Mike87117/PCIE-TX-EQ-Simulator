@@ -12,19 +12,23 @@ import os
 import numpy as np
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE
+from pcie_eq.gui.channel_menu import (
+    CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
+)
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
-from pcie_eq.touchstone import MAX_POINTS, check_s21, s21_to_impulse
+from pcie_eq.touchstone import MAX_POINTS, PORT_PAIRS, s21_to_impulse
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
 
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 5
-# Two S-parameter files with the most points need about 5 MB.
-MAX_FILE_BYTES = 10_000_000
+VERSION = 6
+# The model name of version 5, which had only two-port files.
+TOUCHSTONE_V5 = "S-parameters (.s2p)"
+# Two four-port files with the most points need about 9 MB.
+MAX_FILE_BYTES = 20_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
 # Symbols are stored as the digits 0 to 3, from the lowest level to the highest.
@@ -127,10 +131,16 @@ def _s_parameters(value, name):
     stored = _section({
         "file_name": lambda text, _: _plain(text, 255),
         "frequency_hz": _number_list(0.0, 1e13),
-        "s21_real": _number_list(-2.0, 2.0),
-        "s21_imag": _number_list(-2.0, 2.0),
+        "port_pairs": lambda pairs, field: None if pairs is None else _choice(*PORT_PAIRS)(pairs, field),
+        "curves": lambda curves, _: curves,
     })(value, name)
-    if not len(stored["frequency_hz"]) == len(stored["s21_real"]) == len(stored["s21_imag"]):
+    count = 1 if stored["port_pairs"] is None else 2
+    if type(stored["curves"]) is not list or len(stored["curves"]) != count:
+        raise ValueError(f"{name}.curves must be a list of {count}.")
+    check = _section({"real": _number_list(-2.0, 2.0), "imag": _number_list(-2.0, 2.0)})
+    stored["curves"] = [check(curve, f"{name}.curves[{i}]") for i, curve in enumerate(stored["curves"])]
+    size = len(stored["frequency_hz"])
+    if any(len(part) != size for curve in stored["curves"] for part in curve.values()):
         raise ValueError(f"The lists in {name} must have equal lengths.")
     return stored
 
@@ -151,8 +161,7 @@ def _channel(rates):
         stored = channel["s_parameters"]
         if stored is not None:
             try:
-                data = check_s21(stored["frequency_hz"], np.array(stored["s21_real"]) + 1j * np.array(stored["s21_imag"]))
-                s21_to_impulse(data, rates[channel["data_rate"]], SPB)
+                s21_to_impulse(stored_s21(stored), rates[channel["data_rate"]], SPB)
             except ValueError as error:
                 raise ValueError(f"{name}.s_parameters: {error}") from None
         return channel
@@ -211,13 +220,16 @@ def check_settings(data, window):
     if data["version"] < 4 and type(data.get("pam4")) is dict:
         receiver = {"rx_view": RX_VIEWS[0], "ctle_boost": 0.0, "dfe_taps": [0.0, 0.0, 0.0]}
         data = {**data, "pam4": {**data["pam4"], **receiver}}
-    # S-parameter channels were added in version 5.
-    if data["version"] < 5:
-        for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
-            tab = data.get(section)
-            if type(tab) is dict and type(tab.get("channel")) is dict:
-                channel = {**tab["channel"], "data_rate": rate, "s_parameters": None}
-                data = {**data, section: {**tab, "channel": channel}}
+    # S-parameter channels were added in version 5, and four-port files in version 6.
+    for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
+        tab = data.get(section)
+        if type(tab) is dict and type(tab.get("channel")) is dict:
+            channel = dict(tab["channel"])
+            if data["version"] < 5:
+                channel.update(data_rate=rate, s_parameters=None)
+            if data["version"] == 5:
+                _upgrade_version_5(channel)
+            data = {**data, section: {**tab, "channel": channel}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -230,6 +242,16 @@ def check_settings(data, window):
         taps = pam4["c_minus2"], pam4["c_minus1"], pam4["c_plus1"]
         _check_preset("pam4", pam4["preset"], taps, PCIE_GEN6_PRESET_TAP_TABLE[pam4["preset"]])
     return settings
+
+
+def _upgrade_version_5(channel):
+    if channel.get("model") == TOUCHSTONE_V5:
+        channel["model"] = TOUCHSTONE
+    stored = channel.get("s_parameters")
+    if type(stored) is dict and "s21_real" in stored and "s21_imag" in stored:
+        curve = {"real": stored["s21_real"], "imag": stored["s21_imag"]}
+        others = {key: value for key, value in stored.items() if key not in ("s21_real", "s21_imag")}
+        channel["s_parameters"] = {**others, "port_pairs": None, "curves": [curve]}
 
 
 def _check_preset(section, preset, taps, expected):
@@ -347,7 +369,7 @@ class SettingsFileMixin:
     def load_settings(self, path):
         """Load a settings file. On failure nothing changes and OSError or ValueError is raised."""
         if os.path.getsize(path) > MAX_FILE_BYTES:
-            raise ValueError("The file is larger than 10 MB.")
+            raise ValueError("The file is larger than 20 MB.")
         try:
             with open(path, encoding="utf-8-sig") as file:
                 data = json.load(file)

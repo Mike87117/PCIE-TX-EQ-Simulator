@@ -20,18 +20,18 @@ from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
 from pcie_eq.impulse_csv import load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
-from pcie_eq.touchstone import FULL_STOP, check_s21, load_touchstone, s21_to_impulse
+from pcie_eq.touchstone import FULL_STOP, PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 __all__ = [
     "LOWPASS", "LOSSLESS", "REFLECTION", "CUSTOM", "TOUCHSTONE", "NRZ_RATES", "PAM4_RATES",
-    "ChannelMenu", "build_reflection_channel",
+    "ChannelMenu", "build_reflection_channel", "stored_s21",
 ]
 
 LOWPASS = "Low-pass"
 LOSSLESS = "Lossless"
 REFLECTION = "Low-pass + Reflection"
 CUSTOM = "Custom Impulse (CSV)"
-TOUCHSTONE = "S-parameters (.s2p)"
+TOUCHSTONE = "S-parameters (.s2p, .s4p)"
 
 # Data rates and their symbols per second. PAM4 sends two bits with each symbol.
 NRZ_RATES = {"2.5 GT/s": 2.5e9, "5 GT/s": 5e9, "8 GT/s": 8e9, "16 GT/s": 16e9, "32 GT/s": 32e9}
@@ -57,6 +57,12 @@ def build_reflection_channel(alpha, strength, delay_samples):
         values[k + delay_samples] += strength * value
     source = ImpulseSourceConfig(source_type="user_defined", length=None, amplitude=None, values=tuple(values))
     return ChannelConfig(mode="impulse_response", impulse_source=source)
+
+
+def stored_s21(stored):
+    """Return the S21Data of checked "s_parameters" settings, or raise ValueError."""
+    curves = (np.array(curve["real"]) + 1j * np.array(curve["imag"]) for curve in stored["curves"])
+    return check_s21(stored["frequency_hz"], *curves, port_pairs=stored["port_pairs"])
 
 
 class ChannelMenu(QWidget):
@@ -135,26 +141,45 @@ class ChannelMenu(QWidget):
             row["edit"].editingFinished.connect(lambda row=row, scale=scale: self._on_edit(row, scale))
 
     def _build_s21_row(self):
-        self.s21_button = QPushButton("Load .s2p...")
+        self.s21_button = QPushButton("Load S-params...")
         self.s21_button.setFixedWidth(120)
         self.s21_button.setToolTip(
-            "Two-port Touchstone file. S21 is used: the signal goes from port 1 to port 2.\n"
+            "Touchstone file. A .s2p file is used from port 1 to port 2 (S21).\n"
+            "A .s4p file is used as a differential pair (SDD21).\n"
             "The source and the load are matched to the file's reference resistance."
         )
-        self.s21_button.clicked.connect(self._choose_s2p)
+        self.s21_button.clicked.connect(self._choose_sparameters)
         self.rate_combo = QComboBox()
         self.rate_combo.addItems(self._rates)
         self.rate_combo.setCurrentText(next(rate for rate in DEFAULT_RATES if rate in self._rates))
         self.rate_combo.setToolTip("The data rate sets how much of the file's loss the signal sees.")
-        self._used_rate = self.rate
-        self.rate_combo.currentIndexChanged.connect(self._on_rate_changed)
+        self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
         self.s21_label = QLabel()
-        self.s21_row = QWidget()
-        row = QHBoxLayout(self.s21_row)
-        row.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
         row.addWidget(self.s21_button)
         row.addWidget(self.rate_combo)
         row.addWidget(self.s21_label, stretch=1)
+
+        self.pairs_combo = QComboBox()
+        self.pairs_combo.addItems(PORT_PAIRS)
+        self.pairs_combo.setToolTip(
+            "Which input port leads to which output port, first the positive line and then the negative line.\n"
+            "It is found from the losses when a file is loaded. Change it if your file is numbered differently."
+        )
+        self.pairs_combo.currentIndexChanged.connect(self._on_s21_option_changed)
+        pairs_label = QLabel("Port Pairs")
+        pairs_label.setFixedWidth(120)
+        self.pairs_row = QWidget()
+        pairs = QHBoxLayout(self.pairs_row)
+        pairs.setContentsMargins(0, 0, 0, 0)
+        pairs.addWidget(pairs_label)
+        pairs.addWidget(self.pairs_combo, stretch=1)
+
+        self.s21_row = QWidget()
+        rows = QVBoxLayout(self.s21_row)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.addLayout(row)
+        rows.addWidget(self.pairs_row)
         return self.s21_row
 
     @property
@@ -202,7 +227,7 @@ class ChannelMenu(QWidget):
         if self.model == CUSTOM and self._custom_channel is not None:
             return "Custom CSV"
         if self.model == TOUCHSTONE and self._s21_channel is not None:
-            return f"S2P, {self.rate}"
+            return f"{'S4P' if self._s21.port_pairs else 'S2P'}, {self.rate}"
         return f"{alpha:.3f}"
 
     def active_config(self, alpha):
@@ -241,7 +266,7 @@ class ChannelMenu(QWidget):
         self.file_label.setText(f"{shown} ({details})")
         self.file_label.setToolTip(f"{origin}\n{details}")
 
-    def load_s2p(self, path):
+    def load_sparameters(self, path):
         """Load an S-parameter file. On failure the current one is kept and the error is raised."""
         self._set_s21(load_touchstone(path), os.path.basename(path), path)
         self._on_changed()
@@ -252,6 +277,7 @@ class ChannelMenu(QWidget):
             self._s21 = self._s21_channel = None
             self._s21_name = self._s21_origin = ""
             self._used_rate = self.rate
+            self.pairs_row.hide()
             self.s21_label.setText("No file loaded. Using Low-pass.")
             self.s21_label.setToolTip("")
             return
@@ -259,10 +285,14 @@ class ChannelMenu(QWidget):
         channel = ChannelConfig(mode="impulse_response", impulse_source=s21_to_impulse(data, symbol_rate, SPB))
         self._s21, self._s21_name, self._s21_origin, self._s21_channel = data, name, origin, channel
         self._used_rate = self.rate
+        self.pairs_row.setVisible(data.port_pairs is not None)
+        if data.port_pairs is not None:
+            self._select_silently(self.pairs_combo, data.port_pairs)
 
         nyquist, first, last = symbol_rate / 2, data.frequency_hz[0], data.frequency_hz[-1]
         details = f"{data.loss_db(nyquist):.1f} dB at {nyquist / 1e9:g} GHz"
-        tip = f"{origin}\nLoss {details}\n{data.frequency_hz.size} points, {first / 1e9:.4g} to {last / 1e9:.4g} GHz"
+        kind = f"SDD21, {data.port_pairs}" if data.port_pairs else "S21"
+        tip = f"{origin}\n{kind}\nLoss {details}\n{data.frequency_hz.size} points, {first / 1e9:.4g} to {last / 1e9:.4g} GHz"
         if last < FULL_STOP * symbol_rate:
             details += ", limited data"
             tip += (
@@ -273,22 +303,30 @@ class ChannelMenu(QWidget):
         self.s21_label.setText(f"{shown} ({details})")
         self.s21_label.setToolTip(tip)
 
-    def _on_rate_changed(self):
+    def _on_s21_option_changed(self):
+        """Use the loaded file with the selected data rate and port pairs, or go back to the previous ones."""
+        data = self._s21
         try:
-            self._set_s21(self._s21, self._s21_name, self._s21_origin)
+            if data is not None and data.port_pairs is not None:
+                data = check_s21(data.frequency_hz, *data.curves, port_pairs=self.pairs_combo.currentText())
+            self._set_s21(data, self._s21_name, self._s21_origin)
         except ValueError as error:
             wanted = self.rate
-            self._select_rate(self._used_rate)
-            QMessageBox.warning(self, "Data Rate", f"{self._s21_name} cannot be used at {wanted}.\n\n{error}")
+            if self._s21.port_pairs is not None:
+                wanted += f" with the port pairs {self.pairs_combo.currentText()}"
+                self._select_silently(self.pairs_combo, self._s21.port_pairs)
+            self._select_silently(self.rate_combo, self._used_rate)
+            QMessageBox.warning(self, "S-parameters", f"{self._s21_name} cannot be used at {wanted}.\n\n{error}")
             return
         self._on_changed()
 
-    def _select_rate(self, rate):
-        self.rate_combo.blockSignals(True)
+    @staticmethod
+    def _select_silently(combo, text):
+        combo.blockSignals(True)
         try:
-            self.rate_combo.setCurrentText(rate)
+            combo.setCurrentText(text)
         finally:
-            self.rate_combo.blockSignals(False)
+            combo.blockSignals(False)
 
     def settings(self):
         """Return the menu's settings as JSON-ready values, including the loaded files' data."""
@@ -305,8 +343,8 @@ class ChannelMenu(QWidget):
             s_parameters = {
                 "file_name": self._s21_name,
                 "frequency_hz": self._s21.frequency_hz.tolist(),
-                "s21_real": self._s21.s21.real.tolist(),
-                "s21_imag": self._s21.s21.imag.tolist(),
+                "port_pairs": self._s21.port_pairs,
+                "curves": [{"real": c.real.tolist(), "imag": c.imag.tolist()} for c in self._s21.curves],
             }
         return {
             "model": self.model,
@@ -328,13 +366,12 @@ class ChannelMenu(QWidget):
                 impulse_zero_index=impulse["zero_index"], values=impulse["values"],
             )
             self._set_custom(source, impulse["file_name"], f"{impulse['file_name']} (from a settings file)")
-        self._select_rate(settings["data_rate"])
+        self._select_silently(self.rate_combo, settings["data_rate"])
         stored = settings["s_parameters"]
         if stored is None:
             self._set_s21(None, "", "")
         else:
-            data = check_s21(stored["frequency_hz"], np.array(stored["s21_real"]) + 1j * np.array(stored["s21_imag"]))
-            self._set_s21(data, stored["file_name"], f"{stored['file_name']} (from a settings file)")
+            self._set_s21(stored_s21(stored), stored["file_name"], f"{stored['file_name']} (from a settings file)")
         self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
         self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
         self.combo.setCurrentText(settings["model"])
@@ -343,8 +380,8 @@ class ChannelMenu(QWidget):
     def _choose_csv(self):
         self._choose_file("Load Impulse Response", "CSV files (*.csv *.txt);;All files (*)", self.load_csv)
 
-    def _choose_s2p(self):
-        self._choose_file("Load S-parameters", "Touchstone files (*.s2p *.ts);;All files (*)", self.load_s2p)
+    def _choose_sparameters(self):
+        self._choose_file("Load S-parameters", "Touchstone files (*.s2p *.s4p *.ts);;All files (*)", self.load_sparameters)
 
     def _choose_file(self, title, file_filter, load):
         path, _ = QFileDialog.getOpenFileName(self, title, "", file_filter)
