@@ -335,9 +335,9 @@ def test_nrz_pipeline_same_phase_forwarding_spy(monkeypatch):
     orig_run_rx = pipeline_module.run_rx_pipeline
     orig_calc_metrics = pipeline_module.calculate_nrz_eye_metrics
 
-    def spy_run_rx(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase):
+    def spy_run_rx(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase, **others):
         rx_spy_phases.append(sampling_phase)
-        return orig_run_rx(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase)
+        return orig_run_rx(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase, **others)
 
     def spy_calc_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_phase=None, symbols=None):
         metric_spy_phases.append(sampling_phase)

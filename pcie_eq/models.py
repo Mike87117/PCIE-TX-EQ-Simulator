@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from pcie_eq.channel_config import ChannelConfig
+from pcie_eq.reference_ctle import ReferenceCtle
 
 __all__ = [
     "NrzSimulationConfig",
@@ -34,6 +35,8 @@ class NrzSimulationConfig:
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
     impairment_seed: int = 0
+    # None uses the simplified CTLE with ctle_gain and ctle_alpha; otherwise these two are ignored.
+    reference_ctle: ReferenceCtle | None = None
 
 
 @dataclass
@@ -57,6 +60,8 @@ class Pam4SimulationConfig:
     ctle_alpha: float = 0.08
     # Each tap is the part of an earlier symbol's level (-1 to 1) that is subtracted.
     dfe_taps: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
+    # None uses the simplified CTLE with ctle_gain and ctle_alpha; otherwise these two are ignored.
+    reference_ctle: ReferenceCtle | None = None
 
 
 @dataclass

@@ -16,13 +16,14 @@ from pcie_eq.tx_eq import (
     resolve_nrz_preset,
     calc_levels,
 )
-from pcie_eq.auto_tune import auto_dfe_taps, auto_sampling_phase
+from pcie_eq.auto_tune import auto_dfe_taps, auto_reference_ctle, auto_sampling_phase
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_nrz_presets
+from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.gui.constants import (
     BIT_COUNT,
@@ -68,6 +69,7 @@ class NrzControllerMixin:
         # RX UI Sync
         self.set_slider_value_silent(self.slider_phase["slider"], self.sampling_phase_current)
         self.set_slider_value_silent(self.slider_ctle["slider"], int(self.ctle_boost_current * 1000))
+        self.ctle_menu.sync()
         self.set_slider_value_silent(self.slider_dfe1["slider"], int(self.dfe_tap1_current * 1000))
         self.set_slider_value_silent(self.slider_dfe2["slider"], int(self.dfe_tap2_current * 1000))
         self.set_slider_value_silent(self.slider_dfe3["slider"], int(self.dfe_tap3_current * 1000))
@@ -271,13 +273,14 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.ctle_menu.sync()  # The data rate may have changed.
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
             else:
                 self.redraw_all()
 
     def is_any_slider_down(self):
-        return self.channel_menu.is_slider_down() or any(
+        return self.channel_menu.is_slider_down() or self.ctle_menu.is_slider_down() or any(
             s["slider"].isSliderDown()
             for s in (
                 self.slider_cm1, self.slider_cp1, self.slider_alpha, self.slider_noise, self.slider_jitter,
@@ -356,6 +359,18 @@ class NrzControllerMixin:
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
+    def on_ctle_menu_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            if self.nrz_rx_stage() == "Channel":
+                self.rx_view_mode = "CTLE"
+            self.sync_ui_from_state(update_edits=True)
+            if self.is_any_slider_down():
+                self.update_nrz_realtime()
+            else:
+                self.redraw_all()
+
     def on_rx_view_change(self):
         if self.syncing_ui:
             return
@@ -370,6 +385,7 @@ class NrzControllerMixin:
                 return
             self.sampling_phase_current = SPB // 2
             self.ctle_boost_current = 0.0
+            self.ctle_menu.reset()
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
             self.dfe_tap3_current = 0.0
@@ -378,10 +394,17 @@ class NrzControllerMixin:
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
+    def nrz_ctle(self, wave):
+        """Apply the CTLE that is in use to a waveform."""
+        return apply_ctle(wave, self.ctle_boost_current, CTLE_ALPHA, self.ctle_menu.reference(), SPB)
+
     def nrz_cursor_stages(self, response):
         """Cursors at the current sampling phase after the channel, the CTLE, and the DFE."""
         taps = nrz_tx_taps(self.pre_db_current, self.de_db_current)
-        after_ctle = measure_cursors(response, taps, self.sampling_phase_current, SPB, self.ctle_boost_current, CTLE_ALPHA)
+        after_ctle = measure_cursors(
+            response, taps, self.sampling_phase_current, SPB, self.ctle_boost_current, CTLE_ALPHA,
+            self.ctle_menu.reference(),
+        )
         dfe_taps = [self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current]
         return {
             "Channel": measure_cursors(response, taps, self.sampling_phase_current, SPB),
@@ -407,6 +430,23 @@ class NrzControllerMixin:
             )
             self.dfe_hint.remember()
             self.rx_view_mode = "DFE (Sample Margin)"
+            self.sync_ui_from_state(update_edits=True)
+            self.redraw_all()
+
+    def on_auto_ctle(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            stage = "DFE" if self.nrz_rx_stage() == "DFE" else "CTLE"
+            tuned = auto_reference_ctle(self.nrz_config(MAX_EYE_TRACES), stage)
+            self.ctle_menu.set_adc(tuned.reference_ctle.adc_db)
+            self.sampling_phase_current = tuned.sampling_phase
+            self.phase_hint.remember()
+            if stage == "DFE":
+                self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = tuned.dfe_taps
+                self.dfe_hint.remember()
+            else:
+                self.rx_view_mode = "CTLE"
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -486,6 +526,7 @@ class NrzControllerMixin:
             # Reset RX EQ too
             self.sampling_phase_current = SPB // 2
             self.ctle_boost_current = 0.0
+            self.ctle_menu.reset()
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
             self.dfe_tap3_current = 0.0
@@ -521,7 +562,7 @@ class NrzControllerMixin:
             "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"
-            "- CTLE provides high-frequency boost.\n"
+            "- The simplified CTLE provides high-frequency boost. The PCIe reference CTLE uses published poles and zeros.\n"
             "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
             "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
             "Note:\n"
@@ -565,6 +606,7 @@ class NrzControllerMixin:
             channel=self.channel_menu.channel_config(self.channel_alpha_current),
             ctle_gain=self.ctle_boost_current,
             ctle_alpha=CTLE_ALPHA,
+            reference_ctle=self.ctle_menu.reference(),
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
             sampling_phase=self.sampling_phase_current,
             max_traces=max_traces,
@@ -575,7 +617,7 @@ class NrzControllerMixin:
 
     def update_nrz_realtime(self):
         self.nrz_preset_table.schedule_update()
-        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
+        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config(REALTIME_EYE_TRACES)
         res = run_simulation(config)
         rx_results = {
@@ -604,7 +646,7 @@ class NrzControllerMixin:
 
     def redraw_all(self):
         self.nrz_preset_table.schedule_update()
-        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
+        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config(MAX_EYE_TRACES)
         res = run_simulation(config)
         rx_results = {
@@ -793,7 +835,7 @@ class NrzControllerMixin:
             )
             set_item(0, 2, "RX:", "DFE Margin")
             self.status_items[(0, 2)][1].setToolTip("")
-            set_item(0, 3, "CTLE:", f"{self.ctle_boost_current:.3f}")
+            set_item(0, 3, "CTLE:", self.ctle_menu.describe(self.ctle_boost_current))
 
             set_item(1, 0, "DFE:", f"{self.dfe_tap1_current:.3f} / {self.dfe_tap2_current:.3f} / {self.dfe_tap3_current:.3f}")
             set_item(1, 1, "Errors:", str(self.eye_metrics.get('error_count', 0)))

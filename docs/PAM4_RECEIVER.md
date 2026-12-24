@@ -15,7 +15,7 @@ Sources were read on 2026-12-24.
 | Thresholds | Middle of each eye without noise. Nearly the same as the mean of two neighboring levels, which [2] uses | [2] |
 | DFE feedback | The decided level times the tap, for the last three symbols | [2] |
 | Sampling phase | One common phase for all three eyes, chosen after the CTLE | Program convention. [2] uses one recovered clock |
-| CTLE | The simplified high-frequency boost of the NRZ tab | Not from PCIe |
+| CTLE | The simplified high-frequency boost of the NRZ tab (default), or the [PCIe reference CTLE](REFERENCE_CTLE.md) at 64 GT/s | The default is not from PCIe |
 
 - The taps and thresholds are set with known symbols and without noise. The decisions then use the receiver's
   own earlier decisions, so a wrong decision can cause more errors.
@@ -34,9 +34,9 @@ Symbol errors with a 1-tap DFE, relative to a receiver without error propagation
 ## Differences from PCIe 6.0
 
 - The PCIe 6.0 reference receiver has a CTLE with 6 poles and 3 zeros, and a 16-tap DFE ([3], [4]). This model
-  has a first-order boost and three taps.
-- At the Nyquist frequency, the CTLE here gives up to about 4 dB more gain than at DC. The curves in [3] give about
-  9 to 19 dB. The boost here also has no upper bandwidth limit, so it passes more noise.
+  has three taps, and uses that CTLE only with the CTLE type "PCIe Reference".
+- At the Nyquist frequency, the simplified CTLE gives up to about 4 dB more gain than at DC. The curves in [3] give
+  about 9 to 19 dB. The simplified boost also has no upper bandwidth limit, so it passes more noise.
 - PCIe 6.0 limits the DFE taps relative to the main cursor to keep error bursts short ([1], [3]). This model only
   limits each tap to 0.5. The PCI-SIG specification itself was not available, and secondary sources disagree on
   the limit for the sum of the taps, so no such limit is claimed here.

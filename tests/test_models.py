@@ -37,6 +37,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
         "noise_rms",
         "jitter_rms",
         "impairment_seed",
+        "reference_ctle",
     ]
     assert list(hints.keys()) == expected_fields
     assert hints["dfe_taps"] == list[float]
@@ -56,6 +57,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
     assert cfg.eye_ui == 2
     assert cfg.channel is None
     assert (cfg.noise_rms, cfg.jitter_rms, cfg.impairment_seed) == (0.0, 0.0, 0)
+    assert cfg.reference_ctle is None
 
 
 def test_nrz_simulation_config_explicit():
@@ -106,6 +108,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "ctle_gain",
         "ctle_alpha",
         "dfe_taps",
+        "reference_ctle",
     ]
     assert list(hints.keys()) == expected_fields
 
@@ -122,6 +125,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
     assert cfg_default.eye_ui == 2
     assert cfg_default.channel is None
     assert (cfg_default.noise_rms, cfg_default.jitter_rms, cfg_default.impairment_seed) == (0.0, 0.0, 0)
+    assert cfg_default.reference_ctle is None
 
     syms = np.array([1.0, 1 / 3, -1 / 3, -1.0])
     cfg_explicit = Pam4SimulationConfig(

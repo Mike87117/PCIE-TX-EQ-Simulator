@@ -12,13 +12,17 @@ __all__ = [
 ]
 
 
-def apply_ctle(wave, gain, alpha=0.08):
+def apply_ctle(wave, gain, alpha=0.08, reference=None, spb=32):
     """
     Simplified visual CTLE model.
     lowpass = simple_channel(wave)
     high_freq = wave - lowpass
     ctle = wave + gain * high_freq
+
+    A ReferenceCtle passed as reference is used instead, and gain and alpha are then ignored.
     """
+    if reference is not None:
+        return reference.apply(wave, spb)
     if gain <= 0.0:
         return wave
     lowpass = simple_channel(wave, alpha=alpha)
@@ -73,8 +77,8 @@ def apply_dfe(ctle_wave, taps, spb, sampling_phase):
     return samples, corrected_samples, decisions
 
 
-def run_rx_pipeline(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase):
-    ctle_wave = apply_ctle(ch_wave, ctle_gain, alpha=ctle_alpha)
+def run_rx_pipeline(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase, reference_ctle=None):
+    ctle_wave = apply_ctle(ch_wave, ctle_gain, ctle_alpha, reference_ctle, spb)
     samples, corrected_samples, decisions = apply_dfe(
         ctle_wave, dfe_taps, spb, sampling_phase
     )

@@ -23,7 +23,7 @@ class _RangeValidator(QDoubleValidator):
             value = float(text)
         except ValueError:
             return edit.shown
-        if self.top() == 0.0 and value > 0.0:
+        if self.top() <= 0.0 < value:
             value = -value  # A forgotten minus sign, for example 0.1 for C-1.
         value = min(max(value, self.bottom()), self.top())
         corrected = f"{value:.{self.decimals()}f}"
