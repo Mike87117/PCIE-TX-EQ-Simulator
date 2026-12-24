@@ -445,6 +445,7 @@ class Pam4ControllerMixin:
 
     def pam4_redraw_all(self):
         self.pam4_preset_table.schedule_update()
+        self.pam4_statistical.schedule_update()
         res = run_simulation(self.pam4_config())
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score

@@ -25,6 +25,7 @@ from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
+from pcie_eq.gui.statistical_window import StatisticalWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
@@ -83,6 +84,12 @@ class PCIeTxEqSimulator(
             self, "Compare PAM4 Presets", True, self.compare_pam4_presets_now, self.apply_compared_pam4_preset,
             lambda: self.gen6_preset_current,
         )
+        self.nrz_statistical = StatisticalWindow(
+            self, "NRZ Statistical Eye", False, lambda: (self.nrz_config(MAX_EYE_TRACES), self.nrz_rx_stage())
+        )
+        self.pam4_statistical = StatisticalWindow(
+            self, "PAM4 Statistical Eye", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -111,6 +118,10 @@ class PCIeTxEqSimulator(
     def on_compare_presets(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_preset_table if on_pam4 else self.nrz_preset_table).show_table()
+
+    def on_statistical_eye(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_statistical if on_pam4 else self.nrz_statistical).show_eye()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)
