@@ -108,6 +108,8 @@ def test_closed_window_does_not_calculate(win, monkeypatch):
     monkeypatch.setattr(statistical_window, "calculate_statistical_eye", lambda *_: pytest.fail("Calculated"))
     win.slider_noise["slider"].setValue(3)
     assert not win.nrz_statistical.is_busy() and win.nrz_statistical.eye is None
+    # The plots are created on the first use. Otherwise they would slow down every start of the program.
+    assert win.nrz_statistical.layout() is None and win.pam4_statistical.layout() is None
 
 
 def test_windows_close_with_the_main_window(win):

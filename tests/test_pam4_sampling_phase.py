@@ -11,7 +11,7 @@ from main import PCIeTxEqSimulator
 from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.cursors import measure_cursors, pam4_tx_taps
-from pcie_eq.metrics import calc_pam4_eye_openings_at_phase, measure_pam4_openings
+from pcie_eq.metrics import _measure_pam4_phases, calc_pam4_eye_openings_at_phase, measure_pam4_openings
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pam4_rx import pam4_level_index, slice_pam4
 from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
@@ -58,6 +58,24 @@ def test_no_phase_from_minus_1_to_3_ui_is_better(taps, alpha):
     assert errors <= fewest + 2
     if fewest == 0:
         assert height >= max(eye for wrong, eye in found.values() if wrong == 0) - 0.005
+
+
+@pytest.mark.parametrize("count", [512, 60, 41, 40, 30])
+@pytest.mark.parametrize("noise", [0.0, 0.2])
+def test_all_phases_at_once_give_the_same_as_one_by_one(count, noise):
+    """With few symbols, some or all phases cannot be measured."""
+    symbols = SYMBOLS[:count]
+    wave = run_simulation(replace(Q5, symbols=symbols, noise_rms=noise)).ctle_wave
+    heights, errors = _measure_pam4_phases(wave, symbols, SPB)
+    assert heights.size == sampling_phase_count(SPB)
+    sent = pam4_level_index(symbols)[20:-1]
+    for phase, (height, wrong) in enumerate(zip(heights, errors)):
+        found = calc_pam4_eye_openings_at_phase(wave, symbols, phase)
+        assert height == (found["minimum_eye"] if found["valid"] else -np.inf)
+        if found["valid"]:
+            samples = wave[20 * SPB + phase::SPB][:sent.size]
+            assert wrong == np.sum(slice_pam4(samples, found["thresholds"]) != sent)
+    assert np.isfinite(heights).any() == (count > 41)
 
 
 def test_phase_after_the_symbol_opens_the_eye():
