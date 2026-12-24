@@ -14,6 +14,7 @@ from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import ChannelMenu
+from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 
 __all__ = ["build_nrz_tab"]
@@ -44,6 +45,9 @@ def build_nrz_tab(owner):
     owner.ch_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
     owner.rx_curve = owner.wave_plot.plot(pen=pg.mkPen(color='g', width=2))
     owner.eye_curve = owner.eye_plot.plot(pen=pg.mkPen(width=1))
+    # The eye is drawn around the sampling point, so it is always at 1 UI.
+    owner.eye_sample_line = pg.InfiniteLine(pos=1.0, pen=pg.mkPen("y", style=Qt.DashLine))
+    owner.eye_plot.addItem(owner.eye_sample_line)
 
     owner.tx_curve.setDownsampling(auto=True)
     owner.ch_curve.setDownsampling(auto=True)
@@ -236,30 +240,44 @@ def build_nrz_tab(owner):
     rx_control_layout.addWidget(owner.btn_auto_dfe)
     rx_layout.addLayout(rx_control_layout)
 
+    owner.slider_phase = owner.make_slider("Sample Phase (UI)", 0, SPB - 1, owner.sampling_phase_current)
+    owner.slider_phase["slider"].setToolTip("When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.")
+    owner.btn_auto_phase = QPushButton("Auto")
+    owner.btn_auto_phase.setFixedSize(60, 24)
+    owner.btn_auto_phase.setToolTip(
+        "Find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "Press again after changing other settings. Use Auto DFE afterwards, because its taps depend on the phase."
+    )
+    owner.btn_auto_phase.clicked.connect(owner.on_auto_phase)
+    owner.slider_phase["layout"].addWidget(owner.btn_auto_phase)
     owner.slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.ctle_boost_current * 1000))
     owner.slider_dfe1 = owner.make_slider("DFE Tap 1", -500, 500, int(owner.dfe_tap1_current * 1000))
     owner.slider_dfe2 = owner.make_slider("DFE Tap 2", -500, 500, int(owner.dfe_tap2_current * 1000))
     owner.slider_dfe3 = owner.make_slider("DFE Tap 3", -500, 500, int(owner.dfe_tap3_current * 1000))
 
+    owner.slider_phase["edit"].setValidator(QDoubleValidator(0.0, (SPB - 1) / SPB, 3, owner))
     owner.slider_ctle["edit"].setValidator(QDoubleValidator(0.0, 1.0, 3, owner))
     owner.slider_dfe1["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, owner))
     owner.slider_dfe2["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, owner))
     owner.slider_dfe3["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, owner))
 
+    rx_layout.addLayout(owner.slider_phase["layout"])
     rx_layout.addLayout(owner.slider_ctle["layout"])
     rx_layout.addLayout(owner.slider_dfe1["layout"])
     rx_layout.addLayout(owner.slider_dfe2["layout"])
     rx_layout.addLayout(owner.slider_dfe3["layout"])
     rx_layout.addStretch()
 
+    owner.slider_phase["slider"].valueChanged.connect(owner.on_rx_slider_change)
     owner.slider_ctle["slider"].valueChanged.connect(owner.on_rx_slider_change)
     owner.slider_dfe1["slider"].valueChanged.connect(owner.on_rx_slider_change)
     owner.slider_dfe2["slider"].valueChanged.connect(owner.on_rx_slider_change)
     owner.slider_dfe3["slider"].valueChanged.connect(owner.on_rx_slider_change)
 
-    for s in (owner.slider_ctle["slider"], owner.slider_dfe1["slider"], owner.slider_dfe2["slider"], owner.slider_dfe3["slider"]):
+    for s in (owner.slider_phase["slider"], owner.slider_ctle["slider"], owner.slider_dfe1["slider"], owner.slider_dfe2["slider"], owner.slider_dfe3["slider"]):
         s.sliderReleased.connect(owner.on_slider_released)
 
+    owner.slider_phase["edit"].editingFinished.connect(lambda: owner.on_rx_edit_change("phase"))
     owner.slider_ctle["edit"].editingFinished.connect(lambda: owner.on_rx_edit_change("ctle"))
     owner.slider_dfe1["edit"].editingFinished.connect(lambda: owner.on_rx_edit_change("dfe1"))
     owner.slider_dfe2["edit"].editingFinished.connect(lambda: owner.on_rx_edit_change("dfe2"))

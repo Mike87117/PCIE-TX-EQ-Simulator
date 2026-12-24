@@ -26,6 +26,7 @@ def initialize_window_state(window, initial_bits, initial_symbols):
         de_db=window.de_db_current
     )
     window.rx_view_mode = "Channel (Before RX EQ)"
+    window.sampling_phase_current = SPB // 2
     window.ctle_boost_current = 0.0
     window.dfe_tap1_current = 0.0
     window.dfe_tap2_current = 0.0

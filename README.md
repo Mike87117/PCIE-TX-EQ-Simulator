@@ -12,6 +12,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **NRZ Test Patterns**: Random, PRBS7/9/15/23/31, alternating, 8-bit long run, single-bit pulse, and single transition. The simulator sends 512 bits, so PRBS15 and longer show only the start of the sequence. The pulse and transition patterns are for viewing the waveform; their eye values rest on a single event.
 - **Simplified Channel Models**: First-order low-pass (default), lossless, and low-pass plus one adjustable reflection, or a custom impulse response from a CSV file, for observing inter-symbol interference (ISI). NRZ and PAM4 have separate channel settings. **View Channel** shows the impulse response, the gain against frequency, the loss at Nyquist, and the pulse cursors.
 - **NRZ CTLE**: High-frequency boost visualization model for continuous-time linear equalization.
+- **NRZ Sampling Phase**: Adjustable from 0 to 0.969 UI. **Auto** finds the largest eye height after CTLE. The eye, DFE, and cursors all use the same phase.
 - **NRZ 3-Tap Manual DFE**: Symbol-rate decision feedback equalizer for post-cursor ISI cancellation. **Auto DFE** sets the taps from the first three post-cursors and fine-tunes them for eye height.
 - **PCIe Gen6 PAM4 TX EQ**: 4-tap FIR equalization (`C-2 / C-1 / C0 / C+1`) with Presets Q0~Q9.
 - **PAM4 Raw Eye & Common `t_center` Eye**: Real-time 2 UI raw eye folding and common sampling phase alignment.

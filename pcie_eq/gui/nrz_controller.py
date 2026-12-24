@@ -17,7 +17,7 @@ from pcie_eq.tx_eq import (
 )
 from pcie_eq.channel_response import measure_channel_response
 from pcie_eq.cursors import apply_dfe_to_cursors, ideal_dfe_taps, measure_cursors, nrz_tx_taps, tune_dfe_taps
-from pcie_eq.metrics import calculate_eye_metrics
+from pcie_eq.metrics import calculate_eye_metrics, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
 from pcie_eq.pipeline import run_simulation
@@ -62,6 +62,7 @@ class NrzControllerMixin:
         self.set_preset_combo_silent(self.current_preset)
 
         # RX UI Sync
+        self.set_slider_value_silent(self.slider_phase["slider"], self.sampling_phase_current)
         self.set_slider_value_silent(self.slider_ctle["slider"], int(self.ctle_boost_current * 1000))
         self.set_slider_value_silent(self.slider_dfe1["slider"], int(self.dfe_tap1_current * 1000))
         self.set_slider_value_silent(self.slider_dfe2["slider"], int(self.dfe_tap2_current * 1000))
@@ -79,6 +80,7 @@ class NrzControllerMixin:
             (self.slider_cm1["edit"], f"{self.cm1_current:.4f}"),
             (self.slider_cp1["edit"], f"{self.cp1_current:.4f}"),
             (self.slider_alpha["edit"], f"{self.channel_alpha_current:.3f}"),
+            (self.slider_phase["edit"], f"{self.sampling_phase_current / SPB:.3f}"),
             (self.slider_ctle["edit"], f"{self.ctle_boost_current:.3f}"),
             (self.slider_dfe1["edit"], f"{self.dfe_tap1_current:.3f}"),
             (self.slider_dfe2["edit"], f"{self.dfe_tap2_current:.3f}"),
@@ -237,7 +239,7 @@ class NrzControllerMixin:
             s["slider"].isSliderDown()
             for s in (
                 self.slider_cm1, self.slider_cp1, self.slider_alpha,
-                self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3
+                self.slider_phase, self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3
             )
         )
 
@@ -256,6 +258,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.sampling_phase_current = self.slider_phase["slider"].value()
             self.ctle_boost_current = self.slider_ctle["slider"].value() / 1000
             self.dfe_tap1_current = self.slider_dfe1["slider"].value() / 1000
             self.dfe_tap2_current = self.slider_dfe2["slider"].value() / 1000
@@ -273,7 +276,10 @@ class NrzControllerMixin:
             if not active:
                 return
             try:
-                if target == "ctle":
+                if target == "phase":
+                    val = float(self.slider_phase["edit"].text())
+                    self.sampling_phase_current = int(np.clip(round(val * SPB), 0, SPB - 1))
+                elif target == "ctle":
                     val = float(self.slider_ctle["edit"].text())
                     self.ctle_boost_current = float(np.clip(val, 0.0, 1.0))
                 elif target == "dfe1":
@@ -303,6 +309,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.sampling_phase_current = SPB // 2
             self.ctle_boost_current = 0.0
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
@@ -311,15 +318,24 @@ class NrzControllerMixin:
             self.redraw_all()
 
     def nrz_cursor_stages(self, response):
-        """Cursors at the NRZ sampling phase after the channel, the CTLE, and the DFE."""
+        """Cursors at the current sampling phase after the channel, the CTLE, and the DFE."""
         taps = nrz_tx_taps(self.pre_db_current, self.de_db_current)
-        after_ctle = measure_cursors(response, taps, SPB // 2, SPB, self.ctle_boost_current, CTLE_ALPHA)
+        after_ctle = measure_cursors(response, taps, self.sampling_phase_current, SPB, self.ctle_boost_current, CTLE_ALPHA)
         dfe_taps = [self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current]
         return {
-            "Channel": measure_cursors(response, taps, SPB // 2, SPB),
+            "Channel": measure_cursors(response, taps, self.sampling_phase_current, SPB),
             "CTLE": after_ctle,
             "DFE": apply_dfe_to_cursors(after_ctle, dfe_taps),
         }
+
+    def on_auto_phase(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            result = run_simulation(self.nrz_config(MAX_EYE_TRACES))
+            self.sampling_phase_current = resolve_nrz_sampling_phase(result.ctle_wave, self.symbols, SPB)
+            self.sync_ui_from_state(update_edits=True)
+            self.redraw_all()
 
     def on_auto_dfe(self):
         with self.ui_sync() as active:
@@ -336,7 +352,7 @@ class NrzControllerMixin:
                 channel=channel,
                 ctle_gain=self.ctle_boost_current,
                 ctle_alpha=CTLE_ALPHA,
-                sampling_phase=SPB // 2,
+                sampling_phase=self.sampling_phase_current,
             ))
             taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
             # Match the three decimals that the sliders and boxes can show.
@@ -415,6 +431,7 @@ class NrzControllerMixin:
             self.channel_menu.reset()
 
             # Reset RX EQ too
+            self.sampling_phase_current = SPB // 2
             self.ctle_boost_current = 0.0
             self.dfe_tap1_current = 0.0
             self.dfe_tap2_current = 0.0
@@ -477,9 +494,9 @@ class NrzControllerMixin:
             return True
         return False
 
-    def update_nrz_realtime(self):
-        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
-        config = NrzSimulationConfig(
+    def nrz_config(self, max_traces):
+        """Simulation settings for the current NRZ controls."""
+        return NrzSimulationConfig(
             symbols=self.symbols,
             spb=SPB,
             pre_db=self.pre_db_current,
@@ -489,10 +506,14 @@ class NrzControllerMixin:
             ctle_gain=self.ctle_boost_current,
             ctle_alpha=CTLE_ALPHA,
             dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
-            sampling_phase=SPB // 2,
-            max_traces=REALTIME_EYE_TRACES,
+            sampling_phase=self.sampling_phase_current,
+            max_traces=max_traces,
             eye_ui=EYE_UI,
         )
+
+    def update_nrz_realtime(self):
+        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
+        config = self.nrz_config(REALTIME_EYE_TRACES)
         res = run_simulation(config)
         rx_results = {
             "ctle_wave": res.ctle_wave,
@@ -519,20 +540,7 @@ class NrzControllerMixin:
 
     def redraw_all(self):
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages)
-        config = NrzSimulationConfig(
-            symbols=self.symbols,
-            spb=SPB,
-            pre_db=self.pre_db_current,
-            de_db=self.de_db_current,
-            channel_alpha=self.channel_alpha_current,
-            channel=self.channel_menu.channel_config(self.channel_alpha_current),
-            ctle_gain=self.ctle_boost_current,
-            ctle_alpha=CTLE_ALPHA,
-            dfe_taps=[self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current],
-            sampling_phase=SPB // 2,
-            max_traces=MAX_EYE_TRACES,
-            eye_ui=EYE_UI,
-        )
+        config = self.nrz_config(MAX_EYE_TRACES)
         res = run_simulation(config)
         rx_results = {
             "ctle_wave": res.ctle_wave,
@@ -592,6 +600,7 @@ class NrzControllerMixin:
 
     def update_eye_line(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
         self.eye_curve.show()
+        self.eye_sample_line.show()
         self.eye_plot.setLabel("bottom", "UI")
         self.eye_plot.setLabel("left", "Voltage")
         if hasattr(self, 'eye_zero_line'):
@@ -628,6 +637,7 @@ class NrzControllerMixin:
 
     def update_dfe_sample_plot(self, rx_results, max_symbols=200):
         self.eye_curve.show()
+        self.eye_sample_line.hide()
         self.eye_plot.setLabel("bottom", "Symbol Index")
         self.eye_plot.setLabel("left", "Corrected Sample Value")
 
