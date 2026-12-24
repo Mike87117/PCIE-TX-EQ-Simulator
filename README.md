@@ -109,6 +109,7 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 ## Educational Scope & Limitations
 
 - **Not a Compliance Tool**: This software does NOT perform PCI-SIG compliance certification, SigTest, or Seasim evaluation.
+- **NRZ C-1 Ends at -0.2494**: This gives 6 dB of preshoot, the most that the simulator applies. PAM4 has no such limit, and its C-1 reaches -0.300.
 - **Preset 10 Is Clipped**: Its -9.5 dB de-emphasis target exceeds the simulator's 0.3 tap limit, so the waveform uses about -7.96 dB. The status panel shows both values.
 - **Simplified Channel**: The default channel is a simple first-order low-pass filter, not an empirical loss curve. A loaded `.s2p` or `.s4p` file adds only its transmission (S21 or SDD21): source and load are assumed to be matched, and there is no package model. Crosstalk is a separate simplified model, and is not read from the file.
 - **Teaching CTLE & DFE Models**: The default CTLE is a simplified high-frequency boost model. The PCIe reference CTLE uses poles and zeros from public vendor documents, not from the PCI-SIG specification itself, and does not make the results compliance results. DFE is a manual symbol-rate model (not adaptive LMS).

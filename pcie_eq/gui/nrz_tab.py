@@ -21,6 +21,7 @@ from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
 from pcie_eq.sampling import sampling_phase_count
+from pcie_eq.tx_eq import NRZ_LOWEST_CM1
 
 __all__ = ["build_nrz_tab"]
 
@@ -129,7 +130,7 @@ def build_nrz_tab(owner):
     make_compact(rx_layout)
 
     owner.slider_cm1 = owner.make_slider(
-        "C-1", -300, 0, int(owner.cm1_current * 1000)
+        "C-1", int(NRZ_LOWEST_CM1 * 1000), 0, int(owner.cm1_current * 1000)
     )
     owner.slider_cp1 = owner.make_slider(
         "C+1", -300, 0, int(owner.cp1_current * 1000)
@@ -143,7 +144,9 @@ def build_nrz_tab(owner):
             "The sizes of C-1 and C+1 add up to at most 0.49.\n"
             "Going past this limit with one of them also reduces the other."
         )
-    owner.slider_cm1["edit"].set_range(-0.3, 0.0, 4)
+    owner.slider_cm1["edit"].set_range(
+        round(NRZ_LOWEST_CM1, 4), 0.0, 4, "The lowest value gives a preshoot of 6 dB, the most that this simulator applies."
+    )
     owner.slider_cp1["edit"].set_range(-0.3, 0.0, 4)
     owner.slider_alpha["edit"].set_range(0.001, 0.3, 3)
 

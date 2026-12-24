@@ -28,8 +28,9 @@ PAM4 = Pam4SimulationConfig(symbols=RNG.choice([-1, -1 / 3, 1 / 3, 1.0], 512), n
 
 def test_cells_reach_to_the_limits():
     nrz, pam4 = map_taps(True), map_taps(False)
-    assert len(nrz) == len(set(nrz)) == 235 and len(pam4) == len(set(pam4)) == 16 * 13
-    assert {(0.0, 0.0), (-0.3, 0.0), (0.0, -0.3), (-0.3, -0.18)} <= set(nrz)
+    assert len(nrz) == len(set(nrz)) == 202 and len(pam4) == len(set(pam4)) == 16 * 13
+    assert {(0.0, 0.0), (-0.24, 0.0), (0.0, -0.3), (-0.24, -0.24)} <= set(nrz)
+    assert min(cm1 for cm1, _ in nrz) == -0.24
     assert max(abs(cm1) + abs(cp1) for cm1, cp1 in nrz) == pytest.approx(0.48)
     assert min(cm1 for cm1, _ in pam4) == -0.3 and min(cp1 for _, cp1 in pam4) == -0.24
 
@@ -150,14 +151,14 @@ def test_map_and_summary(win, calls):
     assert calls[-1][1] == "Channel" and window.image.isVisible()
     assert window.summary.text().split("\n") == [
         "Measured after: Channel, at an error rate of 1e-12",
-        "Largest height: 0.5000 at C-1 -0.100, C+1 -0.200. 5 of 235 cells reach at least 90% of it.",
+        "Largest height: 0.5000 at C-1 -0.100, C+1 -0.200. 5 of 202 cells reach at least 90% of it.",
         "Best preset: P8, 0.3183", "Current taps: C-1 0.000, C+1 0.000, 0.0000 in this cell",
     ]
     assert (window.best_mark.getData()[0][0], window.best_mark.getData()[1][0]) == BEST
     # The column and row of a cell, a closed eye, and a cell that the limits do not allow.
     assert window.image.image[5, 10] == 0.5 and window.closed_image.image[0, 0] == 0.5
-    assert np.isnan(window.image.image[0, 0]) and np.isnan(window.image.image[15, 15])
-    assert np.isnan(window.closed_image.image[15, 15]) and np.isnan(window.closed_image.image[5, 10])
+    assert np.isnan(window.image.image[0, 0]) and np.isnan(window.image.image[12, 15])
+    assert np.isnan(window.closed_image.image[12, 15]) and np.isnan(window.closed_image.image[5, 10])
     corner = window.image.mapToView(QPointF(5.5, 10.5))
     assert (corner.x(), corner.y()) == pytest.approx(BEST)
     assert [label.toPlainText() for label in window._labels] == [f"P{preset}" for preset in range(11)]
@@ -180,7 +181,7 @@ def test_hover_reads_cells_and_presets(win, calls):
     for (cm1, cp1), text in (
         ((-0.104, -0.194), "C-1 -0.100, C+1 -0.200, height 0.5000"),
         ((-0.1658, -0.2494), "P7: C-1 -0.166, C+1 -0.249, height 0.2983"),
-        ((-0.3, -0.3), "Move the mouse over the map to read a value."),
+        ((-0.24, -0.3), "Move the mouse over the map to read a value."),
     ):
         scene.sigMouseMoved.emit(window.plot.mapToScene(_position(window, cm1, cp1)))
         assert window.pointed.text() == text

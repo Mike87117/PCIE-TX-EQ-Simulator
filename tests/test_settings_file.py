@@ -14,6 +14,7 @@ from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, NRZ_RATES, REFLECTION, TO
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.impulse_csv import MAX_SAMPLES
+from pcie_eq.tx_eq import NRZ_LOWEST_CM1
 
 
 @pytest.fixture(scope="module")
@@ -292,6 +293,20 @@ def test_older_files_load_with_missing_settings_off(win, tmp_path, version, nrz,
     assert (win.pam4_ctle_boost_current, win.pam4_dfe_taps_current) == (0.0, [0.0, 0.0, 0.0])
     assert win.pam4_rx_view_combo.currentText() == "Channel (Before RX EQ)"
     assert (win.current_preset, win.ctle_boost_current, win.gen6_preset_current) == ("Preset 7", 0.25, "Q6")
+
+
+@pytest.mark.parametrize("taps, tx", [
+    ((-0.3, -0.18), (6.0, 20 * np.log10(0.64))), ((-0.267, -0.2229), (6.0, 20 * np.log10(0.5542))),
+])
+def test_an_old_c_minus_1_below_the_limit_gives_the_same_waveform(win, tmp_path, taps, tx):
+    """The slider once reached -0.3, but the preshoot never went above 6 dB."""
+    path, data = tmp_path / "old.json", collect_settings(win)
+    data["nrz"].update(preset="Custom", mode="tap", c_minus1=taps[0], c_plus1=taps[1])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    win.load_settings(str(path))
+    assert (win.cm1_current, win.cp1_current) == (NRZ_LOWEST_CM1, taps[1])
+    assert (win.pre_db_current, win.de_db_current) == pytest.approx(tx, abs=1e-12)
+    assert win.slider_cm1["edit"].text() == "-0.2494"
 
 
 def test_random_bits_survive_behind_another_pattern(make_window, tmp_path):
