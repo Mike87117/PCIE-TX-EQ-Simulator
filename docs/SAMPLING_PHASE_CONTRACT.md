@@ -278,12 +278,17 @@ The following metrics are phase-sensitive and must be derived from these `center
 - `margin_5pct`;
 - `center_spread`.
 
-Rail partition:
+Rail partition, by the sent symbol of each center sample:
 
 ```text
-upper = center_samples[center_samples >= 0]
-lower = center_samples[center_samples < 0]
+sent = symbols[(sampled_starts + spb) // spb]
+upper = center_samples[sent > 0]
+lower = center_samples[sent < 0]
 ```
+
+A closed eye therefore has a height of 0 or less. The original contract grouped the samples by their own sign, which made an eye with many wrong samples look open. Both rules give the same result when every center sample has the sign of its sent symbol.
+
+`calculate_nrz_eye_metrics` still groups by sign when it is called without `symbols`, because the sent symbols are then unknown. The simulation pipeline and the main window always pass them.
 
 If both rails are present:
 

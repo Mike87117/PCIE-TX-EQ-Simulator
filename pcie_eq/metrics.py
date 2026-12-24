@@ -201,7 +201,14 @@ def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
     }
 
 
-def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_phase=None):
+def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_phase=None, symbols=None):
+    """
+    Measure the eye at the sampling phase.
+
+    Pass the sent symbols (one per spb samples of wave) to group the samples by the sent bit,
+    so that a closed eye is 0 or negative. Without them only the sign of each sample is known,
+    and an eye with many wrong samples can look open.
+    """
     if type(eye_ui) is not int:
         raise TypeError(f"eye_ui must be exact int, got {type(eye_ui).__name__}")
     if eye_ui != 2:
@@ -227,8 +234,12 @@ def calculate_nrz_eye_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_p
 
     center_samples = segs[:, spb]
     center_spread = float(np.max(center_samples) - np.min(center_samples))
-    upper = center_samples[center_samples >= 0]
-    lower = center_samples[center_samples < 0]
+    if symbols is None:
+        is_upper = center_samples >= 0
+    else:
+        is_upper = np.asarray(symbols)[(sampled_starts + spb) // spb] > 0
+    upper = center_samples[is_upper]
+    lower = center_samples[~is_upper]
     if upper.size > 0 and lower.size > 0:
         eye_height = float(np.percentile(upper, 5) - np.percentile(lower, 95))
     else:
@@ -250,7 +261,7 @@ def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols
         decisions = rx_results.get("dfe_decisions", np.array([]))
         reference = reference_symbols if reference_symbols is not None else np.array([])
         return calculate_dfe_eye_metrics(samples, decisions, reference)
-    return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase)
+    return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase, symbols=reference_symbols)
 
 
 def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):
