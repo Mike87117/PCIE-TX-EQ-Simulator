@@ -86,7 +86,11 @@ With all symbols inverted, every voltage is inverted too. Only half of the state
 Approximations:
 
 - The voltage has 4096 steps for NRZ and 2048 for PAM4. The time has 1/32 UI.
-- PAM4 edges with less than 30% of the largest effect of jitter are taken as independent of the symbols next to them.
+- For PAM4 with noise of about 0.004 or more, the voltages of the symbols are not rounded to these steps. The movements by
+  jitter always are.
+- PAM4 edges with less than 3% of the largest effect of jitter are taken as independent of the symbols next to them.
+  Earlier versions did this below 30%. With jitter and TX taps, their error rates were too high, in one
+  case by 4000 times, and their heights up to 0.08 too small.
 - Symbols that add less than half a voltage step are combined into a small Gaussian part.
 - Edges whose jitter moves the voltage by less than half a voltage step are left out. Rounded to the steps, they would
   add nothing.
@@ -117,10 +121,12 @@ clock.
 | Samples of the program | Every one is a possible voltage at that time |
 | Separate simulation of 300,000 symbols, NRZ and PAM4, with noise, jitter, CTLE and DFE | The voltages at error rates of 1e-1 to 1e-4 differ by 0.012 or less |
 | Separate simulation of 100,000 symbols with crosstalk, NRZ and PAM4, at the sampling point | The voltages at error rates of 1e-1 to 1e-3 differ by less than 0.015 |
+| PAM4 with 16 times finer voltage steps and all edges linked | The height changes by less than 0.004. The rate changes by up to about 25%, at 5e-11, and by about 1% without jitter |
+| [Separate simulation](ERROR_BURSTS.md) of up to 30 million PAM4 symbols, 35 random settings with jitter, rates of 4e-6 to 3e-3 | On average 1% lower. All but 2 within 14% of the rate. These 2 have noise below 0.004, and differ by up to 31% |
 | Voltage steps 4 times finer, more edges linked | The height changes by less than 0.01 and the width by less than 0.015 UI. The width is least exact for an eye that is almost closed |
 
-Rates below about 1e-4 are checked only by the formulas, the worst patterns and the finer steps. The simulation is too
-short for them.
+For PAM4, rates below about 1e-6 are checked only by the formulas, the worst patterns and the finer steps. For NRZ, this
+holds below about 1e-4. The simulations are too short for them.
 
 ## Sources
 

@@ -34,8 +34,9 @@ _REACH_UI = 0.75
 FLOOR = 1e-14
 # Jitter kernels are calculated for this many sizes of an edge, up to the largest one.
 _EDGE_SIZES = 64
-# Edges with less than this part of the largest effect of jitter are not linked to the symbols.
-_LINKED_PART = 0.3
+# Edges with less than this part of the largest effect of jitter are not linked to the symbols. At 0.3, the PAM4
+# error rate was up to thousands of times too high, and eyes at 1e-9 were closed that are open.
+_LINKED_PART = 0.03
 _BLOCK = 64
 _ALL = slice(None)
 
@@ -132,7 +133,7 @@ def _open_range(axis, rates, start, target):
 class _Grid:
     """Voltage grid, and the Fourier transforms of distributions on it."""
 
-    def __init__(self, size, half_range, sigma):
+    def __init__(self, size, half_range, sigma, is_exact):
         self.size, self.step = size, 2 * half_range / size
         self.voltage = (np.arange(size) - size // 2) * self.step
         self.gauss = self._gaussian(sigma)
@@ -141,6 +142,8 @@ class _Grid:
         self.gauss = self.gauss[:self.used]
         self._turns = np.exp(-2j * np.pi * np.arange(size) / size)
         self._bins = np.arange(self.used)
+        # With enough noise, voltages between the steps need no rounding. With less, the density would ring.
+        self._is_exact = is_exact and self.used <= size // 2
 
     def _gaussian(self, sigma):
         if sigma <= 0.0:
@@ -152,8 +155,11 @@ class _Grid:
         return np.fft.rfft(np.fft.ifftshift(np.diff(values) / 2)).real
 
     def shifts(self, values):
-        """Transforms of fixed voltages, rounded to the grid."""
-        steps = np.rint(np.asarray(values) / self.step).astype(np.int64)
+        """Transforms of fixed voltages."""
+        steps = np.asarray(values) / self.step
+        if self._is_exact:
+            return np.exp(steps[..., None] * (-2j * np.pi / self.size * self._bins))
+        steps = np.rint(steps).astype(np.int64)
         # The size is a power of 2, so this is the remainder of the division by it.
         return self._turns[steps[..., None] * self._bins & (self.size - 1)]
 
@@ -333,7 +339,8 @@ class _Calculation:
         small = (largest * np.abs(held) < step / 2) & (dfe == 0.0)
         few = np.abs(self.crosstalk) < step / 2
         variance = self.noise ** 2 + np.sum((weight[small] * largest) ** 2) + np.sum(self.crosstalk[few] ** 2)
-        grid = _Grid(self.grid_size, half_range, sqrt(variance))
+        # NRZ has more steps, and many more voltages to calculate.
+        grid = _Grid(self.grid_size, half_range, sqrt(variance), is_exact=tx.taps is not None)
         # The same holds for edges whose jitter moves the voltage by less than half a step.
         reach = np.abs(tx.edge).max()
         moved = {index: change for index, change in moved.items() if reach * np.abs(change).max() >= step / 2}
