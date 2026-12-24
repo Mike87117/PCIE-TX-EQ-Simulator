@@ -131,7 +131,7 @@ def test_nrz_report_agrees_with_the_program(win, tmp_path):
 
     assert [row[0] for row in simulation] == ["Measured After", "Channel", "CTLE", "DFE"]
     assert simulation[3][1:] == [f"{win.eye_metrics['eye_height']:.4f}", "0 of 492"]
-    config = win.nrz_config(200)
+    config = win.nrz_config()
     eye = calculate_statistical_eye(config, "DFE")
     found = eye.opening(0, 1e-12)
     assert statistical[1][4] == f"{found.height:.4f} x {found.width_ui:.3f}"

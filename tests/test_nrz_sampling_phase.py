@@ -147,7 +147,7 @@ def test_every_part_uses_a_phase_after_the_bit(win):
     phase = win.sampling_phase_current
     assert SPB <= phase < sampling_phase_count(SPB)
     assert win.slider_phase["edit"].text() == f"{phase / SPB:.3f}"
-    config = win.nrz_config(200)
+    config = win.nrz_config()
     result, index = run_simulation(config), SPB * np.arange(len(config.symbols) - 1) + phase
     np.testing.assert_array_equal(result.dfe_input_samples, result.ctle_wave[index])
     assert len(result.dfe_decisions) == index.size

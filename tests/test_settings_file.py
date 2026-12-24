@@ -214,7 +214,7 @@ def test_version_5_file_keeps_its_s_parameters(win, tmp_path):
     assert win.channel_menu.s21_label.text() == "short.s2p (4.0 dB at 4 GHz)"
     for menu, rate in ((win.channel_menu, "8 GT/s"), (win.pam4_channel_menu, "64 GT/s")):
         assert (menu.model, menu.rate, menu.pairs_row.isHidden()) == (TOUCHSTONE, rate, True)
-    assert win.eye_metrics["eye_height"] == pytest.approx(0.8547257497049416, abs=1e-9)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.853316933120186, abs=1e-9)
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.14419953026398993, abs=1e-9)
 
 
@@ -225,7 +225,7 @@ def test_version_6_file_uses_the_simplified_ctle(win, tmp_path):
     assert win.channel_menu.s21_label.text() == "pair.s4p (8.1 dB at 8 GHz)"
     assert win.ctle_menu.state() == win.pam4_ctle_menu.state() == ("simplified", -6)
     assert (win.ctle_boost_current, win.pam4_ctle_boost_current) == (0.42, 0.26)
-    assert win.eye_metrics["eye_height"] == pytest.approx(0.9158082924709667, abs=1e-9)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.9183081973729931, abs=1e-9)
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.5992790444015408, abs=1e-9)
 
 

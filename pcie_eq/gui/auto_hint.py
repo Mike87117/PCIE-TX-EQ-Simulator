@@ -5,7 +5,7 @@ from dataclasses import replace
 from PyQt5.QtCore import QObject, QTimer
 
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
-from pcie_eq.gui.constants import MAX_EYE_TRACES, SPB
+from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.value_edit import no_negative_zero
 from pcie_eq.pipeline import run_simulation
 
@@ -85,7 +85,7 @@ class AutoHint(QObject):
 
 def _phase_advice(window, better):
     """Point out a phase that hides an eye: it shows less than half of the height that Auto would find."""
-    config = replace(window.nrz_config(MAX_EYE_TRACES), noise_rms=0.0)
+    config = replace(window.nrz_config(), noise_rms=0.0)
     phase = round(better[0] * SPB)
     height, best = (
         run_simulation(replace(config, sampling_phase=p)).ctle_eye_metrics["eye_height"]
@@ -103,13 +103,13 @@ def build_auto_hints(window):
     window.phase_hint = AutoHint(
         window.btn_auto_phase, "Auto !",
         lambda: (window.sampling_phase_current / SPB,),
-        lambda: (auto_sampling_phase(window.nrz_config(MAX_EYE_TRACES)) / SPB,),
+        lambda: (auto_sampling_phase(window.nrz_config()) / SPB,),
         lambda better: _phase_advice(window, better),
     )
     window.dfe_hint = AutoHint(
         window.btn_auto_dfe, "Auto DFE (outdated)",
         lambda: (window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current),
-        lambda: tuple(auto_dfe_taps(window.nrz_config(MAX_EYE_TRACES))),
+        lambda: tuple(auto_dfe_taps(window.nrz_config())),
     )
     window.pam4_dfe_hint = AutoHint(
         window.btn_pam4_auto_dfe, "Auto DFE (outdated)",

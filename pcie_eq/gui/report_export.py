@@ -10,7 +10,7 @@ from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtWidgets import QFileDialog, QMessageBox, QProgressDialog
 
 from pcie_eq.gui.background_job import BackgroundJob
-from pcie_eq.gui.constants import MAX_EYE_TRACES, SPB
+from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.preset_table import format_numbers, opening_texts, preset_headers, preset_texts
 from pcie_eq.gui.statistical_window import NRZ_EYES, PAM4_EYES, POLL_MS, TARGETS, StatisticalWindow, format_rate
 from pcie_eq.pipeline import run_simulation
@@ -132,7 +132,7 @@ class ReportExporter(QObject):
         self.path, self.finished = path, None
         self._window = window
         self._is_pam4 = is_pam4 = window.tabs.currentWidget() is window.pam4_tab
-        self._config = config = window.pam4_config() if is_pam4 else window.nrz_config(MAX_EYE_TRACES)
+        self._config = config = window.pam4_config() if is_pam4 else window.nrz_config()
         self._stage = window.pam4_rx_stage() if is_pam4 else window.nrz_rx_stage()
         self._phase = window.pam4_t_center_phase if is_pam4 else config.sampling_phase
         table = window.pam4_preset_table if is_pam4 else window.nrz_preset_table

@@ -31,7 +31,6 @@ def test_nrz_simulation_config_field_contract_and_defaults():
         "ctle_alpha",
         "dfe_taps",
         "sampling_phase",
-        "max_traces",
         "eye_ui",
         "channel",
         "noise_rms",
@@ -53,7 +52,6 @@ def test_nrz_simulation_config_field_contract_and_defaults():
     assert cfg.ctle_alpha == 0.08
     assert cfg.dfe_taps == [0.0, 0.0, 0.0]
     assert cfg.sampling_phase == 16
-    assert cfg.max_traces == 200
     assert cfg.eye_ui == 2
     assert cfg.channel is None
     assert (cfg.noise_rms, cfg.jitter_rms, cfg.impairment_seed) == (0.0, 0.0, 0)
@@ -73,7 +71,6 @@ def test_nrz_simulation_config_explicit():
         ctle_alpha=0.05,
         dfe_taps=[0.1, 0.05, -0.02],
         sampling_phase=8,
-        max_traces=100,
         eye_ui=1,
     )
     np.testing.assert_array_equal(cfg.symbols, syms)
@@ -85,7 +82,6 @@ def test_nrz_simulation_config_explicit():
     assert cfg.ctle_alpha == 0.05
     assert cfg.dfe_taps == [0.1, 0.05, -0.02]
     assert cfg.sampling_phase == 8
-    assert cfg.max_traces == 100
     assert cfg.eye_ui == 1
 
 

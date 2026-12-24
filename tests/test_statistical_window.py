@@ -51,7 +51,7 @@ def test_action_opens_the_eye_of_the_shown_tab(win, tab):
     window = _open(win, tab)
     other = win.nrz_statistical if tab else win.pam4_statistical
     assert window.isVisible() and not other.isVisible()
-    config, stage = (win.pam4_config(), win.pam4_rx_stage()) if tab else (win.nrz_config(1), win.nrz_rx_stage())
+    config, stage = (win.pam4_config(), win.pam4_rx_stage()) if tab else (win.nrz_config(), win.nrz_rx_stage())
     np.testing.assert_array_equal(window.eye.errors, calculate_statistical_eye(config, stage).errors)
     assert window.target_combo.currentText() == ("1e-6" if tab else "1e-12")
     assert f"Measured after: {stage}" in window.summary.text()
@@ -66,7 +66,7 @@ def test_open_window_follows_the_settings(win):
     _wait(window)
     assert window.summary.text() != before
     np.testing.assert_array_equal(
-        window.eye.errors, calculate_statistical_eye(win.nrz_config(1), win.nrz_rx_stage()).errors
+        window.eye.errors, calculate_statistical_eye(win.nrz_config(), win.nrz_rx_stage()).errors
     )
 
 
@@ -86,7 +86,7 @@ def test_changes_during_a_calculation_are_not_lost(win):
     window.update_now()
     _wait(window)
     np.testing.assert_array_equal(
-        window.eye.errors, calculate_statistical_eye(win.nrz_config(1), win.nrz_rx_stage()).errors
+        window.eye.errors, calculate_statistical_eye(win.nrz_config(), win.nrz_rx_stage()).errors
     )
 
 

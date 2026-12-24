@@ -153,7 +153,7 @@ def test_applied_setting_gives_the_values_in_the_table(win, monkeypatch, tab, ct
             result.preset if tab else f"Preset {result.preset}"
         )
         assert menu.is_reference == (ctle == "reference")
-        config = win.pam4_config() if tab else win.nrz_config(200)
+        config = win.pam4_config() if tab else win.nrz_config()
         phase = win.pam4_t_center_phase if tab else win.sampling_phase_current
         assert statistical_config(config, "DFE", phase) == result.config
         eye = calculate_statistical_eye(config, "DFE", phase)

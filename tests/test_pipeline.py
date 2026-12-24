@@ -53,7 +53,6 @@ def test_run_nrz_simulation_item_by_item_contract():
         ctle_alpha=0.08,
         dfe_taps=[0.05, -0.02, 0.01],
         sampling_phase=16,
-        max_traces=200,
         eye_ui=2,
     )
 
@@ -78,14 +77,12 @@ def test_run_nrz_simulation_item_by_item_contract():
         expected_ch_wave,
         eye_ui=config.eye_ui,
         spb=config.spb,
-        max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
     )
     expected_ctle_metrics = calculate_nrz_eye_metrics(
         expected_rx["ctle_wave"],
         eye_ui=config.eye_ui,
         spb=config.spb,
-        max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
     )
     expected_dfe_metrics = calculate_dfe_eye_metrics(
@@ -339,10 +336,10 @@ def test_nrz_pipeline_same_phase_forwarding_spy(monkeypatch):
         rx_spy_phases.append(sampling_phase)
         return orig_run_rx(ch_wave, ctle_gain, ctle_alpha, dfe_taps, spb, sampling_phase, **others)
 
-    def spy_calc_metrics(wave, eye_ui=2, spb=32, max_traces=200, sampling_phase=None, symbols=None):
+    def spy_calc_metrics(wave, eye_ui=2, spb=32, sampling_phase=None, symbols=None):
         metric_spy_phases.append(sampling_phase)
         return orig_calc_metrics(
-            wave, eye_ui=eye_ui, spb=spb, max_traces=max_traces, sampling_phase=sampling_phase, symbols=symbols
+            wave, eye_ui=eye_ui, spb=spb, sampling_phase=sampling_phase, symbols=symbols
         )
 
     monkeypatch.setattr(pipeline_module, "run_rx_pipeline", spy_run_rx)

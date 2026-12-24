@@ -30,7 +30,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **Zoom**: Zooming into a plot is kept while settings change. **Reset Zoom** in the corner of the plot returns to the automatic range.
 - **Mouse Wheel**: The wheel scrolls the controls and does not change menus. It adjusts a slider only after the slider was clicked.
 - **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.
-- **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height (the same eye height in the Channel, CTLE, and DFE views), and PAM4 Upper/Middle/Lower eye openings.
+- **Visualization Metrics**: Approximate visual estimations for NRZ eye opening/height (the same eye height in the Channel, CTLE, and DFE views, measured from every bit after the first 20), and PAM4 Upper/Middle/Lower eye openings.
 
 ### Custom Impulse CSV
 

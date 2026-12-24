@@ -86,13 +86,13 @@ class PCIeTxEqSimulator(
             lambda: self.gen6_preset_current,
         )
         self.nrz_statistical = StatisticalWindow(
-            self, "NRZ Statistical Eye", False, lambda: (self.nrz_config(MAX_EYE_TRACES), self.nrz_rx_stage())
+            self, "NRZ Statistical Eye", False, lambda: (self.nrz_config(), self.nrz_rx_stage())
         )
         self.pam4_statistical = StatisticalWindow(
             self, "PAM4 Statistical Eye", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
         )
         self.nrz_eq_search = EqSearchWindow(
-            self, "Find Best NRZ Equalization", False, lambda: self.nrz_config(MAX_EYE_TRACES), self.apply_found_eq,
+            self, "Find Best NRZ Equalization", False, self.nrz_config, self.apply_found_eq,
             self.is_found_eq_in_use,
         )
         self.pam4_eq_search = EqSearchWindow(
