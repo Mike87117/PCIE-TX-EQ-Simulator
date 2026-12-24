@@ -98,9 +98,13 @@ class FollowingWindow(QDialog):
             self._is_outdated = True
         else:
             self._job_inputs = self._take_inputs()
-            self._job = _WORKERS.submit(self._calculate, self._job_inputs)
+            self._job = self._start(self._job_inputs)
             self._poll.start()
         self._set_status("Calculating...")
+
+    def _start(self, inputs):
+        """Return the future of the calculation."""
+        return _WORKERS.submit(self._calculate, inputs)
 
     def _set_status(self, text):
         self.status.setText(text)

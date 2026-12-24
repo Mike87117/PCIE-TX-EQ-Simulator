@@ -100,3 +100,9 @@ def build_view_menu(window):
     )
     settings.triggered.connect(window.on_compare_settings)
     window.action_compare_settings = settings
+
+    sweep = menu.addAction("Parameter S&weep...")
+    sweep.setShortcut("Ctrl+G")
+    sweep.setToolTip("Plot the statistical eye of the shown tab for many values of one setting.")
+    sweep.triggered.connect(window.on_parameter_sweep)
+    window.action_parameter_sweep = sweep

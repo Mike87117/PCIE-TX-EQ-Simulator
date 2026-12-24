@@ -13,6 +13,7 @@ from pcie_eq.reference_ctle import adc_steps
 __all__ = [
     "auto_dfe_taps",
     "auto_pam4_dfe_taps",
+    "auto_receiver",
     "auto_reference_ctle",
     "auto_sampling_phase",
     "measure_config_channel",
@@ -72,6 +73,17 @@ def auto_pam4_dfe_taps(config, response=None):
     return [round(tap, 3) for tap in ideal_dfe_taps(cursors)]
 
 
+def auto_receiver(config, stage, response=None):
+    """Return the config with its automatic sampling phase, and with its automatic taps for the DFE stage."""
+    is_nrz = isinstance(config, NrzSimulationConfig)
+    if is_nrz:
+        config = replace(config, sampling_phase=auto_sampling_phase(config))
+    if stage == "DFE":
+        auto_taps = auto_dfe_taps if is_nrz else auto_pam4_dfe_taps
+        config = replace(config, dfe_taps=auto_taps(config, response))
+    return config
+
+
 def auto_reference_ctle(config, stage):
     """
     Return the config with the Adc of the reference CTLE that gives the largest eye height.
@@ -84,13 +96,9 @@ def auto_reference_ctle(config, stage):
     response = measure_config_channel(config) if stage == "DFE" else None
 
     def tune(adc_db):
-        tuned = replace(config, reference_ctle=replace(config.reference_ctle, adc_db=adc_db))
-        if is_nrz:
-            tuned = replace(tuned, sampling_phase=auto_sampling_phase(tuned))
-        if stage == "DFE":
-            auto_taps = auto_dfe_taps if is_nrz else auto_pam4_dfe_taps
-            tuned = replace(tuned, dfe_taps=auto_taps(tuned, response))
-        return tuned
+        return auto_receiver(
+            replace(config, reference_ctle=replace(config.reference_ctle, adc_db=adc_db)), stage, response
+        )
 
     def eye(tuned):
         result = run_simulation(tuned)
