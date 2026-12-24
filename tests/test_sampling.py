@@ -22,10 +22,12 @@ from pcie_eq.sampling import (
 
 
 def test_validate_sampling_phase_matrix():
-    """Verify validate_sampling_phase accepts exact positive int spb and 0 <= phase < spb."""
+    """Verify validate_sampling_phase accepts exact positive int spb and 0 <= phase < 1.5 * spb."""
     # Valid calls
     assert validate_sampling_phase(4, 0) is None
     assert validate_sampling_phase(4, 3) is None
+    assert validate_sampling_phase(4, 5) is None
+    assert validate_sampling_phase(32, 47) is None
     assert validate_sampling_phase(32, 16) is None
     assert validate_sampling_phase(1, 0) is None
 
@@ -59,9 +61,9 @@ def test_validate_sampling_phase_matrix():
     with pytest.raises(ValueError, match="phase must satisfy"):
         validate_sampling_phase(4, -1)
     with pytest.raises(ValueError, match="phase must satisfy"):
-        validate_sampling_phase(4, 4)
+        validate_sampling_phase(4, 6)
     with pytest.raises(ValueError, match="phase must satisfy"):
-        validate_sampling_phase(4, 5)
+        validate_sampling_phase(1, 1)
 
 
 def test_symbol_sample_index_hardcoded_goldens_and_validation():
@@ -71,6 +73,7 @@ def test_symbol_sample_index_hardcoded_goldens_and_validation():
     assert symbol_sample_index(0, 32, 16) == 16
     assert symbol_sample_index(3, 32, 16) == 112
     assert symbol_sample_index(5, 4, 3) == 23
+    assert symbol_sample_index(5, 4, 5) == 25
 
     # Exact return type is Python int
     res = symbol_sample_index(5, 4, 3)
@@ -94,7 +97,7 @@ def test_symbol_sample_index_hardcoded_goldens_and_validation():
     with pytest.raises(TypeError, match="spb must be exact int"):
         symbol_sample_index(0, 32.0, 0)
     with pytest.raises(ValueError, match="phase must satisfy"):
-        symbol_sample_index(0, 32, 32)
+        symbol_sample_index(0, 32, 48)
 
 
 def test_select_phase_centered_trace_starts_golden_a():

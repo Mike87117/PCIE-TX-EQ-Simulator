@@ -14,7 +14,7 @@ Sources were read on 2026-12-24.
 | Bits | Gray code from the lowest level: 00, 01, 11, 10 | [1] |
 | Thresholds | Middle of each eye without noise. Nearly the same as the mean of two neighboring levels, which [2] uses | [2] |
 | DFE feedback | The decided level times the tap, for the last three symbols | [2] |
-| Sampling phase | One common phase for all three eyes, chosen after the CTLE | Program convention. [2] uses one recovered clock |
+| Sampling phase | One common phase for all three eyes, chosen after the CTLE. The search covers 1.5 symbol periods from the start of the symbol, because the channel delays it. The phase has the largest minimum eye of those with the fewest wrong symbols | Program convention. [2] uses one recovered clock |
 | CTLE | The simplified high-frequency boost of the NRZ tab (default), or the [PCIe reference CTLE](REFERENCE_CTLE.md) at 64 GT/s | The default is not from PCIe |
 
 - The taps and thresholds are set with known symbols and without noise. The decisions then use the receiver's

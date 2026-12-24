@@ -1,0 +1,84 @@
+# Statistical eye
+
+This note describes `pcie_eq/statistical_eye.py`: what it calculates, how it was checked, and what it leaves out.
+It is a teaching model and not a compliance tool. Sources were read on 2026-12-24.
+
+The eye diagrams of the main window show 512 symbols, so they say nothing about errors that happen once in a million
+or in a trillion symbols. The statistical eye calculates how likely each voltage is at each time and needs no long
+simulation. This is the usual approach: distributions of the intersymbol interference for each sampling phase, taken
+from the response of the channel and combined with noise and jitter by convolution [1].
+
+## Definitions
+
+- **Error rate** of a threshold and a time: how often a slicer decides wrongly between the levels above and below the
+  threshold. For PAM4, each of the three eyes has its own rate per symbol, counted over all four levels.
+- **Height**: the unbroken range of thresholds at the sampling point whose error rate is at most the target.
+- **Width**: the unbroken range of times around the sampling point that reach the target. The threshold is fixed at
+  the middle of those with the lowest error rate at the sampling point.
+- **Bathtub curve**: the error rate against the time, at the same threshold.
+- An eye that misses the target at the sampling point is closed, even if it is open at another time. The window then
+  names the nearest time.
+
+The sampling point is the phase of the NRZ tab, or the common t_center of the PAM4 tab.
+
+## Targets
+
+| Signal | Default | Source |
+|---|---|---|
+| NRZ | 1e-12 | PCIe 5.0 uses this rate [2] |
+| PAM4 | 1e-6 | PCIe 6.0 uses this rate, together with error correction and CRC [2]. [3] calls it the first bit error ratio |
+
+The target of 1e-6 is also the default at 128 GT/s, for which no source was checked. The PCI-SIG limits for the height
+and width of the eye are not public, so the window shows values and gives no verdict of pass or fail.
+
+## Method
+
+For one time, the voltage is a sum of these parts, and their distributions are combined with Fourier transforms:
+
+| Part | Treatment |
+|---|---|
+| Symbols | Endless random data. Each symbol adds its level times the response of the channel and the CTLE |
+| NRZ transmitter | The level depends on both neighbors, so it is not a linear filter. All neighbors are followed as states |
+| PAM4 transmitter | Linear, so its taps are moved into the response and the symbols become independent |
+| Jitter | Every edge moves on its own, with a Gaussian distribution. The full curved response is used, not its slope |
+| Noise | Gaussian, with the gain of the CTLE for white noise |
+| DFE | Tap times the earlier symbol, which counts as decided correctly |
+
+Approximations:
+
+- The voltage has 4096 steps for NRZ and 2048 for PAM4. The time has 1/32 UI.
+- PAM4 edges with less than 30% of the largest effect of jitter are taken as independent of the symbols next to them.
+- Symbols that add less than half a voltage step are combined into a small Gaussian part.
+- Rates below 1e-14 are not calculated and are shown as "below 1e-14".
+
+## Differences from the simulation
+
+- The selected test pattern has no influence.
+- The simulation limits jitter to 3 times its RMS value. Here it is not limited, because rare large values decide the
+  result at low error rates.
+- The simulation feeds back its own decisions, including wrong ones. Here the DFE makes no such mistakes, so the
+  result is too good when errors are frequent.
+- The heights of the main window come from few symbols and other definitions, so they are larger or smaller than here.
+
+Also not included: crosstalk, sinusoidal and deterministic jitter, duty cycle distortion, and errors of the receiver
+clock.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Noise only, against the Gaussian formula | Within 5% of the rate, down to 1e-11 |
+| Jitter only without a channel, against the formula for two edges | Within 10% of the rate |
+| No noise, against the worst of all patterns of 13 bits | Height within 0.004 |
+| Samples of the program | Every one is a possible voltage at that time |
+| Separate simulation of 300,000 symbols, NRZ and PAM4, with noise, jitter, CTLE and DFE | The voltages at error rates of 1e-1 to 1e-4 differ by 0.012 or less |
+| Voltage steps 4 times finer, more edges linked | The height changes by less than 0.01 and the width by less than 0.015 UI. The width is least exact for an eye that is almost closed |
+
+Rates below about 1e-4 are checked only by the formulas, the worst patterns and the finer steps. The simulation is too
+short for them.
+
+## Sources
+
+1. A paper on statistical link analysis, hosted by Synopsys: <https://origin-www.synopsys.com/content/dam/synopsys/optical/e-newsletter-pdfs/Oh_TAP08.pdf>. The file could not be opened, so only the summary of a search result was read.
+2. Teledyne LeCroy, "Get ready for PCI Express 6.0 Base": <https://blog.teledynelecroy.com/2022/06/get-ready-for-pci-express-60-base.html>
+3. Granite River Labs, "PCIe receiver compliance testing guide": <https://www.graniteriverlabs.com/en-us/technical-blog/pcie-receiver-compliance-testing-guide>

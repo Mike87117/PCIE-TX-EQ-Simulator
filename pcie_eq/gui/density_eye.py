@@ -80,3 +80,9 @@ def build_view_menu(window):
     compare.setToolTip("Measure every TX preset of the shown tab with its current channel, noise and jitter.")
     compare.triggered.connect(window.on_compare_presets)
     window.action_compare_presets = compare
+
+    statistical = menu.addAction("&Statistical Eye...")
+    statistical.setShortcut("Ctrl+E")
+    statistical.setToolTip("Calculate the eye of the shown tab at error rates that no short simulation can reach.")
+    statistical.triggered.connect(window.on_statistical_eye)
+    window.action_statistical_eye = statistical

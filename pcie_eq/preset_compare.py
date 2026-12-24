@@ -57,7 +57,7 @@ def compare_nrz_presets(config, stage):
             errors = calculate_dfe_eye_metrics(samples, np.sign(samples), config.symbols)["error_count"]
         results.append(PresetResult(
             preset=preset, tx=(pre_db, de_db), eye=eye, errors=errors,
-            measured=max(0, len(config.symbols) - NRZ_WARMUP_SYMBOLS), phase=tuned.sampling_phase,
+            measured=max(0, len(result.dfe_input_samples) - NRZ_WARMUP_SYMBOLS), phase=tuned.sampling_phase,
             dfe_taps=tuple(tuned.dfe_taps) if stage == "DFE" else None,
         ))
     return results

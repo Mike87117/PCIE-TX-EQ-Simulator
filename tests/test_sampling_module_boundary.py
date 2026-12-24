@@ -18,6 +18,7 @@ def test_sampling_exact_export_surface_and_constants():
     expected_all = [
         "SAMPLING_PHASE_CONTRACT_ID",
         "NRZ_WARMUP_SYMBOLS",
+        "sampling_phase_count",
         "validate_sampling_phase",
         "symbol_sample_index",
         "select_phase_centered_trace_starts",

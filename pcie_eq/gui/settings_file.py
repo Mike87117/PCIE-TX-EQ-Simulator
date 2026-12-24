@@ -20,6 +20,7 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
+from pcie_eq.sampling import sampling_phase_count
 from pcie_eq.touchstone import MAX_POINTS, PORT_PAIRS, s21_to_impulse
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
 
@@ -200,7 +201,7 @@ _CHECK_FILE = _section({
         "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
         "random_bits": _digits(BIT_COUNT, "01"),
         "rx_view": _choice(*RX_VIEWS),
-        "sampling_phase_ui": _number(0.0, (SPB - 1) / SPB),
+        "sampling_phase_ui": _number(0.0, (sampling_phase_count(SPB) - 1) / SPB),
         **_CTLE_FIELDS,
         "dfe_taps": _dfe_taps,
     }),
@@ -354,7 +355,7 @@ def apply_settings(window, settings):
         window.random_bits = np.array(list(map(int, nrz["random_bits"])), dtype=window.random_bits.dtype)
         window.select_nrz_pattern(nrz["pattern"])
         window.rx_view_mode = nrz["rx_view"]
-        window.sampling_phase_current = min(round(nrz["sampling_phase_ui"] * SPB), SPB - 1)
+        window.sampling_phase_current = round(nrz["sampling_phase_ui"] * SPB)
         window.ctle_boost_current = nrz["ctle_boost"]
         window.ctle_menu.restore_state((nrz["ctle_type"], nrz["ctle_adc_db"]))
         window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current = nrz["dfe_taps"]
