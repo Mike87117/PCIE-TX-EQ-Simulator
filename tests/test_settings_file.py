@@ -243,6 +243,16 @@ def test_version_7_file_has_no_crosstalk(win, tmp_path):
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.31792616095667164, abs=1e-9)
 
 
+def test_version_8_file_has_three_pam4_taps(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.pam4_tap_count_combo.setCurrentIndex(1)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v8.json"))
+    assert win.pam4_dfe_taps_current == [-0.09, 0.04, -0.001] and win.pam4_tap_count_combo.currentIndex() == 0
+    assert win.pam4_crosstalk_menu.state() == ("far_end", 0.02) and win.pam4_t_center_phase == 29
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3767187207974314, abs=1e-9)
+
+
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
     source, target = make_window(), make_window()
     path = str(tmp_path / "pairs.json")
@@ -355,7 +365,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=9), "newer version"),
+    "newer version": (_set("version", value=10), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -376,7 +386,7 @@ BAD_CHANGES = {
     "tap sum": (lambda data: data["nrz"].update(c_minus1=-0.3, c_plus1=-0.3), "0.49"),
     "short bits": (_set("nrz", "random_bits", value="01"), "512 digits"),
     "wrong symbol": (_set("pam4", "symbols", value="4" * 512), "one of 0123"),
-    "DFE count": (_set("nrz", "dfe_taps", value=[0.1]), "three numbers"),
+    "DFE count": (_set("nrz", "dfe_taps", value=[0.1]), "a list of 3 numbers"),
     "DFE range": (_set("nrz", "dfe_taps", value=[0, 0, 0.6]), r"dfe_taps\[2\]"),
     "PAM4 view": (_set("pam4", "rx_view", value="FFE"), "pam4.rx_view"),
     "PAM4 CTLE": (_set("pam4", "ctle_boost", value=-0.1), "pam4.ctle_boost"),

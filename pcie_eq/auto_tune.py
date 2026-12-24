@@ -3,7 +3,9 @@
 from dataclasses import replace
 
 from pcie_eq.channel_response import measure_config_channel
-from pcie_eq.cursors import ideal_dfe_taps, measure_cursors, nrz_tx_taps, pam4_tx_taps, tune_dfe_taps
+from pcie_eq.cursors import (
+    ideal_dfe_taps, ideal_pam4_dfe_taps, measure_cursors, nrz_tx_taps, pam4_tx_taps, tune_dfe_taps,
+)
 from pcie_eq.dfe_phase import resolve_dfe_sampling_phase
 from pcie_eq.metrics import NRZ_JITTER_REACH, jitter_reach_samples, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
@@ -73,7 +75,8 @@ def auto_pam4_dfe_taps(config, response=None):
     """
     Return the DFE taps that cancel the first post-cursors at the common sampling phase of the DFE stage.
 
-    The PAM4 transmitter is a linear filter, so the cursors are exact and need no fine-tuning.
+    There are as many as the config has. The PAM4 transmitter is a linear filter, so the cursors are exact
+    and need no fine-tuning.
     """
     if response is None:
         response = measure_config_channel(config)
@@ -82,8 +85,7 @@ def auto_pam4_dfe_taps(config, response=None):
         response, pam4_tx_taps(config.cm2, config.cm1, config.cp1), phase,
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
     )
-    # Match the three decimals that the sliders and boxes can show.
-    return [round(tap, 3) for tap in ideal_dfe_taps(cursors)]
+    return ideal_pam4_dfe_taps(cursors, len(config.dfe_taps))
 
 
 def auto_receiver(config, stage, response=None):

@@ -13,10 +13,12 @@ import numpy as np
 
 from pcie_eq.channel_response import HALF_SPAN, ChannelResponse
 from pcie_eq.metrics import nrz_eye_height
+from pcie_eq.pcie6_dfe import PCIE6_TAPS, limit_pcie6_taps
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.tx_eq import constrain_gen6_taps, tx_eq_levels
 
-__all__ = ["DFE_TAP_LIMIT", "nrz_tx_taps", "pam4_tx_taps", "measure_cursors", "apply_dfe_to_cursors", "ideal_dfe_taps", "tune_dfe_taps"]
+__all__ = ["DFE_TAP_LIMIT", "nrz_tx_taps", "pam4_tx_taps", "measure_cursors", "apply_dfe_to_cursors", "ideal_dfe_taps", "ideal_pam4_dfe_taps",
+           "tune_dfe_taps"]
 
 DFE_TAP_LIMIT = 0.5
 
@@ -56,6 +58,20 @@ def measure_cursors(response: ChannelResponse, tx_taps, phase, spb=32, ctle_gain
 def ideal_dfe_taps(cursors, count=3):
     """DFE taps that cancel the first post-cursors, within the tap limit."""
     return [float(np.clip(cursors[k], -DFE_TAP_LIMIT, DFE_TAP_LIMIT)) for k in range(1, count + 1)]
+
+
+def ideal_pam4_dfe_taps(cursors, count):
+    """
+    As ideal_dfe_taps(), with the three decimals that the sliders and boxes can show.
+
+    16 taps also keep the limits of the PCIe 6.0 reference receiver. Taps that these reduce are rounded down.
+    """
+    if count != PCIE6_TAPS:
+        return [round(tap, 3) for tap in ideal_dfe_taps(cursors, count)]
+    ideal = np.array([cursors[k] for k in range(1, count + 1)])
+    taps = limit_pcie6_taps(ideal, cursors[0], DFE_TAP_LIMIT)
+    is_reduced = np.abs(taps) < np.abs(ideal)
+    return np.where(is_reduced, np.trunc(taps * 1000 + np.sign(taps) * 1e-6) / 1000, np.round(taps, 3)).tolist()
 
 
 def tune_dfe_taps(samples, symbols, start, warmup_symbols=20):

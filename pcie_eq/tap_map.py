@@ -63,7 +63,9 @@ def _with_taps(config, cm1, cp1):
 
 def tap_map_key(config, stage):
     """Return a value that is equal for all configs with the same map."""
-    unused = {"dfe_taps": (), "symbols": tuple(config.symbols)}
+    # Only the DFE stage uses taps, and Auto sets them but keeps their number.
+    taps = (0.0,) * len(config.dfe_taps) if stage == "DFE" else ()
+    unused = {"dfe_taps": taps, "symbols": tuple(config.symbols)}
     if _is_nrz(config):
         unused["sampling_phase"] = 0
     return replace(_with_taps(config, 0.0, 0.0), **unused), stage
