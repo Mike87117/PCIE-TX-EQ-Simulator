@@ -126,7 +126,7 @@ def test_failed_calculation_is_shown(win, monkeypatch):
     monkeypatch.setattr(statistical_window, "calculate_statistical_eye", fail)
     window = _open(win)
     assert window.status.text() == "MemoryError: too large"
-    assert window.summary.text() == "" and not window.image.isVisible()
+    assert window.summary.text() == "" and not window.eye_plot.image.isVisible()
 
 
 def test_eye_next_to_the_sampling_point_is_mentioned(win):

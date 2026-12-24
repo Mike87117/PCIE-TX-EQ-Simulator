@@ -25,6 +25,7 @@ _PAM4 = (
 _VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
 _PLAIN = (str, int, float, np.number)
 _NRZ_KEYS = {*_NRZ, "pattern", "channel", "ctle"}
+_VIEW_KEYS = {False: {"rx_view_mode"}, True: {"pam4_rx_view_mode", "pam4_eye_mode"}}
 
 
 def _capture(window):
@@ -106,6 +107,24 @@ class UndoHistory:
         self._current = state
         self._update_actions()
 
+    def current_state(self):
+        """The settings after the last redraw, for restore_tab()."""
+        return self._current
+
+    def restore_tab(self, state, is_pam4):
+        """Go back to an earlier state of one tab. This is a new step, so it can be undone."""
+        if self._is_slider_down():
+            return
+        self._window.finish_editing()
+        own = {name for name in state if (name not in _NRZ_KEYS) == is_pam4 and name not in _VIEW} | _VIEW_KEYS[is_pam4]
+        merged = {name: state[name] if name in own else value for name, value in self._current.items()}
+        merged["auto_results"] = tuple(
+            old if (hint is self._window.pam4_dfe_hint) == is_pam4 else new
+            for hint, old, new in zip(self._window.auto_hints, state["auto_results"], self._current["auto_results"])
+        )
+        self._last_names.clear()
+        self._restore(merged)
+
     def undo(self):
         self._go(self._undo, self._redo)
 
@@ -168,5 +187,6 @@ def build_edit_menu(window):
     window.action_undo = menu.addAction("&Undo", window.undo_history.undo, "Ctrl+Z")
     window.action_redo = menu.addAction("&Redo", window.undo_history.redo, "Ctrl+Y")
     # Settings can be applied from these windows, so the keys must work there too.
-    for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search):
+    for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
+                  window.nrz_compare, window.pam4_compare):
         other.addActions([window.action_undo, window.action_redo])

@@ -21,6 +21,7 @@ from pcie_eq.gui.constants import (
 from pcie_eq.gui.auto_hint import build_auto_hints
 from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
+from pcie_eq.gui.compare_window import CompareWindow
 from pcie_eq.gui.eq_search_window import EqSearchWindow
 from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
@@ -99,6 +100,14 @@ class PCIeTxEqSimulator(
             self, "Find Best PAM4 Equalization", True, self.pam4_config, self.apply_found_pam4_eq,
             self.is_found_pam4_eq_in_use,
         )
+        self.nrz_compare = CompareWindow(
+            self, "Compare NRZ Settings", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
+            lambda state: self.undo_history.restore_tab(state, is_pam4=False),
+        )
+        self.pam4_compare = CompareWindow(
+            self, "Compare PAM4 Settings", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
+            lambda state: self.undo_history.restore_tab(state, is_pam4=True),
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -145,7 +154,11 @@ class PCIeTxEqSimulator(
 
     def on_statistical_eye(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
-        (self.pam4_statistical if on_pam4 else self.nrz_statistical).show_eye()
+        (self.pam4_statistical if on_pam4 else self.nrz_statistical).show_window()
+
+    def on_compare_settings(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_compare if on_pam4 else self.nrz_compare).show_window()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)
