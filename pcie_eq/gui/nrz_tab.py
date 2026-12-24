@@ -199,6 +199,24 @@ def build_nrz_tab(owner):
     owner.channel_menu.changed.connect(owner.on_channel_menu_change)
     owner.channel_menu.released.connect(owner.on_slider_released)
     tx_layout.addWidget(owner.channel_menu)
+
+    owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.noise_rms_current * 1000))
+    owner.slider_noise["edit"].setValidator(QDoubleValidator(0.0, 0.2, 3, owner))
+    owner.slider_noise["slider"].setToolTip(
+        "Random noise at the receiver input, before CTLE. The full transmitter level is 1.\n"
+        "CTLE amplifies this noise too."
+    )
+    owner.slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.jitter_rms_current * 1000))
+    owner.slider_jitter["edit"].setValidator(QDoubleValidator(0.0, 0.1, 3, owner))
+    owner.slider_jitter["slider"].setToolTip(
+        "Random timing error of each transmitted edge, limited to 3 times this value.\n"
+        "Equal settings always give the same noise and jitter."
+    )
+    for row, target in ((owner.slider_noise, "noise"), (owner.slider_jitter, "jitter")):
+        tx_layout.addLayout(row["layout"])
+        row["slider"].valueChanged.connect(owner.on_impairment_slider_change)
+        row["slider"].sliderReleased.connect(owner.on_slider_released)
+        row["edit"].editingFinished.connect(lambda target=target: owner.on_edit_change(target))
     tx_layout.addStretch()
 
     owner.slider_cm1["slider"].valueChanged.connect(owner.on_tap_slider_change)
@@ -246,6 +264,7 @@ def build_nrz_tab(owner):
     owner.btn_auto_phase.setFixedSize(60, 24)
     owner.btn_auto_phase.setToolTip(
         "Find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "Noise is left out, because it is equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
         "Press again after changing other settings. Use Auto DFE afterwards, because its taps depend on the phase."
     )
     owner.btn_auto_phase.clicked.connect(owner.on_auto_phase)

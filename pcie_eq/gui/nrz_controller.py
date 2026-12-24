@@ -5,6 +5,8 @@ Contains NRZ-specific UI synchronization, handlers, simulation orchestration,
 plotting, and status rendering methods.
 """
 
+from dataclasses import replace
+
 import numpy as np
 from PyQt5.QtWidgets import QMessageBox
 from PyQt5.QtCore import Qt
@@ -38,6 +40,8 @@ __all__ = ["NrzControllerMixin"]
 CTLE_ALPHA = 0.08
 # Fixed bits, so that Auto DFE does not depend on the displayed test pattern.
 DFE_TRAINING_SEED = 99
+# With jitter, Auto phase treats eye heights this close to the best one as equal.
+PHASE_TOLERANCE = 0.02
 
 
 class NrzControllerMixin:
@@ -59,6 +63,8 @@ class NrzControllerMixin:
         self.set_slider_value_silent(self.slider_cm1["slider"], int(self.cm1_current * 1000))
         self.set_slider_value_silent(self.slider_cp1["slider"], int(self.cp1_current * 1000))
         self.set_slider_value_silent(self.slider_alpha["slider"], int(self.channel_alpha_current * 1000))
+        self.set_slider_value_silent(self.slider_noise["slider"], int(self.noise_rms_current * 1000))
+        self.set_slider_value_silent(self.slider_jitter["slider"], int(self.jitter_rms_current * 1000))
         self.set_preset_combo_silent(self.current_preset)
 
         # RX UI Sync
@@ -80,6 +86,8 @@ class NrzControllerMixin:
             (self.slider_cm1["edit"], f"{self.cm1_current:.4f}"),
             (self.slider_cp1["edit"], f"{self.cp1_current:.4f}"),
             (self.slider_alpha["edit"], f"{self.channel_alpha_current:.3f}"),
+            (self.slider_noise["edit"], f"{self.noise_rms_current:.3f}"),
+            (self.slider_jitter["edit"], f"{self.jitter_rms_current:.3f}"),
             (self.slider_phase["edit"], f"{self.sampling_phase_current / SPB:.3f}"),
             (self.slider_ctle["edit"], f"{self.ctle_boost_current:.3f}"),
             (self.slider_dfe1["edit"], f"{self.dfe_tap1_current:.3f}"),
@@ -183,6 +191,10 @@ class NrzControllerMixin:
                 elif target == "alpha":
                     alpha = float(self.slider_alpha["edit"].text())
                     self.channel_alpha_current = float(np.clip(alpha, 0.001, 0.3))
+                elif target == "noise":
+                    self.noise_rms_current = float(np.clip(float(self.slider_noise["edit"].text()), 0.0, 0.2))
+                elif target == "jitter":
+                    self.jitter_rms_current = float(np.clip(float(self.slider_jitter["edit"].text()), 0.0, 0.1))
             except ValueError:
                 self.sync_ui_from_state(update_edits=True)
                 return
@@ -225,6 +237,18 @@ class NrzControllerMixin:
             else:
                 self.redraw_all()
 
+    def on_impairment_slider_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.noise_rms_current = self.slider_noise["slider"].value() / 1000
+            self.jitter_rms_current = self.slider_jitter["slider"].value() / 1000
+            self.sync_ui_from_state(update_edits=True)
+            if self.is_any_slider_down():
+                self.update_nrz_realtime()
+            else:
+                self.redraw_all()
+
     def on_channel_menu_change(self):
         with self.ui_sync() as active:
             if not active:
@@ -238,7 +262,7 @@ class NrzControllerMixin:
         return self.channel_menu.is_slider_down() or any(
             s["slider"].isSliderDown()
             for s in (
-                self.slider_cm1, self.slider_cp1, self.slider_alpha,
+                self.slider_cm1, self.slider_cp1, self.slider_alpha, self.slider_noise, self.slider_jitter,
                 self.slider_phase, self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3
             )
         )
@@ -332,8 +356,10 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            result = run_simulation(self.nrz_config(MAX_EYE_TRACES))
-            self.sampling_phase_current = resolve_nrz_sampling_phase(result.ctle_wave, self.symbols, SPB)
+            # Noise is equally strong at every phase, so it would only make the choice random.
+            result = run_simulation(replace(self.nrz_config(MAX_EYE_TRACES), noise_rms=0.0))
+            tolerance = PHASE_TOLERANCE if self.jitter_rms_current > 0.0 else 0.0
+            self.sampling_phase_current = resolve_nrz_sampling_phase(result.ctle_wave, self.symbols, SPB, tolerance)
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
@@ -344,16 +370,8 @@ class NrzControllerMixin:
             channel = self.channel_menu.active_config(self.channel_alpha_current)
             cursors = self.nrz_cursor_stages(measure_channel_response(channel, SPB))["CTLE"]
             symbols = 2 * generate_random_nrz_bits(BIT_COUNT, seed=DFE_TRAINING_SEED) - 1
-            training = run_simulation(NrzSimulationConfig(
-                symbols=symbols,
-                spb=SPB,
-                pre_db=self.pre_db_current,
-                de_db=self.de_db_current,
-                channel=channel,
-                ctle_gain=self.ctle_boost_current,
-                ctle_alpha=CTLE_ALPHA,
-                sampling_phase=self.sampling_phase_current,
-            ))
+            # The taps do not change the noise, so it would only disturb the tuning.
+            training = run_simulation(replace(self.nrz_config(MAX_EYE_TRACES), symbols=symbols, noise_rms=0.0))
             taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
             # Match the three decimals that the sliders and boxes can show.
             self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (round(tap, 3) for tap in taps)
@@ -410,6 +428,8 @@ class NrzControllerMixin:
             if not active:
                 return
             self.channel_alpha_current = 0.08
+            self.noise_rms_current = 0.0
+            self.jitter_rms_current = 0.0
             self.channel_menu.reset()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -428,6 +448,8 @@ class NrzControllerMixin:
             self.current_preset = "Preset 4"
             self.control_mode = "preset"
             self.channel_alpha_current = 0.08
+            self.noise_rms_current = 0.0
+            self.jitter_rms_current = 0.0
             self.channel_menu.reset()
 
             # Reset RX EQ too
@@ -464,6 +486,8 @@ class NrzControllerMixin:
             "- Lossless passes the TX waveform through unchanged.\n"
             "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
             "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
+            "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
+            "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"
             "- CTLE provides high-frequency boost.\n"
             "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
             "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
@@ -509,6 +533,8 @@ class NrzControllerMixin:
             sampling_phase=self.sampling_phase_current,
             max_traces=max_traces,
             eye_ui=EYE_UI,
+            noise_rms=self.noise_rms_current,
+            jitter_rms=self.jitter_rms_current,
         )
 
     def update_nrz_realtime(self):

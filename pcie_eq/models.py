@@ -29,6 +29,10 @@ class NrzSimulationConfig:
     eye_ui: int = 2
     # None uses the low-pass model with channel_alpha; otherwise channel_alpha is ignored.
     channel: ChannelConfig | None = None
+    # Standard deviations: noise at the receiver input, and transmitter edge timing in UI.
+    noise_rms: float = 0.0
+    jitter_rms: float = 0.0
+    impairment_seed: int = 0
 
 
 @dataclass

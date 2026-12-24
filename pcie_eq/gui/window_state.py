@@ -18,6 +18,8 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     window.control_mode = "db"
     window.current_preset = "Custom"
     window.channel_alpha_current = 0.08
+    window.noise_rms_current = 0.0
+    window.jitter_rms_current = 0.0
 
     window.pre_db_current = 1.5
     window.de_db_current = -3.5

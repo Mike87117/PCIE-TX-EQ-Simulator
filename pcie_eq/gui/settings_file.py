@@ -21,7 +21,7 @@ from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 1
+VERSION = 2
 MAX_FILE_BYTES = 2_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
@@ -125,6 +125,8 @@ _CHECK_FILE = _section({
         "c_minus1": _number(-0.3, 0.0),
         "c_plus1": _number(-0.3, 0.0),
         "channel": _CHANNEL,
+        "noise_rms": _number(0.0, 0.2),
+        "jitter_rms_ui": _number(0.0, 0.1),
         "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
         "random_bits": _digits(BIT_COUNT, "01"),
         "rx_view": _choice(*RX_VIEWS),
@@ -152,6 +154,9 @@ def check_settings(data, window):
         raise ValueError("version must be a whole number from 1.")
     if data["version"] > VERSION:
         raise ValueError("The file was saved by a newer version of this program.")
+    if data["version"] == 1 and type(data.get("nrz")) is dict:
+        # Version 1 had no noise and jitter.
+        data = {**data, "nrz": {**data["nrz"], "noise_rms": 0.0, "jitter_rms_ui": 0.0}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -189,6 +194,8 @@ def collect_settings(window):
             "c_minus1": window.cm1_current,
             "c_plus1": window.cp1_current,
             "channel": {"lowpass_alpha": window.channel_alpha_current, **window.channel_menu.settings()},
+            "noise_rms": window.noise_rms_current,
+            "jitter_rms_ui": window.jitter_rms_current,
             "pattern": window.pattern_combo.currentText(),
             "random_bits": "".join(map(str, window.random_bits.tolist())),
             "rx_view": window.rx_view_mode,
@@ -221,6 +228,8 @@ def apply_settings(window, settings):
         window.pre_db_current = float(np.clip(pre_db, 0.0, 6.0))
         window.de_db_current = float(np.clip(de_db, -12.0, 0.0))
         window.channel_alpha_current = nrz["channel"]["lowpass_alpha"]
+        window.noise_rms_current = nrz["noise_rms"]
+        window.jitter_rms_current = nrz["jitter_rms_ui"]
         window.channel_menu.restore(nrz["channel"])
         window.random_bits = np.array(list(map(int, nrz["random_bits"])), dtype=window.random_bits.dtype)
         window.select_nrz_pattern(nrz["pattern"])
