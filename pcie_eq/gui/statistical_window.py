@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
 
-__all__ = ["StatisticalWindow"]
+__all__ = ["POLL_MS", "TARGETS", "StatisticalWindow", "format_rate", "make_target_combo"]
 
 UPDATE_DELAY_MS = 200
 POLL_MS = 20
@@ -31,6 +31,18 @@ NOTE = (
 
 def format_rate(value):
     return f"below {FLOOR:.0e}" if value <= FLOOR else f"{value:.1e}"
+
+
+def make_target_combo(is_pam4):
+    combo = QComboBox()
+    combo.addItems(TARGETS)
+    default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
+    combo.setCurrentText(next(name for name, value in TARGETS.items() if value == default))
+    combo.setToolTip(
+        "Height and width are measured where decisions are wrong at most this often.\n"
+        "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards."
+    )
+    return combo
 
 
 class StatisticalWindow(QDialog):
@@ -62,14 +74,7 @@ class StatisticalWindow(QDialog):
     def _build(self):
         """Create the plots. They would slow down the start of the program, so this waits for the first use."""
         is_pam4 = self._eyes is PAM4_EYES
-        self.target_combo = QComboBox()
-        self.target_combo.addItems(TARGETS)
-        default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
-        self.target_combo.setCurrentText(next(name for name, value in TARGETS.items() if value == default))
-        self.target_combo.setToolTip(
-            "Height and width are measured where decisions are wrong at most this often.\n"
-            "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards."
-        )
+        self.target_combo = make_target_combo(is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()

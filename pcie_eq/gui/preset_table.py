@@ -5,16 +5,15 @@ from concurrent.futures import ThreadPoolExecutor
 from PyQt5.QtCore import QEvent, Qt, QTimer
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate
+from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 from pcie_eq.preset_compare import SmallestOpening, best_opening, best_preset, preset_statistical_eye, smallest_opening
-from pcie_eq.statistical_eye import DEFAULT_TARGET
 
-__all__ = ["PresetTable"]
+__all__ = ["PresetTable", "format_numbers", "make_item"]
 
 # Long enough that dragging a slider does not recalculate every preset at each step.
 UPDATE_DELAY_MS = 200
@@ -39,9 +38,20 @@ LIMIT_NOTE = (
 )
 
 
-def _numbers(values, digits):
+def format_numbers(values, digits):
     # Adding 0.0 turns -0.0 into 0.0.
     return " / ".join(f"{round(float(value), digits) + 0.0:.{digits}f}" for value in values)
+
+
+def make_item(text, is_best):
+    item = QTableWidgetItem(text)
+    item.setTextAlignment(Qt.AlignCenter)
+    if is_best:
+        item.setBackground(BEST_COLOR)
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+    return item
 
 
 class PresetTable(QDialog):
@@ -64,11 +74,7 @@ class PresetTable(QDialog):
         self._job = self._job_result = None
 
         self.summary = QLabel()
-        self.target_combo = QComboBox()
-        self.target_combo.addItems(TARGETS)
-        default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
-        self.target_combo.setCurrentText(next(name for name, value in TARGETS.items() if value == default))
-        self.target_combo.setToolTip("Height and Width are measured where decisions are wrong at most this often.")
+        self.target_combo = make_target_combo(is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
@@ -189,23 +195,17 @@ class PresetTable(QDialog):
         self.table.setRowCount(len(self.results))
         for row, (result, opening) in enumerate(zip(self.results, openings)):
             texts = [
-                self._name(result), _numbers(result.tx, 3 if self._is_pam4 else 2), *self._opening_texts(row, opening),
-                _numbers([result.eye], 4), str(result.errors), _numbers([result.phase / SPB], 3),
+                self._name(result), format_numbers(result.tx, 3 if self._is_pam4 else 2), *self._opening_texts(row, opening),
+                format_numbers([result.eye], 4), str(result.errors), format_numbers([result.phase / SPB], 3),
             ]
             if is_dfe:
-                texts.append(_numbers(result.dfe_taps, 3))
+                texts.append(format_numbers(result.dfe_taps, 3))
             if row == best:
                 texts[0] += " (best)"
             for column, text in enumerate(texts):
-                item = QTableWidgetItem(text)
-                item.setTextAlignment(Qt.AlignCenter)
+                item = make_item(text, is_best=row == best)
                 if column in (2, 3) and opening is not None:
                     item.setToolTip(self._rate_text(row, opening))
-                if row == best:
-                    item.setBackground(BEST_COLOR)
-                    font = item.font()
-                    font.setBold(True)
-                    item.setFont(font)
                 self.table.setItem(row, column, item)
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
@@ -221,7 +221,7 @@ class PresetTable(QDialog):
             return "failed", "failed"
         if opening.height <= 0.0:
             return "closed", "closed"
-        return _numbers([opening.height], 4), _numbers([opening.width_ui], 3)
+        return format_numbers([opening.height], 4), format_numbers([opening.width_ui], 3)
 
     def _rate_text(self, row, opening):
         eye = self._eyes[row]

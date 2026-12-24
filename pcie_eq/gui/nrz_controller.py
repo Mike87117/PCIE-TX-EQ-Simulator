@@ -22,7 +22,7 @@ from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, select_phase_centered_trace_starts
 from pcie_eq.pipeline import run_simulation
-from pcie_eq.preset_compare import compare_nrz_presets
+from pcie_eq.preset_compare import compare_nrz_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.gui.constants import (
@@ -125,11 +125,25 @@ class NrzControllerMixin:
         stage = self.nrz_rx_stage()
         return stage, compare_nrz_presets(self.nrz_config(MAX_EYE_TRACES), stage)
 
-    def apply_compared_preset(self, result):
+    def is_found_eq_in_use(self, result):
+        config = self.nrz_config(MAX_EYE_TRACES)
+        return statistical_config(config, result.stage, config.sampling_phase) == result.config
+
+    def apply_found_eq(self, result):
+        """Use a preset and a CTLE setting from the search, and show the DFE stage they were found for."""
+        self.apply_compared_preset(result, with_ctle=True)
+
+    def apply_compared_preset(self, result, with_ctle=False):
         """Use a compared preset together with the receiver settings it was measured with."""
         with self.ui_sync() as active:
             if not active:
                 return
+            if with_ctle:
+                if result.config.reference_ctle is None:
+                    self.ctle_boost_current = result.config.ctle_gain
+                else:
+                    self.ctle_menu.set_adc(result.config.reference_ctle.adc_db)
+                self.rx_view_mode = "DFE (Sample Margin)"
             self.apply_preset(result.preset)
             self.sampling_phase_current = result.phase
             self.phase_hint.remember()

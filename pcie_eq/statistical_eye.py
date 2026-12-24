@@ -374,19 +374,22 @@ class _Calculation:
         return self._by_symbol(past * future) * _far_transform(grid, tx.symbols, weights.values())
 
 
-def calculate_statistical_eye(config, stage, phase=None):
+def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=False):
     """
     Return the StatisticalEye of an NRZ or PAM4 config after a receiver stage.
 
     phase is the sampling phase in samples. By default it is the phase of the simulation. The symbols
     of the config are not used, except to find the PAM4 phase: the data is taken as random.
+
+    only_sampling_point leaves out all other times. This is many times faster, and gives the height and the
+    error rate of the eye, but every width is 0.
     """
     if stage not in STAGES:
         raise ValueError(f"Unknown stage: {stage}")
     if phase is None:
         phase = config.sampling_phase if isinstance(config, NrzSimulationConfig) else run_simulation(config).t_center_phase
     calculation = _Calculation(config, stage)
-    reach = round(_REACH_UI * config.spb)
+    reach = 0 if only_sampling_point else round(_REACH_UI * config.spb)
     offsets = np.arange(-reach, reach + 1)
     # Each sample is the value at the end of its sample period.
     columns = [calculation.distributions(phase + 1 + offset) for offset in offsets]

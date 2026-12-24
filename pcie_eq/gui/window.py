@@ -21,6 +21,7 @@ from pcie_eq.gui.constants import (
 from pcie_eq.gui.auto_hint import build_auto_hints
 from pcie_eq.gui.density_eye import build_view_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
+from pcie_eq.gui.eq_search_window import EqSearchWindow
 from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
@@ -90,6 +91,14 @@ class PCIeTxEqSimulator(
         self.pam4_statistical = StatisticalWindow(
             self, "PAM4 Statistical Eye", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
         )
+        self.nrz_eq_search = EqSearchWindow(
+            self, "Find Best NRZ Equalization", False, lambda: self.nrz_config(MAX_EYE_TRACES), self.apply_found_eq,
+            self.is_found_eq_in_use,
+        )
+        self.pam4_eq_search = EqSearchWindow(
+            self, "Find Best PAM4 Equalization", True, self.pam4_config, self.apply_found_pam4_eq,
+            self.is_found_pam4_eq_in_use,
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -109,6 +118,8 @@ class PCIeTxEqSimulator(
         self.undo_history.record()
         for hint in self.auto_hints:
             hint.schedule_check()
+        for search in (self.nrz_eq_search, self.pam4_eq_search):
+            search.follow_settings()
 
     def on_density_eye_toggled(self, checked):
         self.density_eye = checked
@@ -118,6 +129,10 @@ class PCIeTxEqSimulator(
     def on_compare_presets(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_preset_table if on_pam4 else self.nrz_preset_table).show_table()
+
+    def on_find_best_eq(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_eq_search if on_pam4 else self.nrz_eq_search).show_window()
 
     def on_statistical_eye(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab

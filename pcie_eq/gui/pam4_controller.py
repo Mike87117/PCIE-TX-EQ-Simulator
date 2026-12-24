@@ -22,7 +22,7 @@ from pcie_eq.metrics import (
 )
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
-from pcie_eq.preset_compare import compare_pam4_presets
+from pcie_eq.preset_compare import compare_pam4_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.gui.constants import (
     SPB,
@@ -411,11 +411,24 @@ class Pam4ControllerMixin:
         stage = self.pam4_rx_stage()
         return stage, compare_pam4_presets(self.pam4_config(), stage)
 
-    def apply_compared_pam4_preset(self, result):
+    def is_found_pam4_eq_in_use(self, result):
+        return statistical_config(self.pam4_config(), result.stage, self.pam4_t_center_phase) == result.config
+
+    def apply_found_pam4_eq(self, result):
+        """Use a preset and a CTLE setting from the search, and show the DFE stage they were found for."""
+        self.apply_compared_pam4_preset(result, with_ctle=True)
+
+    def apply_compared_pam4_preset(self, result, with_ctle=False):
         """Use a compared preset together with the DFE taps it was measured with."""
         with self.ui_sync() as active:
             if not active:
                 return
+            if with_ctle:
+                if result.config.reference_ctle is None:
+                    self.pam4_ctle_boost_current = result.config.ctle_gain
+                else:
+                    self.pam4_ctle_menu.set_adc(result.config.reference_ctle.adc_db)
+                self.pam4_rx_view_mode = "DFE (Sample Margin)"
             self.apply_gen6_preset(result.preset)
             if result.dfe_taps is not None:
                 self.pam4_dfe_taps_current = list(result.dfe_taps)
