@@ -33,6 +33,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
         "sampling_phase",
         "max_traces",
         "eye_ui",
+        "channel",
     ]
     assert list(hints.keys()) == expected_fields
     assert hints["dfe_taps"] == list[float]
@@ -50,6 +51,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
     assert cfg.sampling_phase == 16
     assert cfg.max_traces == 200
     assert cfg.eye_ui == 2
+    assert cfg.channel is None
 
 
 def test_nrz_simulation_config_explicit():
@@ -93,6 +95,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "channel_alpha",
         "old_phase",
         "eye_ui",
+        "channel",
     ]
     assert list(hints.keys()) == expected_fields
 
@@ -106,6 +109,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
     assert cfg_default.channel_alpha == 0.08
     assert cfg_default.old_phase == 16
     assert cfg_default.eye_ui == 2
+    assert cfg_default.channel is None
 
     syms = np.array([1.0, 1 / 3, -1 / 3, -1.0])
     cfg_explicit = Pam4SimulationConfig(

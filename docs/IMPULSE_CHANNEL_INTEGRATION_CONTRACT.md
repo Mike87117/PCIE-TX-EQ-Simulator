@@ -26,6 +26,8 @@ pcie_eq.impulse_convolution
 
 本文件只凍結 pure-core integration semantics。V1 不修改 `pcie_eq.pipeline`、simulation models、GUI 或 receiver sampling semantics。
 
+> 2026-12-24 更新：後續工作已在 `NrzSimulationConfig` 與 `Pam4SimulationConfig` 加入選用欄位 `channel: ChannelConfig | None`，pipeline 可執行任一種 channel mode。`channel=None` 時維持 `legacy_lowpass` 與 `channel_alpha`。本文件的 pure-core semantics 不變。
+
 文件合併後，production implementation只能依本文件修改明示允許的 pure code 與 tests。若 existing frozen contracts、NumPy behavior 或 repository boundary無法同時滿足本文件，必須停止並由 Planner／Reviewer另開 docs-only correction；不得自行修改 schema、mode、sample interval、alignment、dtype、serialization、child ownership 或 claims。
 
 ### 1.1 模型等級
