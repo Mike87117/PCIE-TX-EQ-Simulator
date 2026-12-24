@@ -25,6 +25,7 @@ PAM4_METHODS = [
     "set_gen6_custom_preset",
     "on_pam4_slider_change",
     "on_pam4_edit_change",
+    "on_pam4_impairment_slider_change",
     "on_pam4_generate_new_waveform",
     "on_pam4_reset_eq",
     "on_pam4_reset_channel",

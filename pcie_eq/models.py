@@ -48,6 +48,10 @@ class Pam4SimulationConfig:
     eye_ui: int = 2
     # None uses the low-pass model with channel_alpha; otherwise channel_alpha is ignored.
     channel: ChannelConfig | None = None
+    # Standard deviations: noise at the receiver input, and transmitter edge timing in UI.
+    noise_rms: float = 0.0
+    jitter_rms: float = 0.0
+    impairment_seed: int = 0
 
 
 @dataclass
@@ -74,3 +78,7 @@ class Pam4SimulationResult:
     t_center_phase: int = 16
     t_center_score: float = 0.0
     pam4_eye_metrics: dict[str, float] = field(default_factory=dict)
+    # Slicer thresholds from the lowest to the highest eye. None if the eyes cannot be measured.
+    thresholds: tuple[float, float, float] | None = None
+    symbol_errors: int = 0
+    measured_symbols: int = 0

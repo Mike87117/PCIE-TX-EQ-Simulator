@@ -19,7 +19,7 @@ from pcie_eq.tx_eq import (
 )
 from pcie_eq.channel_response import measure_channel_response
 from pcie_eq.cursors import apply_dfe_to_cursors, ideal_dfe_taps, measure_cursors, nrz_tx_taps, tune_dfe_taps
-from pcie_eq.metrics import calculate_eye_metrics, resolve_nrz_sampling_phase
+from pcie_eq.metrics import JITTER_PHASE_TOLERANCE, calculate_eye_metrics, resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import select_phase_centered_trace_starts, NRZ_WARMUP_SYMBOLS
 from pcie_eq.pipeline import run_simulation
@@ -40,8 +40,6 @@ __all__ = ["NrzControllerMixin"]
 CTLE_ALPHA = 0.08
 # Fixed bits, so that Auto DFE does not depend on the displayed test pattern.
 DFE_TRAINING_SEED = 99
-# With jitter, Auto phase treats eye heights this close to the best one as equal.
-PHASE_TOLERANCE = 0.02
 
 
 class NrzControllerMixin:
@@ -358,7 +356,7 @@ class NrzControllerMixin:
                 return
             # Noise is equally strong at every phase, so it would only make the choice random.
             result = run_simulation(replace(self.nrz_config(MAX_EYE_TRACES), noise_rms=0.0))
-            tolerance = PHASE_TOLERANCE if self.jitter_rms_current > 0.0 else 0.0
+            tolerance = JITTER_PHASE_TOLERANCE if self.jitter_rms_current > 0.0 else 0.0
             self.sampling_phase_current = resolve_nrz_sampling_phase(result.ctle_wave, self.symbols, SPB, tolerance)
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()

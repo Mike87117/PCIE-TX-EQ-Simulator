@@ -1,11 +1,11 @@
 """
-Random noise and timing jitter for the NRZ teaching pipeline.
+Random noise and timing jitter for the NRZ and PAM4 teaching pipelines.
 
-Vertical noise, added at the receiver input (after the channel, before the CTLE):
+Vertical noise, added at the receiver input (after the channel, before any receiver EQ):
     wave[k] + noise_rms * g[k]            g: independent standard normal values
     The unit is that of the waveform, where the full transmitter level is 1.
 
-Random jitter, applied to the transmitter's bit edges:
+Random jitter, applied to the transmitter's symbol edges:
     edge n moves from n UI to n + jitter_rms * clip(g[n], -3, 3) UI
     The bound keeps neighbouring edges apart, so this is not an unbounded Gaussian model.
 
@@ -15,9 +15,9 @@ equal results, and changing an RMS value scales the same pattern.
 
 import numpy as np
 
-__all__ = ["MAX_JITTER_RMS_UI", "add_receiver_noise", "jittered_nrz_wave"]
+__all__ = ["MAX_JITTER_RMS_UI", "add_receiver_noise", "jittered_wave"]
 
-# Three times this is 0.3 UI, so an edge never reaches the middle of a bit.
+# Three times this is 0.3 UI, so an edge never reaches the middle of a symbol.
 MAX_JITTER_RMS_UI = 0.1
 _JITTER_BOUND = 3.0
 _NOISE_STREAM, _JITTER_STREAM = 0, 1
@@ -41,7 +41,7 @@ def add_receiver_noise(wave, noise_rms, seed=0):
     return wave + noise_rms * _standard_normal(seed, _NOISE_STREAM, len(wave))
 
 
-def jittered_nrz_wave(levels, spb, jitter_rms, seed=0):
+def jittered_wave(levels, spb, jitter_rms, seed=0):
     """
     Repeat each level for one UI, with every edge between two levels moved in time.
 

@@ -202,6 +202,7 @@ def test_pam4_eye_openings_at_phase_invalid_cases():
         "minimum_eye": 0.0,
         "center_spread": 0.0,
         "sample_count": 0,
+        "thresholds": None,
     }
 
     # Case 1: Short waveform

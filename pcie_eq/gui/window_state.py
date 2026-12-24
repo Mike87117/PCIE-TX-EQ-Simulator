@@ -51,9 +51,13 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     window.pam4_cm1_current = 0.0
     window.pam4_cp1_current = 0.0
     window.pam4_alpha_current = 0.08
+    window.pam4_noise_rms_current = 0.0
+    window.pam4_jitter_rms_current = 0.0
     window.pam4_eye_mode = "raw"
     window.pam4_t_center_phase = SPB // 2
     window.pam4_t_center_score = 0.0
+    window.pam4_symbol_errors = 0
+    window.pam4_measured_symbols = 0
     window.pam4_symbols = pam4_symbols_from_random(PAM4_SYMBOL_COUNT, rng=window.pattern_rng)
     window.pam4_eye_metrics = {
         "upper_eye": 0.0,
