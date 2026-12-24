@@ -693,35 +693,7 @@ class Pam4ControllerMixin:
         self.pam4_eye_metrics = metrics
 
     def update_pam4_info(self):
-        (
-            c0,
-            va,
-            vb,
-            vc1,
-            vc2,
-            vd,
-            pre1_db,
-            pre2_db,
-            de_db,
-            boost_db,
-        ) = calc_gen6_levels(
-            self.pam4_cm2_current,
-            self.pam4_cm1_current,
-            self.pam4_cp1_current,
-        )
-        tap_sum = (
-            abs(self.pam4_cm2_current)
-            + abs(self.pam4_cm1_current)
-            + abs(c0)
-            + abs(self.pam4_cp1_current)
-        )
-        if vd > 0:
-            va_ratio = va / vd
-            vb_ratio = vb / vd
-            vc1_ratio = vc1 / vd
-            vc2_ratio = vc2 / vd
-        else:
-            va_ratio = vb_ratio = vc1_ratio = vc2_ratio = 0.0
+        c0 = calc_gen6_levels(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)[0]
         t_center_ui = self.pam4_t_center_phase / SPB
 
         def set_item(r, c, label_text, value_text):
