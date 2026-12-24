@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from pcie_eq import statistical_eye
-from pcie_eq.auto_tune import measure_config_channel
+from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_response import HALF_SPAN
 from pcie_eq.crosstalk import FAR_END, NEAR_END, Crosstalk
@@ -314,20 +314,40 @@ ECHO = dict(
     (replace(NRZ, pre_db=2.0, de_db=-3.5, **{**ECHO, "noise_rms": 0.02}, jitter_rms=0.02), 1e-12, [
         (0.0, 0.38604, 0.64875),
     ]),
-    (replace(PAM4, cm2=0.04, cm1=-0.1, cp1=-0.05, **ECHO, jitter_rms=0.01), 1e-6, [
-        (-0.525024, 0.013952, 0.093416), (0.0, 0.01213, 0.110205), (0.525024, 0.013952, 0.093416),
-    ]),
-    # Without TX taps, a level depends on no neighbor.
-    (replace(PAM4, cm2=0.0, cm1=0.0, cp1=0.0, **ECHO, jitter_rms=0.02), 1e-4, [
-        (-0.59689, 0.151737, 0.36223), (0.0, 0.170849, 0.384056), (0.59689, 0.151737, 0.36223),
-    ]),
-], ids=["NRZ", "PAM4", "PAM4 without taps"])
+], ids=["NRZ"])
 def test_values_from_before_the_faster_calculation(config, target, expected):
     """Calculated by the first version, which followed every state and every small movement of an edge."""
     eye = calculate_statistical_eye(config, "DFE", 30)
     for index, values in enumerate(expected):
         found = eye.opening(index, target)
         assert (found.threshold, found.height, found.width_ui) == pytest.approx(values, abs=1e-5)
+
+
+@pytest.mark.parametrize("settings", [
+    # With all three TX taps, the unlinked edges once made the rate 4000 times too high.
+    dict(cm2=0.04, cm1=-0.1, cp1=-0.05, channel_alpha=0.06, jitter_rms=0.03, noise_rms=0.01),
+    dict(cm2=0.0, cm1=0.0, cp1=0.0, channel_alpha=0.05, jitter_rms=0.03, noise_rms=0.01, ctle_gain=0.4),
+    dict(cm2=0.0, cm1=-0.1, cp1=-0.05, channel_alpha=0.05, noise_rms=0.05),
+    dict(cm2=0.0, cm1=-0.1, cp1=-0.05, channel_alpha=0.05, jitter_rms=0.05),
+], ids=["three TX taps", "no TX taps", "noise only", "jitter only"])
+def test_pam4_agrees_with_a_very_fine_calculation(settings, monkeypatch):
+    config = replace(PAM4, phase_stage="DFE", **settings)
+    config = replace(config, dfe_taps=auto_pam4_dfe_taps(config))
+    phase = run_simulation(config).t_center_phase
+
+    def measure():
+        eye = calculate_statistical_eye(config, "DFE", phase, only_sampling_point=True)
+        rate = sum(eye.opening(index, 1.0).error_rate for index in range(3))
+        return rate, [eye.opening(index, target).height for index in range(3) for target in (1e-4, 1e-6, 1e-9)]
+
+    rate, heights = measure()
+    monkeypatch.setitem(statistical_eye._GRID, "PAM4", 32768)
+    monkeypatch.setattr(statistical_eye, "_LINKED_PART", 1e-9)
+    fine_rate, fine_heights = measure()
+    assert max(heights) > 0.02 and heights == pytest.approx(fine_heights, abs=0.004)
+    assert rate == pytest.approx(fine_rate, rel=0.35)
+    if "jitter_rms" not in settings:
+        assert rate == pytest.approx(fine_rate, rel=0.01)  # No voltage is rounded.
 
 
 def test_only_the_sampling_point_gives_the_same_middle_column():

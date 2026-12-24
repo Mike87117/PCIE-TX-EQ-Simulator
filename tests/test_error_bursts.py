@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from PyQt5.QtWidgets import QApplication
 
-import pcie_eq.statistical_eye as statistical_eye
 from main import PCIeTxEqSimulator
 from pcie_eq import error_bursts
 from pcie_eq.auto_tune import auto_pam4_dfe_taps
@@ -96,11 +95,9 @@ def test_published_error_rates(taps, plain, precoded, monkeypatch):
     {"noise_rms": 0.06, "cm1": -0.1, "cp1": -0.05, "channel_alpha": 0.05},
     {"noise_rms": 0.03, "crosstalk": Crosstalk(NEAR_END, 0.1), "channel_alpha": 0.03, "ctle_gain": 0.8},
     {"noise_rms": 0.02, "jitter_rms": 0.08, "cm1": -0.2, "channel_alpha": 0.08},
-], ids=["noise", "CTLE", "TX", "crosstalk", "jitter"])
-def test_correct_feedback_has_the_rate_of_the_statistical_eye(settings, monkeypatch):
-    # Finer than normal, and without its approximation for the jitter of less important edges.
-    monkeypatch.setitem(statistical_eye._GRID, "PAM4", 8192)
-    monkeypatch.setattr(statistical_eye, "_LINKED_PART", 1e-9)
+    {"noise_rms": 0.03, "jitter_rms": 0.05, "cm2": 0.04, "cm1": -0.1, "cp1": -0.05, "channel_alpha": 0.045},
+], ids=["noise", "CTLE", "TX", "crosstalk", "jitter", "three TX taps"])
+def test_correct_feedback_has_the_rate_of_the_statistical_eye(settings):
     config = Pam4SimulationConfig(symbols=SYMBOLS, phase_stage="DFE", **settings)
     config = replace(config, dfe_taps=auto_pam4_dfe_taps(config))
     result = calculate_error_bursts(config, 6_000_000)

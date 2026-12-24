@@ -52,15 +52,9 @@ pages 20 to 28. `tests/test_error_bursts.py` repeats five of these cases.
 
 The simulation decides exactly the same symbols as `apply_pam4_dfe()`, which the main window uses.
 
-The rate with correct feedback also has to agree with the statistical eye, which calculates it in another way. Without
-jitter, both agree within the random error of the simulation and the voltage steps of the statistical eye. With
-jitter as the main cause of errors, the statistical eye gives up to 2.5 times the simulated rate, because it treats less
-important edges as independent of the symbols. The eye height hardly changes by this. Without this simplification and with finer steps, both agree again:
-
-| TX taps (C-1 / C+1) -0.1 / -0.05, alpha 0.05, jitter 0.05 UI | Simulated | Statistical eye | Without the simplification |
-|---|---|---|---|
-| Noise 0.02 | 1.42e-5 | 3.49e-5 | 1.37e-5 |
-| Noise 0.03 | 9.35e-5 | 1.24e-4 | 9.27e-5 |
+The rate with correct feedback also has to agree with the statistical eye, which calculates it in another way. In 35
+random settings with jitter, both agreed within 14%, except for 2 with almost no noise (up to 31%). This comparison showed that
+earlier versions of the statistical eye gave too high rates with jitter. See [its checks](STATISTICAL_EYE.md).
 
 ## Limits
 
