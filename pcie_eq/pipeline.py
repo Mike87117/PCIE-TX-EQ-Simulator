@@ -79,6 +79,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         spb=config.spb,
         max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
+        symbols=config.symbols,
     )
     ctle_eye_metrics = calculate_nrz_eye_metrics(
         ctle_wave,
@@ -86,6 +87,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         spb=config.spb,
         max_traces=config.max_traces,
         sampling_phase=config.sampling_phase,
+        symbols=config.symbols,
     )
     dfe_eye_metrics = calculate_dfe_eye_metrics(
         dfe_corrected_samples, dfe_decisions, config.symbols, warmup_symbols=20

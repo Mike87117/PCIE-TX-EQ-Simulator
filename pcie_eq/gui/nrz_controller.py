@@ -755,6 +755,7 @@ class NrzControllerMixin:
             set_item(1, 1, "Margin:", f"{self.eye_metrics.get('margin_5pct', 0.0):.4f}")
             set_item(1, 2, "Errors:", str(self.eye_metrics.get('error_count', 0)))
             set_item(1, 3, "Spread:", f"{self.eye_metrics.get('center_spread', 0.0):.4f}")
+            self.status_items[(1, 3)][1].setToolTip("")
         else:
             pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
             pre_de_tip = ""
@@ -773,3 +774,8 @@ class NrzControllerMixin:
             set_item(1, 1, "C0:", f"{c0:.4f}")
             set_item(1, 2, "C+1:", f"{self.cp1_current:.4f}")
             set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
+            self.status_items[(1, 3)][1].setToolTip(
+                "Eye height / range of all samples, at the sampling phase.\n"
+                "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+                "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
+            )

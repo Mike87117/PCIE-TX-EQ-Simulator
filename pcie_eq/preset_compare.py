@@ -7,7 +7,7 @@ import numpy as np
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase, measure_config_channel
 from pcie_eq.metrics import calculate_dfe_eye_metrics
 from pcie_eq.pipeline import run_simulation
-from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, select_phase_centered_trace_starts
+from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, resolve_nrz_preset
 
 __all__ = ["NRZ_STAGES", "PAM4_STAGES", "PresetResult", "best_preset", "compare_nrz_presets", "compare_pam4_presets"]
@@ -25,23 +25,6 @@ class PresetResult:
     measured: int
     phase: int
     dfe_taps: tuple[float, ...] | None = None
-
-
-def _nrz_eye_for_sent_bits(wave, config):
-    """
-    Eye height of the traces that the main window measures, grouped by the sent bits.
-
-    The main window groups by the sign of each sample. Both values are equal without errors,
-    but a sample on the wrong side makes a nearly closed eye look open there.
-    """
-    centers = config.spb + select_phase_centered_trace_starts(
-        len(wave), config.spb, config.sampling_phase, config.max_traces, NRZ_WARMUP_SYMBOLS
-    )
-    ones = config.symbols[centers // config.spb] > 0
-    if centers.size == 0 or ones.all() or not ones.any():
-        return 0.0
-    samples = wave[centers]
-    return float(np.percentile(samples[ones], 5) - np.percentile(samples[~ones], 95))
 
 
 def compare_nrz_presets(config, stage):
@@ -67,8 +50,9 @@ def compare_nrz_presets(config, stage):
             eye = result.dfe_eye_metrics["eye_height"]
             errors = result.dfe_eye_metrics["error_count"]
         else:
-            wave = result.ctle_wave if stage == "CTLE" else result.ch_wave
-            eye = _nrz_eye_for_sent_bits(wave, tuned)
+            is_ctle = stage == "CTLE"
+            wave = result.ctle_wave if is_ctle else result.ch_wave
+            eye = (result.ctle_eye_metrics if is_ctle else result.channel_eye_metrics)["eye_height"]
             samples = wave[tuned.sampling_phase::config.spb]
             errors = calculate_dfe_eye_metrics(samples, np.sign(samples), config.symbols)["error_count"]
         results.append(PresetResult(
