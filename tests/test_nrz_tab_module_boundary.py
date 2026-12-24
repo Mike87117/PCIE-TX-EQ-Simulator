@@ -75,6 +75,7 @@ def test_build_nrz_tab_attachment(qapp):
             "slider_cm1",
             "slider_cp1",
             "slider_alpha",
+            "channel_menu",
             "rx_view_combo",
             "btn_reset_rx",
             "slider_ctle",

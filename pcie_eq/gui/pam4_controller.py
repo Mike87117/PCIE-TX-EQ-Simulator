@@ -185,7 +185,14 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.pam4_alpha_current = 0.08
+            self.pam4_channel_menu.reset()
             self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_channel_menu_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
             self.pam4_redraw_all()
 
     def on_pam4_eye_mode_change(self, _index):
@@ -231,6 +238,7 @@ class Pam4ControllerMixin:
             cm1=self.pam4_cm1_current,
             cp1=self.pam4_cp1_current,
             channel_alpha=self.pam4_alpha_current,
+            channel=self.pam4_channel_menu.channel_config(self.pam4_alpha_current),
             # Fixed reference, not the previous result: equal settings must give equal output.
             old_phase=SPB // 2,
             eye_ui=EYE_UI,
@@ -244,6 +252,11 @@ class Pam4ControllerMixin:
         self.update_pam4_eye(res.ch_wave)
         self.update_pam4_info()
 
+    @staticmethod
+    def pam4_y_limit(wave):
+        """Fixed scale, widened only when a reflection pushes the wave beyond it."""
+        return max(1.4, 1.1 * float(np.max(np.abs(wave))))
+
     def update_pam4_waveform(self, tx_wave, ch_wave):
         length = PLOT_BITS * SPB
         t = np.arange(length) / SPB
@@ -251,7 +264,8 @@ class Pam4ControllerMixin:
         self.pam4_tx_curve.setData(t, tx_wave[:length])
         self.pam4_ch_curve.setData(t, ch_wave[:length])
         self.pam4_wave_plot.setXRange(0, PLOT_BITS)
-        self.pam4_wave_plot.setYRange(-1.4, 1.4)
+        ymax = self.pam4_y_limit(ch_wave[:length])
+        self.pam4_wave_plot.setYRange(-ymax, ymax)
 
     def update_pam4_eye(self, wave):
         if self.pam4_eye_mode == "centered":
@@ -287,7 +301,8 @@ class Pam4ControllerMixin:
 
         self.pam4_eye_curve.setData(x_all, y_all)
         self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
-        self.pam4_eye_plot.setYRange(-1.4, 1.4)
+        ymax = self.pam4_y_limit(wave)
+        self.pam4_eye_plot.setYRange(-ymax, ymax)
 
     def update_pam4_eye_centered(self, wave):
         seg_len = EYE_UI * SPB
@@ -324,7 +339,8 @@ class Pam4ControllerMixin:
 
         self.pam4_eye_curve.setData(x_all, y_all)
         self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
-        self.pam4_eye_plot.setYRange(-1.4, 1.4)
+        ymax = self.pam4_y_limit(wave)
+        self.pam4_eye_plot.setYRange(-ymax, ymax)
 
     def calc_pam4_eye_openings_at_phase(self, wave, phase):
         return calc_pam4_eye_openings_at_phase(wave, self.pam4_symbols, phase, spb=SPB)
@@ -399,7 +415,7 @@ class Pam4ControllerMixin:
 
         set_item(0, 0, "Preset:", self.gen6_preset_current)
         set_item(0, 1, "Eye:", eye_mode_text)
-        set_item(0, 2, "Alpha:", f"{self.pam4_alpha_current:.3f}")
+        set_item(0, 2, "CH:", self.pam4_channel_menu.describe(self.pam4_alpha_current))
         set_item(0, 3, "tC:", f"{t_center_ui:.3f} UI")
 
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")

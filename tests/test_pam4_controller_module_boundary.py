@@ -32,6 +32,7 @@ PAM4_METHODS = [
     "on_toggle_pam4_detail",
     "pam4_full_refresh",
     "pam4_redraw_all",
+    "on_pam4_channel_menu_change",
     "update_pam4_waveform",
     "update_pam4_eye",
     "update_pam4_eye_raw",
