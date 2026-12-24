@@ -38,6 +38,7 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     }
     window.bits = initial_bits.copy()
     window.symbols = initial_symbols.copy()
+    window.random_bits = initial_bits.copy()
 
     window.realtime_eye_timer = QElapsedTimer()
     window.realtime_eye_timer.start()
