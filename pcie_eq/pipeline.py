@@ -23,7 +23,8 @@ from pcie_eq.pam4_rx import (
 )
 from pcie_eq.rx_eq import apply_ctle, run_rx_pipeline
 from pcie_eq.metrics import (
-    JITTER_PHASE_TOLERANCE,
+    PAM4_JITTER_REACH,
+    jitter_reach_samples,
     estimate_pam4_common_t_center_phase,
     measure_pam4_openings,
     summarize_pam4_openings,
@@ -147,9 +148,13 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
 
     # One clock samples all three eyes. Noise and crosstalk are equally strong at every phase,
     # so they would only make the phase and the thresholds random.
+    # The jitter counts, but its rare large values are not in this short waveform.
+    still_ctle = clean_ctle
+    if config.jitter_rms > 0.0:
+        still_ctle = apply_ctle(apply_channel(np.repeat(tx_symbols, config.spb), channel).values, *ctle)
     phase, _ = estimate_pam4_common_t_center_phase(
-        clean_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
-        tolerance=JITTER_PHASE_TOLERANCE if config.jitter_rms > 0.0 else 0.0,
+        still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
+        reach=jitter_reach_samples(config.jitter_rms, config.spb, PAM4_JITTER_REACH),
     )
     ch_wave = clean_ch
     if config.crosstalk is not None:

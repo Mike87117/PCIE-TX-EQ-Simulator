@@ -10,10 +10,12 @@ from PyQt5.QtWidgets import QApplication
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
-from pcie_eq.metrics import calc_pam4_eye_openings_at_phase
+from pcie_eq.metrics import calc_pam4_eye_openings_at_phase, estimate_pam4_common_t_center_phase
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.patterns import generate_random_pam4_symbols
 from pcie_eq.pipeline import run_simulation
+from pcie_eq.preset_compare import smallest_opening
+from pcie_eq.statistical_eye import calculate_statistical_eye
 
 SYMBOLS = generate_random_pam4_symbols(512, seed=5)
 LOSSLESS = ChannelConfig(mode="none")
@@ -66,8 +68,33 @@ def test_jitter_moves_the_phase_away_from_the_edge(alpha):
     assert run_simulation(config).t_center_phase == 31
     result = run_simulation(replace(config, jitter_rms=0.05))
     assert 16 < result.t_center_phase < 30
-    heights = [calc_pam4_eye_openings_at_phase(result.ch_wave, SYMBOLS, p)["minimum_eye"] for p in range(SPB)]
-    assert result.pam4_eye_metrics["minimum_eye"] >= 0.98 * max(heights)
+    # Measured at an error rate that the short simulation cannot reach.
+    weaker = replace(config, jitter_rms=0.03)
+    heights = [
+        smallest_opening(calculate_statistical_eye(weaker, "CTLE", phase, only_sampling_point=True), 1e-6).height
+        for phase in (run_simulation(weaker).t_center_phase, *range(4, 44, 3))
+    ]
+    assert heights[0] >= 0.95 * max(heights) > 0.0
+
+
+def test_the_random_jitter_of_the_simulation_does_not_move_the_phase():
+    config = Pam4SimulationConfig(symbols=SYMBOLS, channel_alpha=0.08, jitter_rms=0.03)
+    assert len({run_simulation(replace(config, impairment_seed=seed)).t_center_phase for seed in range(8)}) == 1
+
+
+def test_all_eyes_have_to_be_open_as_far_as_the_edges_move():
+    shape = np.full(SPB, 0.5)
+    shape[10:27] = 1.0
+    shape[26] = 1.01
+    wave = (SYMBOLS[:, None] * shape).ravel()
+
+    def phase(reach):
+        return estimate_pam4_common_t_center_phase(wave, SYMBOLS, old_phase=3, reach=reach)[0]
+
+    assert (phase(0), phase(5), phase(7), phase(8)) == (26, 16, 17, 18)
+    # Every eye is open at every phase, but from phase 18 on at other voltages. One threshold cannot serve both.
+    moved = (SYMBOLS[:, None] + np.where(np.arange(SPB) < 18, 0.0, 0.5)).ravel()
+    assert estimate_pam4_common_t_center_phase(moved, SYMBOLS, reach=3)[0] == 14
 
 
 @pytest.fixture(scope="module")

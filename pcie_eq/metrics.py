@@ -6,7 +6,9 @@ from pcie_eq.pam4_rx import PAM4_LEVELS, pam4_level_index
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, validate_sampling_phase
 
 __all__ = [
-    "JITTER_PHASE_TOLERANCE",
+    "NRZ_JITTER_REACH",
+    "PAM4_JITTER_REACH",
+    "jitter_reach_samples",
     "calc_pam4_eye_openings_at_phase",
     "measure_pam4_openings",
     "estimate_pam4_common_t_center_phase",
@@ -19,8 +21,30 @@ __all__ = [
     "calculate_eye_metrics",
 ]
 
-# Pass this as the tolerance when jitter is on: eye heights this close to the best one count as equal.
-JITTER_PHASE_TOLERANCE = 0.02
+# The eye has to stay open while the edges move by this many times the RMS jitter. Gaussian jitter is beyond it about as
+# often as the usual error rate: 1e-12 for NRZ, and 1e-6 for PAM4.
+NRZ_JITTER_REACH, PAM4_JITTER_REACH = 7.0, 5.0
+
+
+def jitter_reach_samples(jitter_rms, spb, reach):
+    """Return how many samples the edges can move, for NRZ_JITTER_REACH or PAM4_JITTER_REACH."""
+    return int(np.ceil(reach * jitter_rms * spb))
+
+
+def _worst_within_reach(lows, highs, errors, reach):
+    """
+    Combine each phase with the ones up to reach samples before and after it.
+
+    An edge that comes late has the same effect as a sample taken early. lows and highs are the edges of the eyes
+    for each phase in the last axis, from reach phases before the first one to reach phases after the last one.
+    The thresholds stay, so every eye has to be open at the same voltages everywhere.
+    """
+    if reach == 0:
+        return lows - highs, errors
+    lows, highs, errors = (
+        np.lib.stride_tricks.sliding_window_view(values, 2 * reach + 1, axis=-1) for values in (lows, highs, errors)
+    )
+    return lows.min(axis=-1) - highs.max(axis=-1), errors.max(axis=-1)
 
 
 def measure_pam4_openings(center_samples, ref_symbols):
@@ -80,44 +104,36 @@ def calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=32):
     return measure_pam4_openings(samples[:count], symbols[:count])
 
 
-def _measure_pam4_phases(wave, pam4_symbols, spb):
+def _measure_pam4_phases(wave, pam4_symbols, spb, reach=0):
     """
     Return the smallest eye and the number of wrong decisions for every sampling phase.
 
     The eyes are those of calc_pam4_eye_openings_at_phase, but all phases are measured at once,
     because this runs for every change of a setting. An eye that cannot be measured is -inf.
+    For reach see _worst_within_reach().
     """
     wave, symbols = np.asarray(wave, dtype=float), np.asarray(pam4_symbols, dtype=float)[20:]
-    phases = np.arange(sampling_phase_count(spb))
+    phases = np.arange(-reach, sampling_phase_count(spb) + reach)
     counts = np.array([min(len(wave[20 * spb + phase::spb]), symbols.size) for phase in phases])
-    heights, errors = np.full(phases.size, -np.inf), np.zeros(phases.size, dtype=int)
+    lows, highs = np.full((3, phases.size), -np.inf), np.zeros((3, phases.size))
+    errors = np.zeros(phases.size, dtype=int)
     # The last symbols have no sample at the late phases, so no phase counts their errors.
     # Otherwise the late phases would have an advantage.
     shared = counts.min()
     for count in np.unique(counts):
-        found = phases[counts == count]
+        found = np.flatnonzero(counts == count)
         sent = symbols[:count]
         bands = [np.isclose(sent, level) for level in PAM4_LEVELS]
         if count < 20 or min(np.count_nonzero(band) for band in bands) < 5:
             continue
-        samples = wave[(20 + np.arange(count))[:, None] * spb + found]
+        samples = wave[(20 + np.arange(count))[:, None] * spb + phases[found]]
         low, high = np.array([np.percentile(samples[band], (5, 95), axis=0) for band in bands]).swapaxes(0, 1)
-        heights[found] = (low[1:] - high[:-1]).min(axis=0)
+        lows[:, found], highs[:, found] = low[1:], high[:-1]
         thresholds = (high[:-1] + low[1:]) / 2
         decided = (samples[:shared, None, :] >= thresholds).sum(axis=1)
         errors[found] = np.count_nonzero(decided != pam4_level_index(sent[:shared])[:, None], axis=0)
-    return heights, errors
-
-
-def _middle_of_flat_range(heights, best, tolerance):
-    """Middle of the unbroken phase range around best whose heights are within this fraction of it."""
-    limit = heights[best] - tolerance * abs(heights[best])
-    first = last = best
-    while first > 0 and heights[first - 1] >= limit:
-        first -= 1
-    while last < len(heights) - 1 and heights[last + 1] >= limit:
-        last += 1
-    return (first + last) // 2
+    heights, errors = _worst_within_reach(lows, highs, errors, reach)
+    return heights.min(axis=0), errors
 
 
 def _only_fewest_errors(heights, errors):
@@ -133,17 +149,17 @@ def _only_fewest_errors(heights, errors):
     return heights
 
 
-def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32, tolerance=0.0):
+def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32, reach=0):
     """
     Return the shared sampling phase and its eye openings.
 
     Of the phases with the fewest wrong decisions, it is the one with the largest minimum eye.
-    old_phase is kept if its eye is almost as large. With a tolerance above 0, return the middle
-    of the flat range around the phase instead. See resolve_nrz_sampling_phase.
+    old_phase is kept if its eye is almost as large. With jitter, pass the wave without it, and how many samples
+    the edges can move as reach. See resolve_nrz_sampling_phase. The openings are those of the given wave.
     """
     phase_update_margin = 0.002
     middle = spb // 2
-    heights, errors = _measure_pam4_phases(wave, pam4_symbols, spb)
+    heights, errors = _measure_pam4_phases(wave, pam4_symbols, spb, reach)
     if not np.isfinite(heights).any():
         return middle, calc_pam4_eye_openings_at_phase(wave, pam4_symbols, middle, spb=spb)
 
@@ -153,8 +169,6 @@ def estimate_pam4_common_t_center_phase(wave, pam4_symbols, old_phase=16, spb=32
     old_phase = int(np.clip(old_phase, 0, len(heights) - 1))
     if heights[phase] <= heights[old_phase] + phase_update_margin:
         phase = old_phase
-    if tolerance > 0.0:
-        phase = _middle_of_flat_range(heights, phase, tolerance)
     return phase, calc_pam4_eye_openings_at_phase(wave, pam4_symbols, phase, spb=spb)
 
 
@@ -164,11 +178,19 @@ def summarize_pam4_openings(openings):
     return {name: openings[name] if openings["valid"] else 0.0 for name in names}
 
 
-def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32, tolerance=0.0):
+def calculate_pam4_eye_metrics(wave, pam4_symbols, old_phase=16, spb=32, reach=0):
     best_phase, best_openings = estimate_pam4_common_t_center_phase(
-        wave, pam4_symbols, old_phase=old_phase, spb=spb, tolerance=tolerance
+        wave, pam4_symbols, old_phase=old_phase, spb=spb, reach=reach
     )
     return best_phase, float(best_openings["minimum_eye"]), summarize_pam4_openings(best_openings)
+
+
+def _nrz_eye_edges(samples, sent):
+    """The lowest sample of the sent ones and the highest one of the sent zeros, without the worst 5% of each group."""
+    ones, zeros = samples[sent >= 0], samples[sent < 0]
+    if ones.size == 0 or zeros.size == 0:
+        return 0.0, 0.0
+    return np.percentile(ones, 5), np.percentile(zeros, 95)
 
 
 def nrz_eye_height(samples, sent):
@@ -178,10 +200,8 @@ def nrz_eye_height(samples, sent):
     0 or less means that the eye is closed. It is 0 if only one of the two levels was sent.
     All receiver stages and all Auto functions use this height, so that they can be compared.
     """
-    ones, zeros = samples[sent >= 0], samples[sent < 0]
-    if ones.size == 0 or zeros.size == 0:
-        return 0.0
-    return float(np.percentile(ones, 5) - np.percentile(zeros, 95))
+    low, high = _nrz_eye_edges(samples, sent)
+    return float(low - high)
 
 
 def calculate_dfe_eye_metrics(samples, decisions, reference, warmup_symbols=20):
@@ -275,7 +295,7 @@ def calculate_eye_metrics(wave, rx_results=None, is_dfe=False, reference_symbols
     return calculate_nrz_eye_metrics(wave, eye_ui=eye_ui, spb=spb, sampling_phase=sampling_phase, symbols=reference_symbols)
 
 
-def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):
+def resolve_nrz_sampling_phase(wave, symbols, spb=32, reach=0):
     """
     Return the phase with the largest eye height, measured against the sent symbols.
 
@@ -283,21 +303,20 @@ def resolve_nrz_sampling_phase(wave, symbols, spb=32, tolerance=0.0):
     previous bit, which gives a wide open eye but wrong decisions. Ties go to the
     phase nearest the middle of the symbol, then to the smaller phase.
 
-    With a tolerance above 0, return the middle of the unbroken range around that phase
-    where the height is within this fraction of the largest one. Use it with jitter:
-    a flat eye has almost equal heights up to its edge, where rare samples are far worse.
+    With jitter, pass the wave without it, and how many samples the edges can move as reach. The smallest eye in
+    this range around each phase counts. A wave with jitter has hardly any of the rare edges that move this far.
     """
-    heights, errors = [], []
-    count = sampling_phase_count(spb)
+    symbols = np.asarray(symbols)
+    phases = range(-reach, sampling_phase_count(spb) + reach)
+    lows, highs, errors = [], [], []
     # The last bits have no sample at the late phases, so no phase counts their errors.
     # Otherwise the late phases would have an advantage.
-    sent = np.asarray(symbols)[:len(wave[count - 1::spb])][20:]
-    for phase in range(count):
-        samples = wave[phase::spb]
-        heights.append(calculate_dfe_eye_metrics(samples, np.sign(samples), symbols)["eye_height"])
-        errors.append(np.count_nonzero(np.sign(samples[20:][:sent.size]) != sent))
-    heights = _only_fewest_errors(heights, errors)
-    best = min(range(len(heights)), key=lambda phase: (-heights[phase], abs(phase - spb // 2), phase))
-    if tolerance <= 0.0:
-        return best
-    return _middle_of_flat_range(heights, best, tolerance)
+    sent = symbols[20:len(wave[phases[-1]::spb])]
+    for phase in phases:
+        samples = wave[20 * spb + phase::spb]
+        low, high = _nrz_eye_edges(samples[:symbols[20:].size], symbols[20:20 + samples.size])
+        lows.append(low)
+        highs.append(high)
+        errors.append(np.count_nonzero(np.sign(samples[:sent.size]) != sent))
+    heights = _only_fewest_errors(*_worst_within_reach(*map(np.array, (lows, highs, errors)), reach))
+    return min(range(len(heights)), key=lambda phase: (-heights[phase], abs(phase - spb // 2), phase))
