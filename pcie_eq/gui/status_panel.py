@@ -8,6 +8,7 @@ __all__ = ["StatusPanel"]
 
 ROWS, COLUMNS = 2, 4
 LABEL_PX, VALUE_PX, SMALLEST_PX = 13, 16, 10
+NORMAL_COLOR, ALERT_COLOR = "#111", "#c62828"
 _COLUMN_GAP, _LABEL_GAP, _SIDE_MARGIN = 12, 4, 8
 
 
@@ -49,7 +50,14 @@ class StatusPanel(QFrame):
                 grid.addWidget(container, row, column)
                 self.items[(row, column)] = (label, value)
         self._value_px = None
+        self._alerts = set()
         self._use_size(VALUE_PX)
+
+    def set_alert(self, position, is_alert):
+        """Show the value at (row, column) in red, or normally again."""
+        if is_alert != (position in self._alerts):
+            self._alerts ^= {position}
+            self._style(position)
 
     def event(self, event):
         # A LayoutRequest arrives after a text has changed.
@@ -83,7 +91,12 @@ class StatusPanel(QFrame):
         if value_px == self._value_px:
             return
         self._value_px = value_px
+        for position in self.items:
+            self._style(position)
+
+    def _style(self, position):
+        label, value = self.items[position]
         plain = "border: none; background: transparent;"
-        for label, value in self.items.values():
-            label.setStyleSheet(f"font-size: {self._label_px(value_px)}px; color: #555; {plain}")
-            value.setStyleSheet(f"font-size: {value_px}px; font-weight: bold; color: #111; {plain}")
+        color = ALERT_COLOR if position in self._alerts else NORMAL_COLOR
+        label.setStyleSheet(f"font-size: {self._label_px(self._value_px)}px; color: #555; {plain}")
+        value.setStyleSheet(f"font-size: {self._value_px}px; font-weight: bold; color: {color}; {plain}")

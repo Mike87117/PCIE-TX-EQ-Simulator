@@ -1,15 +1,19 @@
-"""Marks an Auto button when its result no longer fits the other settings."""
+"""Marks an Auto button when it should be pressed."""
+
+from dataclasses import replace
 
 from PyQt5.QtCore import QObject, QTimer
 
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
 from pcie_eq.gui.constants import MAX_EYE_TRACES, SPB
+from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.pipeline import run_simulation
 
 __all__ = ["AutoHint", "build_auto_hints"]
 
 # Wait for a pause, so that dragging a slider stays smooth.
 _DELAY_MS = 200
-_OUTDATED_STYLE = "background-color: #ffd54f; color: black;"
+_MARKED_STYLE = "background-color: #ffd54f; color: black;"
 
 
 class AutoHint(QObject):
@@ -17,15 +21,16 @@ class AutoHint(QObject):
     Remembers what an Auto button chose, and marks the button when it would now choose something else.
 
     current() returns the values in use and tune() the values that Auto would choose, both as
-    tuples. Values that the user has changed by hand are never marked.
+    tuples. Values that the user has chosen by hand are marked only if advise(better) returns a
+    reason for it. Without advise they are never marked.
     """
 
-    def __init__(self, button, outdated_text, current, tune):
+    def __init__(self, button, marked_text, current, tune, advise=None):
         super().__init__(button)
         self._button = button
         self._text, self._tip = button.text(), button.toolTip()
-        self._outdated_text = outdated_text
-        self._current, self._tune = current, tune
+        self._marked_text = marked_text
+        self._current, self._tune, self._advise = current, tune, advise
         self.tuned = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -41,7 +46,7 @@ class AutoHint(QObject):
         self.tuned = None
 
     def schedule_check(self):
-        if self.tuned is not None and self._current() == self.tuned:
+        if self._advise is not None or self._is_auto_result():
             self._timer.start()
         else:
             self._timer.stop()
@@ -49,25 +54,49 @@ class AutoHint(QObject):
 
     def check(self):
         better = self._tune()
-        self._mark(None if better == self.tuned else better)
+        if better == self._current():
+            self._mark(None)
+        elif self._is_auto_result():
+            now, then = (no_negative_zero(" / ".join(f"{x:.3f}" for x in values)) for values in (better, self.tuned))
+            self._mark(
+                f"Other settings have changed since the last Auto. It would now choose\n{now} instead of {then}.\n"
+                "Click to update."
+            )
+        else:
+            self._mark(self._advise(better) if self._advise is not None else None)
 
-    def is_outdated(self):
-        return self._button.text() == self._outdated_text
+    def is_marked(self):
+        return self._button.text() == self._marked_text
 
-    def _mark(self, better):
-        if better is None:
-            if self.is_outdated():
+    def _is_auto_result(self):
+        return self.tuned is not None and self._current() == self.tuned
+
+    def _mark(self, reason):
+        if reason is None:
+            if self.is_marked():
                 self._button.setText(self._text)
                 self._button.setToolTip(self._tip)
                 self._button.setStyleSheet("")
             return
-        now, then = (" / ".join(f"{value + 0.0:.3f}" for value in values) for values in (better, self.tuned))
-        self._button.setText(self._outdated_text)
-        self._button.setToolTip(
-            f"Other settings have changed since the last Auto. It would now choose\n{now} instead of {then}.\n"
-            "Click to update."
-        )
-        self._button.setStyleSheet(_OUTDATED_STYLE)
+        self._button.setText(self._marked_text)
+        self._button.setToolTip(reason)
+        self._button.setStyleSheet(_MARKED_STYLE)
+
+
+def _phase_advice(window, better):
+    """Point out a phase that hides an eye: it shows less than half of the height that Auto would find."""
+    config = replace(window.nrz_config(MAX_EYE_TRACES), noise_rms=0.0)
+    phase = round(better[0] * SPB)
+    height, best = (
+        run_simulation(replace(config, sampling_phase=p)).ctle_eye_metrics["eye_height"]
+        for p in (config.sampling_phase, phase)
+    )
+    if best <= 0.0 or height >= best / 2:
+        return None
+    return (
+        f"The eye height at this phase is only {height:.2f}. Auto would use the phase {better[0]:.3f}, "
+        f"where it is {best:.2f}.\nBoth are measured after CTLE and without noise. Click to use it."
+    )
 
 
 def build_auto_hints(window):
@@ -75,6 +104,7 @@ def build_auto_hints(window):
         window.btn_auto_phase, "Auto !",
         lambda: (window.sampling_phase_current / SPB,),
         lambda: (auto_sampling_phase(window.nrz_config(MAX_EYE_TRACES)) / SPB,),
+        lambda better: _phase_advice(window, better),
     )
     window.dfe_hint = AutoHint(
         window.btn_auto_dfe, "Auto DFE (outdated)",

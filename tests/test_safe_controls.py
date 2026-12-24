@@ -186,15 +186,15 @@ def _settle(hint):
 def test_auto_is_marked_only_after_it_was_used(auto):
     button, hint, alpha = auto
     text = button.text()
-    alpha.setValue(20)
+    alpha.setValue(100)  # The default phase is still good enough here.
     _settle(hint)
-    assert not hint.is_outdated()
+    assert not hint.is_marked()
     button.click()
     _settle(hint)
-    assert not hint.is_outdated()
-    alpha.setValue(150)
+    assert not hint.is_marked()
+    alpha.setValue(20)
     _settle(hint)
-    assert hint.is_outdated() and button.text() != text and "Click to update" in button.toolTip()
+    assert hint.is_marked() and button.text() != text and "Click to update" in button.toolTip()
 
 
 def test_the_mark_is_true_and_pressing_auto_removes_it(auto):
@@ -205,10 +205,10 @@ def test_the_mark_is_true_and_pressing_auto_removes_it(auto):
         old = hint._current()
         alpha.setValue(value)
         _settle(hint)
-        marked = hint.is_outdated()
+        marked = hint.is_marked()
         button.click()
         assert (hint._current() != old) == marked
-        assert not hint.is_outdated() and button.toolTip() == tip
+        assert not hint.is_marked() and button.toolTip() == tip
 
 
 def test_changing_back_removes_the_mark(auto):
@@ -217,10 +217,10 @@ def test_changing_back_removes_the_mark(auto):
     start = alpha.value()
     alpha.setValue(20)
     _settle(hint)
-    assert hint.is_outdated()
+    assert hint.is_marked()
     alpha.setValue(start)
     _settle(hint)
-    assert not hint.is_outdated()
+    assert not hint.is_marked()
 
 
 def test_values_set_by_hand_are_not_marked(win):
@@ -228,7 +228,7 @@ def test_values_set_by_hand_are_not_marked(win):
     win.slider_dfe1["slider"].setValue(-77)
     win.slider_alpha["slider"].setValue(20)
     _settle(win.dfe_hint)
-    assert not win.dfe_hint.is_outdated()
+    assert not win.dfe_hint.is_marked()
 
 
 def test_noise_and_new_bits_do_not_mark_the_nrz_dfe(win):
@@ -236,7 +236,7 @@ def test_noise_and_new_bits_do_not_mark_the_nrz_dfe(win):
     win.slider_noise["slider"].setValue(50)
     win.btn_new_wave.click()
     _settle(win.dfe_hint)
-    assert not win.dfe_hint.is_outdated()
+    assert not win.dfe_hint.is_marked()
 
 
 @pytest.mark.parametrize("button", ["btn_reset_rx", "btn_reset_all"])
@@ -244,12 +244,12 @@ def test_reset_forgets_the_auto_result_and_undo_brings_it_back(win, button):
     win.btn_auto_dfe.click()
     win.slider_alpha["slider"].setValue(20)
     _settle(win.dfe_hint)
-    assert win.dfe_hint.is_outdated()
+    assert win.dfe_hint.is_marked()
     getattr(win, button).click()
-    assert not win.dfe_hint.is_outdated()
+    assert not win.dfe_hint.is_marked()
     win.action_undo.trigger()
     _settle(win.dfe_hint)
-    assert win.dfe_hint.is_outdated()
+    assert win.dfe_hint.is_marked()
 
 
 def test_the_mark_appears_by_itself(win):
@@ -257,9 +257,9 @@ def test_the_mark_appears_by_itself(win):
     win.slider_alpha["slider"].setValue(20)
     for _ in range(40):
         QTest.qWait(50)
-        if win.dfe_hint.is_outdated():
+        if win.dfe_hint.is_marked():
             break
-    assert win.dfe_hint.is_outdated()
+    assert win.dfe_hint.is_marked()
 
 
 def test_applying_a_compared_preset_counts_as_auto(win):
@@ -268,7 +268,7 @@ def test_applying_a_compared_preset_counts_as_auto(win):
     win.apply_compared_preset(results[0])
     _settle(win.dfe_hint)
     _settle(win.phase_hint)
-    assert not win.dfe_hint.is_outdated() and not win.phase_hint.is_outdated()
+    assert not win.dfe_hint.is_marked() and not win.phase_hint.is_marked()
     win.slider_alpha["slider"].setValue(20)
     _settle(win.dfe_hint)
-    assert win.dfe_hint.is_outdated()
+    assert win.dfe_hint.is_marked()

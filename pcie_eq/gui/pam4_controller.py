@@ -31,6 +31,8 @@ from pcie_eq.gui.constants import (
     PAM4_SYMBOL_COUNT,
 )
 from pcie_eq.gui.random_data import pam4_symbols_from_random
+from pcie_eq.gui.tab_layout import set_eye_title
+from pcie_eq.gui.value_edit import no_negative_zero
 
 __all__ = ["Pam4ControllerMixin"]
 
@@ -425,12 +427,21 @@ class Pam4ControllerMixin:
             self.update_pam4_dfe_plot(res)
         else:
             self.show_pam4_dfe_items(False)
-            self.pam4_eye_plot.setTitle(
-                "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel"
+            set_eye_title(
+                self.pam4_eye_plot,
+                "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel",
+                self.pam4_eye_problem(),
             )
             self.update_pam4_eye(res.ctle_wave if stage == "CTLE" else res.ch_wave)
         self.update_pam4_info()
         self.after_redraw()
+
+    def pam4_eye_problem(self):
+        names = ("upper", "middle", "lower")
+        closed = [name for name in names if self.pam4_eye_metrics[f"{name}_eye"] <= 0.0]
+        if len(closed) == len(names):
+            return "all eyes closed"
+        return f"{' and '.join(closed)} eye{'s' * (len(closed) > 1)} closed" if closed else ""
 
     @staticmethod
     def pam4_y_limit(wave):
@@ -451,7 +462,9 @@ class Pam4ControllerMixin:
         self.pam4_eye_curve.hide()
         self.pam4_eye_density.hide()
         self.show_pam4_dfe_items(True)
-        self.pam4_eye_plot.setTitle("PAM4 DFE Corrected Samples (red X: wrong decision)")
+        set_eye_title(
+            self.pam4_eye_plot, "PAM4 DFE Corrected Samples, red X: wrong decision", self.pam4_eye_problem()
+        )
 
         index = np.arange(PAM4_WARMUP_SYMBOLS, len(res.dfe_corrected_samples))
         samples = res.dfe_corrected_samples[index]
@@ -589,7 +602,7 @@ class Pam4ControllerMixin:
             if label_text:
                 lbl.setText(label_text)
                 lbl.show()
-                val.setText(value_text)
+                val.setText(no_negative_zero(value_text))
                 val.show()
             else:
                 lbl.hide()
@@ -609,4 +622,8 @@ class Pam4ControllerMixin:
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")
         set_item(1, 1, "U/M/L:", f"{self.pam4_eye_metrics['upper_eye']:.3f} / {self.pam4_eye_metrics['middle_eye']:.3f} / {self.pam4_eye_metrics['lower_eye']:.3f}")
         set_item(1, 2, "Min Eye:", f"{self.pam4_eye_metrics['minimum_eye']:.4f}")
+        self.pam4_status_panel.set_alert((1, 2), self.pam4_eye_metrics["minimum_eye"] <= 0.0)
+        self.pam4_status_items[(1, 2)][1].setToolTip(
+            "The smallest of the upper, middle and lower eye. 0 or less means that it is closed."
+        )
         set_item(1, 3, "Spread:", f"{self.pam4_eye_metrics['center_spread']:.4f}")

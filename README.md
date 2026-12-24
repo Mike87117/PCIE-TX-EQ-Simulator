@@ -23,7 +23,7 @@ This project is for learning core concepts, not for compliance testing, preset c
 - **Views Follow the Controls**: Moving CTLE Boost or a DFE tap switches **RX Eye/Wave View** to a stage that shows its effect.
 - **Density Eye**: **View > Density Eye** (Ctrl+D) colors both eye diagrams by how often the signal passes each point, on a logarithmic scale. It changes only the drawing, not the measured values.
 - **Undo and Redo**: **Edit > Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every setting of both tabs, including resets, new random patterns and loaded files. Dragging a slider is one step.
-- **Outdated Auto Results**: An Auto button is highlighted when other settings have changed and it would now choose different values.
+- **Auto Hints**: An Auto button is highlighted when other settings have changed and it would now choose different values. The Auto button of the sampling phase is also highlighted when the current phase shows less than half of the eye height that Auto would find. A closed eye is named in red above the eye diagram.
 - **Zoom**: Zooming into a plot is kept while settings change. **Reset Zoom** in the corner of the plot returns to the automatic range.
 - **Mouse Wheel**: The wheel scrolls the controls and does not change menus. It adjusts a slider only after the slider was clicked.
 - **Settings Files**: **File > Save Settings** (Ctrl+S) and **Open Settings** (Ctrl+O) store both tabs in one JSON file, including the random patterns and a loaded impulse response. The file gives the same results on another computer.

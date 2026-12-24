@@ -4,9 +4,12 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QScrollArea, QSplitter, QStyle, QVBoxLayout, QWidget
 
-__all__ = ["add_wave_legend", "arrange_tab", "make_compact"]
+__all__ = ["CHANNEL_COLOR", "add_wave_legend", "arrange_tab", "make_compact", "set_eye_title"]
 
 CONTROLS_WIDTH = 440
+# As in the channel chart. White would look like the transmitter, above all with noise.
+CHANNEL_COLOR = (50, 150, 255)
+PROBLEM_COLOR = "#ff8a80"
 # Room for the longest status text in its smallest size. The controls give way first.
 RESULTS_MIN_WIDTH = 571
 
@@ -50,6 +53,11 @@ def arrange_tab(tab, wave_plot, eye_plot, status_panel, controls):
     splitter.setSizes([CONTROLS_WIDTH, 2 * CONTROLS_WIDTH])
     layout = QVBoxLayout(tab)
     layout.addWidget(splitter)
+
+
+def set_eye_title(plot, title, problem=""):
+    """Set the title, with a problem after it in brackets and in red."""
+    plot.setTitle(f"{title} ({problem})" if problem else title, color=PROBLEM_COLOR if problem else None)
 
 
 def add_wave_legend(plot, tx_curve, channel_curve, rx_curve):

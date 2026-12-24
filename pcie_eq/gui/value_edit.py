@@ -1,10 +1,17 @@
 """Number box used next to every slider."""
 
+import re
+
 from PyQt5.QtCore import QEvent, QPoint, QTimer, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator, QKeySequence
 from PyQt5.QtWidgets import QLineEdit, QToolTip
 
-__all__ = ["ValueEdit"]
+__all__ = ["ValueEdit", "no_negative_zero"]
+
+
+def no_negative_zero(text):
+    """Write -0.000 as 0.000. A tap that is switched off can be stored as negative zero."""
+    return re.sub(r"-(?=0(\.0*)?(?![\d.]))", "", text)
 
 
 class _RangeValidator(QDoubleValidator):
@@ -50,8 +57,8 @@ class ValueEdit(QLineEdit):
 
     def show_value(self, text):
         """Show a value that is in use."""
-        self.shown = text
-        self.setText(text)
+        self.shown = no_negative_zero(text)
+        self.setText(self.shown)
 
     def is_being_typed(self):
         return self.hasFocus() and self.isModified()

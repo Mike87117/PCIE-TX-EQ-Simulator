@@ -17,7 +17,7 @@ from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
-from pcie_eq.gui.tab_layout import add_wave_legend, arrange_tab, make_compact
+from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
 
 __all__ = ["build_nrz_tab"]
 
@@ -43,7 +43,7 @@ def build_nrz_tab(owner):
     owner.wave_zoom, owner.eye_zoom = PlotZoom(owner.wave_plot), PlotZoom(owner.eye_plot)
 
     owner.tx_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2))
-    owner.ch_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
+    owner.ch_curve = owner.wave_plot.plot(pen=pg.mkPen(CHANNEL_COLOR, width=2, style=Qt.DashLine))
     owner.rx_curve = owner.wave_plot.plot(pen=pg.mkPen(color='g', width=2))
     owner.wave_legend = add_wave_legend(owner.wave_plot, owner.tx_curve, owner.ch_curve, owner.rx_curve)
     owner.eye_curve = owner.eye_plot.plot(pen=pg.mkPen(width=1))
@@ -135,6 +135,11 @@ def build_nrz_tab(owner):
         "Low-pass Alpha", 1, 300, int(owner.channel_alpha_current * 1000)
     )
 
+    for row in (owner.slider_cm1, owner.slider_cp1):
+        row["slider"].setToolTip(
+            "The sizes of C-1 and C+1 add up to at most 0.49.\n"
+            "Going past this limit with one of them also reduces the other."
+        )
     owner.slider_cm1["edit"].set_range(-0.3, 0.0, 4)
     owner.slider_cp1["edit"].set_range(-0.3, 0.0, 4)
     owner.slider_alpha["edit"].set_range(0.001, 0.3, 3)

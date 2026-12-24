@@ -56,6 +56,8 @@ class ChannelChart(QDialog):
         for plot in (self.impulse_plot, self.gain_plot, self.cursor_plot):
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
+            # The axis would otherwise count in thousandths, and show 500 for the 0.5 in the summary.
+            plot.getAxis("left").enableAutoSIPrefix(False)
         self.impulse_curve = self.impulse_plot.plot(pen=pg.mkPen((50, 150, 255), width=2))
         self.gain_curve = self.gain_plot.plot(pen=pg.mkPen((50, 150, 255), width=2))
         self.gain_plot.addItem(pg.InfiniteLine(
