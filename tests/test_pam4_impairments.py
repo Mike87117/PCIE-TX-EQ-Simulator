@@ -99,9 +99,11 @@ def test_controls_change_pam4_only_and_keep_the_preset(win):
     assert not np.array_equal(win.pam4_ch_curve.getOriginalDataset()[1], pam4)
 
     label, value = win.pam4_status_items[(0, 1)]
-    assert (label.text(), value.text()) == ("Errors:", str(win.pam4_symbol_errors))
+    assert (label.text(), value.text()) == (
+        "Sym / Bit Errors:", f"{win.pam4_symbol_errors} / {win.pam4_bit_errors}"
+    )
     assert win.pam4_symbol_errors > 0
-    assert "out of 492" in value.toolTip()
+    assert "Out of 492 symbols and 984 Gray-coded bits" in value.toolTip()
 
     win.btn_pam4_reset_eq.click()
     assert win.pam4_noise_rms_current == 0.1

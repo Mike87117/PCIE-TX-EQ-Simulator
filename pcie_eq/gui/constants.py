@@ -23,3 +23,19 @@ __all__ = [
     "REALTIME_EYE_INTERVAL_MS",
     "PAM4_SYMBOL_COUNT",
 ]
+
+# Style of the TX and RX control groups on both tabs.
+GROUP_BOX_STYLE = """
+QGroupBox {
+    font-weight: bold;
+    border: 1px solid #b0b0b0;
+    border-radius: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 8px;
+    padding: 0 4px;
+}
+"""

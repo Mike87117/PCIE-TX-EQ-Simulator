@@ -21,7 +21,7 @@ from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 3
+VERSION = 4
 MAX_FILE_BYTES = 2_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
@@ -143,6 +143,9 @@ _CHECK_FILE = _section({
         "noise_rms": _number(0.0, 0.2),
         "jitter_rms_ui": _number(0.0, 0.1),
         "eye_mode": _choice("raw", "centered"),
+        "rx_view": _choice(*RX_VIEWS),
+        "ctle_boost": _number(0.0, 1.0),
+        "dfe_taps": _dfe_taps,
         "symbols": _digits(PAM4_SYMBOL_COUNT, "0123"),
     }),
 })
@@ -160,6 +163,10 @@ def check_settings(data, window):
     for section, since in (("nrz", 2), ("pam4", 3)):
         if data["version"] < since and type(data.get(section)) is dict:
             data = {**data, section: {**data[section], "noise_rms": 0.0, "jitter_rms_ui": 0.0}}
+    # The PAM4 receiver EQ was added in version 4.
+    if data["version"] < 4 and type(data.get("pam4")) is dict:
+        receiver = {"rx_view": RX_VIEWS[0], "ctle_boost": 0.0, "dfe_taps": [0.0, 0.0, 0.0]}
+        data = {**data, "pam4": {**data["pam4"], **receiver}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -215,6 +222,9 @@ def collect_settings(window):
             "noise_rms": window.pam4_noise_rms_current,
             "jitter_rms_ui": window.pam4_jitter_rms_current,
             "eye_mode": window.pam4_eye_mode,
+            "rx_view": window.pam4_rx_view_mode,
+            "ctle_boost": window.pam4_ctle_boost_current,
+            "dfe_taps": list(window.pam4_dfe_taps_current),
             "symbols": "".join(map(str, levels.tolist())),
         },
     }
@@ -252,6 +262,9 @@ def apply_settings(window, settings):
         window.pam4_jitter_rms_current = pam4["jitter_rms_ui"]
         window.pam4_channel_menu.restore(pam4["channel"])
         window.pam4_eye_mode = pam4["eye_mode"]
+        window.pam4_rx_view_mode = pam4["rx_view"]
+        window.pam4_ctle_boost_current = pam4["ctle_boost"]
+        window.pam4_dfe_taps_current = pam4["dfe_taps"]
         window.pam4_symbols = PAM4_LEVELS[np.array(list(map(int, pam4["symbols"])))]
         window.tabs.setCurrentWidget(window.pam4_tab if settings["active_tab"] == "PAM4" else window.nrz_tab)
     window.full_refresh()

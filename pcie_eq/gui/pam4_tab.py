@@ -7,13 +7,14 @@ validators, and connects UI signals to handlers on owner.
 
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSlider, QLineEdit, QPushButton,
-    QComboBox, QGroupBox, QGridLayout, QFrame
+    QComboBox, QScrollArea, QSizePolicy, QGroupBox, QGridLayout, QFrame
 )
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QDoubleValidator
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import ChannelMenu
+from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
 
 __all__ = ["build_pam4_tab"]
@@ -38,16 +39,30 @@ def build_pam4_tab(owner):
 
     owner.pam4_tx_curve = owner.pam4_wave_plot.plot(pen=pg.mkPen(width=2))
     owner.pam4_ch_curve = owner.pam4_wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
+    owner.pam4_rx_curve = owner.pam4_wave_plot.plot(pen=pg.mkPen(color='g', width=2))
     owner.pam4_eye_curve = owner.pam4_eye_plot.plot(pen=pg.mkPen(width=1))
     owner.pam4_eye_density = DensityEyeImage()
     owner.pam4_eye_density.add_to(owner.pam4_eye_plot)
-    owner.pam4_tx_curve.setDownsampling(auto=True)
-    owner.pam4_ch_curve.setDownsampling(auto=True)
-    owner.pam4_tx_curve.setClipToView(True)
-    owner.pam4_ch_curve.setClipToView(True)
+    # The DFE view: one corrected sample per symbol, wrong decisions, and the slicer thresholds.
+    owner.pam4_dfe_points = owner.pam4_eye_plot.plot(
+        pen=None, symbol="o", symbolSize=5, symbolPen=None, symbolBrush=pg.mkBrush(100, 200, 255, 200)
+    )
+    owner.pam4_error_points = owner.pam4_eye_plot.plot(
+        pen=None, symbol="x", symbolSize=12, symbolPen=None, symbolBrush=pg.mkBrush(255, 80, 80)
+    )
+    owner.pam4_threshold_lines = [
+        pg.InfiniteLine(angle=0, pen=pg.mkPen("y", width=2, style=Qt.DashLine)) for _ in range(3)
+    ]
+    for line in owner.pam4_threshold_lines:
+        line.setZValue(-5)
+        owner.pam4_eye_plot.addItem(line)
+    for curve in (owner.pam4_tx_curve, owner.pam4_ch_curve, owner.pam4_rx_curve):
+        curve.setDownsampling(auto=True)
+        curve.setClipToView(True)
 
-    layout.addWidget(owner.pam4_wave_plot, stretch=4)
-    layout.addWidget(owner.pam4_eye_plot, stretch=3)
+    # Three eyes need more height than the waveform.
+    layout.addWidget(owner.pam4_wave_plot, stretch=3)
+    layout.addWidget(owner.pam4_eye_plot, stretch=4)
 
     # Status Panel
     owner.pam4_status_panel = QFrame()
@@ -83,6 +98,21 @@ def build_pam4_tab(owner):
             owner.pam4_status_items[(r, c)] = (lbl, val)
 
     layout.addWidget(owner.pam4_status_panel)
+
+    # Scrollable Controls Area
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setMaximumHeight(280)
+    scroll.setMinimumHeight(160)
+    scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+    bottom_widget = QWidget()
+    bottom_layout = QVBoxLayout(bottom_widget)
+    tx_group = QGroupBox("TX EQ / Channel")
+    rx_group = QGroupBox("RX EQ")
+    tx_group.setStyleSheet(GROUP_BOX_STYLE)
+    rx_group.setStyleSheet(GROUP_BOX_STYLE)
+    tx_layout = QVBoxLayout(tx_group)
+    rx_layout = QVBoxLayout(rx_group)
 
     # Control Layout
     control_layout = QHBoxLayout()
@@ -121,7 +151,7 @@ def build_pam4_tab(owner):
     ):
         btn.setFixedHeight(24)
         control_layout.addWidget(btn)
-    layout.addLayout(control_layout)
+    bottom_layout.addLayout(control_layout)
 
     # Sliders & Validators
     owner.pam4_slider_cm2 = owner.make_slider(
@@ -134,7 +164,7 @@ def build_pam4_tab(owner):
         "C+1", -250, 0, int(owner.pam4_cp1_current * 1000)
     )
     owner.pam4_slider_alpha = owner.make_slider(
-        "PAM4 Low-pass Alpha", 1, 300, int(owner.pam4_alpha_current * 1000)
+        "Low-pass Alpha", 1, 300, int(owner.pam4_alpha_current * 1000)
     )
 
     owner.pam4_slider_cm2["edit"].setValidator(QDoubleValidator(0.0, 0.25, 4, owner))
@@ -142,18 +172,18 @@ def build_pam4_tab(owner):
     owner.pam4_slider_cp1["edit"].setValidator(QDoubleValidator(-0.25, 0.0, 4, owner))
     owner.pam4_slider_alpha["edit"].setValidator(QDoubleValidator(0.001, 0.3, 3, owner))
 
-    layout.addLayout(owner.pam4_slider_cm2["layout"])
-    layout.addLayout(owner.pam4_slider_cm1["layout"])
-    layout.addLayout(owner.pam4_slider_cp1["layout"])
-    layout.addLayout(owner.pam4_slider_alpha["layout"])
+    tx_layout.addLayout(owner.pam4_slider_cm2["layout"])
+    tx_layout.addLayout(owner.pam4_slider_cm1["layout"])
+    tx_layout.addLayout(owner.pam4_slider_cp1["layout"])
+    tx_layout.addLayout(owner.pam4_slider_alpha["layout"])
     owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel")
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
-    layout.addWidget(owner.pam4_channel_menu)
+    tx_layout.addWidget(owner.pam4_channel_menu)
 
     owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.pam4_noise_rms_current * 1000))
     owner.pam4_slider_noise["edit"].setValidator(QDoubleValidator(0.0, 0.2, 3, owner))
     owner.pam4_slider_noise["slider"].setToolTip(
-        "Random noise at the receiver input. The full transmitter level is 1,\n"
+        "Random noise at the receiver input, before CTLE. The full transmitter level is 1,\n"
         "and each PAM4 eye has at most one third of the NRZ eye height."
     )
     owner.pam4_slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.pam4_jitter_rms_current * 1000))
@@ -162,13 +192,11 @@ def build_pam4_tab(owner):
         "Random timing error of each transmitted edge, limited to 3 times this value.\n"
         "Equal settings always give the same noise and jitter."
     )
-    # One shared row keeps the plots tall enough.
-    impairment_row = QHBoxLayout()
     for row, target in ((owner.pam4_slider_noise, "noise"), (owner.pam4_slider_jitter, "jitter")):
-        impairment_row.addLayout(row["layout"])
+        tx_layout.addLayout(row["layout"])
         row["slider"].valueChanged.connect(owner.on_pam4_impairment_slider_change)
         row["edit"].editingFinished.connect(lambda target=target: owner.on_pam4_edit_change(target))
-    layout.addLayout(impairment_row)
+    tx_layout.addStretch()
 
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
@@ -179,3 +207,52 @@ def build_pam4_tab(owner):
     owner.pam4_slider_cm1["edit"].editingFinished.connect(lambda: owner.on_pam4_edit_change("cm1"))
     owner.pam4_slider_cp1["edit"].editingFinished.connect(lambda: owner.on_pam4_edit_change("cp1"))
     owner.pam4_slider_alpha["edit"].editingFinished.connect(lambda: owner.on_pam4_edit_change("alpha"))
+
+    # RX EQ Section
+    rx_control_layout = QHBoxLayout()
+    rx_view_label = QLabel("RX Eye/Wave View")
+    rx_view_label.setFixedWidth(120)
+    owner.pam4_rx_view_combo = QComboBox()
+    owner.pam4_rx_view_combo.addItems(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"])
+    owner.pam4_rx_view_combo.setToolTip("The eye values and errors above are measured after this stage.")
+    owner.pam4_rx_view_combo.currentIndexChanged.connect(owner.on_pam4_rx_view_change)
+    owner.btn_pam4_reset_rx = QPushButton("Reset RX EQ")
+    owner.btn_pam4_reset_rx.clicked.connect(owner.on_pam4_reset_rx)
+    owner.btn_pam4_auto_dfe = QPushButton("Auto DFE")
+    owner.btn_pam4_auto_dfe.setToolTip(
+        "Set the three DFE taps from the first three post-cursors, and show the DFE view.\n"
+        "Press again after changing TX EQ, the channel, or CTLE."
+    )
+    owner.btn_pam4_auto_dfe.clicked.connect(owner.on_pam4_auto_dfe)
+    rx_control_layout.addWidget(rx_view_label)
+    rx_control_layout.addWidget(owner.pam4_rx_view_combo)
+    for btn in (owner.btn_pam4_reset_rx, owner.btn_pam4_auto_dfe):
+        btn.setFixedHeight(24)
+        rx_control_layout.addWidget(btn)
+    rx_layout.addLayout(rx_control_layout)
+
+    owner.pam4_slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.pam4_ctle_boost_current * 1000))
+    owner.pam4_slider_ctle["edit"].setValidator(QDoubleValidator(0.0, 1.0, 3, owner))
+    owner.pam4_slider_ctle["slider"].setToolTip("Raises high frequencies, and the noise with them.")
+    owner.pam4_slider_dfe = [
+        owner.make_slider(f"DFE Tap {k}", -500, 500, int(tap * 1000))
+        for k, tap in enumerate(owner.pam4_dfe_taps_current, start=1)
+    ]
+    for row in owner.pam4_slider_dfe:
+        row["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, owner))
+        row["slider"].setToolTip(
+            "Part of an earlier decided level that is subtracted.\n"
+            "Large taps let one wrong decision cause more errors."
+        )
+    for index, row in enumerate([owner.pam4_slider_ctle, *owner.pam4_slider_dfe]):
+        rx_layout.addLayout(row["layout"])
+        row["slider"].valueChanged.connect(owner.on_pam4_rx_slider_change)
+        row["edit"].editingFinished.connect(lambda index=index: owner.on_pam4_rx_edit_change(index))
+    rx_layout.addStretch()
+
+    sliders_layout = QHBoxLayout()
+    sliders_layout.addWidget(tx_group)
+    sliders_layout.addWidget(rx_group)
+    bottom_layout.addLayout(sliders_layout)
+    scroll.setWidget(bottom_widget)
+    layout.addWidget(scroll, stretch=0)
