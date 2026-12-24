@@ -1,0 +1,39 @@
+"""The settings of one tab as text."""
+
+from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.preset_table import format_numbers
+from pcie_eq.tx_eq import calc_levels
+
+__all__ = ["settings_rows"]
+
+
+def settings_rows(window, is_pam4, config):
+    """Return (name, value) pairs. config must be made from the current settings of the window."""
+    if is_pam4:
+        channel_menu, ctle_menu, preset = window.pam4_channel_menu, window.pam4_ctle_menu, window.gen6_preset_current
+        c0 = 1.0 - abs(config.cm2) - abs(config.cm1) - abs(config.cp1)
+        transmitter = [
+            ("TX Taps (C-2 / C-1 / C0 / C+1)", format_numbers([config.cm2, config.cm1, c0, config.cp1], 4)),
+        ]
+        pattern, phase = "Random PAM4", window.pam4_t_center_phase
+    else:
+        channel_menu, ctle_menu, preset = window.channel_menu, window.ctle_menu, window.current_preset
+        c0 = calc_levels(window.cm1_current, window.cp1_current)[0]
+        transmitter = [
+            ("Preshoot / De-emphasis (dB)", format_numbers([config.pre_db, config.de_db], 2)),
+            ("TX Taps (C-1 / C0 / C+1)", format_numbers([window.cm1_current, c0, window.cp1_current], 4)),
+        ]
+        pattern, phase = window.pattern_combo.currentText(), config.sampling_phase
+    boost = config.ctle_gain
+    return [
+        ("Data Rate", channel_menu.rate),
+        ("Test Pattern", f"{pattern}, {len(config.symbols)} symbols"),
+        ("TX Preset", preset),
+        *transmitter,
+        ("Channel", channel_menu.full_description(config.channel_alpha)),
+        ("RX Noise (RMS)", format_numbers([config.noise_rms], 3)),
+        ("TX Jitter (RMS)", f"{format_numbers([config.jitter_rms], 3)} UI"),
+        ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
+        ("DFE Taps", format_numbers(config.dfe_taps, 3)),
+        ("Sampling Phase", f"{format_numbers([phase / SPB], 3)} UI" + (", chosen automatically" if is_pam4 else "")),
+    ]

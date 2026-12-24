@@ -631,6 +631,7 @@ class NrzControllerMixin:
     def update_nrz_realtime(self):
         self.nrz_preset_table.schedule_update()
         self.nrz_statistical.schedule_update()
+        self.nrz_compare.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)
@@ -661,6 +662,7 @@ class NrzControllerMixin:
     def redraw_all(self):
         self.nrz_preset_table.schedule_update()
         self.nrz_statistical.schedule_update()
+        self.nrz_compare.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)

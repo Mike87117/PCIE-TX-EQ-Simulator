@@ -10,8 +10,8 @@ from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtWidgets import QFileDialog, QMessageBox, QProgressDialog
 
 from pcie_eq.gui.background_job import BackgroundJob
-from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.preset_table import format_numbers, opening_texts, preset_headers, preset_texts
+from pcie_eq.gui.settings_summary import settings_rows
 from pcie_eq.gui.statistical_window import NRZ_EYES, PAM4_EYES, POLL_MS, TARGETS, StatisticalWindow, format_rate
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import (
@@ -19,7 +19,6 @@ from pcie_eq.preset_compare import (
 )
 from pcie_eq.report_html import Heading, Picture, Table, Text, report_html
 from pcie_eq.statistical_eye import STAGES, StatisticalEye, calculate_statistical_eye
-from pcie_eq.tx_eq import calc_levels
 
 __all__ = ["ReportExporter"]
 
@@ -59,37 +58,6 @@ def _png(widget):
     buffer.open(QIODevice.WriteOnly)
     widget.grab().save(buffer, "PNG")
     return bytes(buffer.data())
-
-
-def _settings_rows(window, is_pam4, config):
-    if is_pam4:
-        channel_menu, ctle_menu, preset = window.pam4_channel_menu, window.pam4_ctle_menu, window.gen6_preset_current
-        c0 = 1.0 - abs(config.cm2) - abs(config.cm1) - abs(config.cp1)
-        transmitter = [
-            ("TX Taps (C-2 / C-1 / C0 / C+1)", format_numbers([config.cm2, config.cm1, c0, config.cp1], 4)),
-        ]
-        pattern, phase = "Random PAM4", window.pam4_t_center_phase
-    else:
-        channel_menu, ctle_menu, preset = window.channel_menu, window.ctle_menu, window.current_preset
-        c0 = calc_levels(window.cm1_current, window.cp1_current)[0]
-        transmitter = [
-            ("Preshoot / De-emphasis (dB)", format_numbers([config.pre_db, config.de_db], 2)),
-            ("TX Taps (C-1 / C0 / C+1)", format_numbers([window.cm1_current, c0, window.cp1_current], 4)),
-        ]
-        pattern, phase = window.pattern_combo.currentText(), config.sampling_phase
-    boost = config.ctle_gain
-    return [
-        ("Data Rate", channel_menu.rate),
-        ("Test Pattern", f"{pattern}, {len(config.symbols)} symbols"),
-        ("TX Preset", preset),
-        *transmitter,
-        ("Channel", channel_menu.full_description(config.channel_alpha)),
-        ("RX Noise (RMS)", format_numbers([config.noise_rms], 3)),
-        ("TX Jitter (RMS)", f"{format_numbers([config.jitter_rms], 3)} UI"),
-        ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
-        ("DFE Taps", format_numbers(config.dfe_taps, 3)),
-        ("Sampling Phase", f"{format_numbers([phase / SPB], 3)} UI" + (", chosen automatically" if is_pam4 else "")),
-    ]
 
 
 def _simulation_table(simulation, config, is_pam4):
@@ -137,7 +105,7 @@ class ReportExporter(QObject):
         self._phase = window.pam4_t_center_phase if is_pam4 else config.sampling_phase
         table = window.pam4_preset_table if is_pam4 else window.nrz_preset_table
         self._target = table.target_combo.currentText()
-        self._settings = _settings_rows(window, is_pam4, self._config)
+        self._settings = settings_rows(window, is_pam4, self._config)
         self._time = datetime.now().strftime("%Y-%m-%d %H:%M")
         plots = (
             (window.pam4_wave_plot, window.pam4_eye_plot) if is_pam4 else (window.wave_plot, window.eye_plot)

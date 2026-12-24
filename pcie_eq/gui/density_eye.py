@@ -92,3 +92,11 @@ def build_view_menu(window):
     statistical.setToolTip("Calculate the eye of the shown tab at error rates that no short simulation can reach.")
     statistical.triggered.connect(window.on_statistical_eye)
     window.action_statistical_eye = statistical
+
+    settings = menu.addAction("Compare with &Reference...")
+    settings.setShortcut("Ctrl+K")
+    settings.setToolTip(
+        "Keep the results of the shown tab as a reference, and compare them with the settings you try next."
+    )
+    settings.triggered.connect(window.on_compare_settings)
+    window.action_compare_settings = settings
