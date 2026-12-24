@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.channel_config import ChannelConfig
+from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
 from pcie_eq.impulse_csv import load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
@@ -53,10 +54,12 @@ class ChannelMenu(QWidget):
     changed = pyqtSignal()
     released = pyqtSignal()
 
-    def __init__(self, owner, alpha_row):
+    def __init__(self, owner, alpha_row, title):
         super().__init__()
         self._alpha_row = alpha_row
         self._custom_channel = None
+        self._chart = None
+        self._title = title
 
         self.combo = QComboBox()
         self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, CUSTOM])
@@ -64,7 +67,11 @@ class ChannelMenu(QWidget):
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
         combo_row.addWidget(label)
-        combo_row.addWidget(self.combo)
+        combo_row.addWidget(self.combo, stretch=1)
+        self.chart_button = QPushButton("View Channel")
+        self.chart_button.setToolTip("Show the impulse response and the gain against frequency")
+        self.chart_button.clicked.connect(self._open_chart)
+        combo_row.addWidget(self.chart_button)
 
         self.strength_row = owner.make_slider("Reflection", -500, 500, round(DEFAULT_STRENGTH * 1000))
         self.strength_row["edit"].setValidator(QDoubleValidator(-0.5, 0.5, 3, self))
@@ -147,6 +154,20 @@ class ChannelMenu(QWidget):
         if self.model == CUSTOM and self._custom_channel is not None:
             return "Custom CSV"
         return f"{alpha:.3f}"
+
+    def update_chart(self, alpha):
+        """Redraw the chart window if it is open."""
+        if self._chart is not None and self._chart.isVisible():
+            config = self.channel_config(alpha) or ChannelConfig(mode="legacy_lowpass", alpha=alpha)
+            self._chart.show_channel(self.describe(alpha), config)
+
+    def _open_chart(self):
+        if self._chart is None:
+            self._chart = ChannelChart(self, self._title)
+        self._chart.show()
+        self._chart.raise_()
+        self._chart.activateWindow()
+        self.changed.emit()
 
     def load_csv(self, path):
         """Load a custom impulse response. On failure the current one is kept and the error is raised."""
