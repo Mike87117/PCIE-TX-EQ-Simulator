@@ -12,6 +12,7 @@ Locks in existing pre-refactor behavior of:
 import pytest
 import numpy as np
 from pcie_eq.tx_eq import (
+    NRZ_LOWEST_CM1,
     taps_to_db,
     db_to_taps,
     calc_levels,
@@ -217,3 +218,13 @@ def test_nrz_tx_eq_levels_empty_input():
     assert isinstance(y, np.ndarray)
     assert y.shape == (0,)
     assert y.dtype == np.float64
+
+
+def test_every_c_minus_1_up_to_the_limit_changes_the_waveform():
+    """Below the limit, the preshoot stays at 6 dB, so the controls must end there."""
+    symbols = np.array([1.0, 1.0, 1.0, -1.0])
+    taps = np.append(np.arange(0.0, NRZ_LOWEST_CM1, -0.001), NRZ_LOWEST_CM1)
+    preshoots = [min(calc_levels(cm1, -0.1)[4], 6.0) for cm1 in taps]
+    levels = [tx_eq_levels(symbols, preshoot, -2.0)[2] for preshoot in preshoots]
+    assert np.min(np.diff(levels)) > 1e-4
+    assert preshoots[-1] == pytest.approx(6.0, abs=1e-9)

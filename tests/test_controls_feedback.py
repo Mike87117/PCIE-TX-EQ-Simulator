@@ -130,9 +130,12 @@ def test_moving_ctle_keeps_exact_typed_taps(tab):
 
 @pytest.mark.parametrize("key", [Qt.Key_Return, Qt.Key_Tab])
 @pytest.mark.parametrize("name, text, expected", [
-    ("alpha", "0.9", 0.3), ("alpha", "0", 0.001), ("alpha", "", 0.08), ("cm1", "0.1", -0.1), ("cm1", "-0.5", -0.3),
+    ("alpha", "0.9", 0.3), ("alpha", "0", 0.001), ("alpha", "", 0.08), ("cm1", "0.1", -0.1), ("cm1", "-0.5", None),
 ])
 def test_rejected_text_never_stays_on_screen(tab, qapp, name, text, expected, key):
+    if expected is None:
+        # Only the NRZ waveform stops changing before -0.3.
+        expected = -0.2494 if tab.nrz else -0.3
     row = getattr(tab, name)
     _type(row, text, key)
     assert tab.value(name) == pytest.approx(expected)
@@ -143,6 +146,17 @@ def test_rejected_text_never_stays_on_screen(tab, qapp, name, text, expected, ke
                 break
             QTest.qWait(20)
         assert QToolTip.isVisible() and "Allowed range" in QToolTip.text()
+
+
+def test_the_lowest_nrz_c_minus_1_is_explained(win):
+    win.tabs.setCurrentIndex(0)
+    # Every step of the slider changes the waveform.
+    assert (win.slider_cm1["slider"].minimum(), win.pam4_slider_cm1["slider"].minimum()) == (-249, -300)
+    assert _type(win.slider_cm1, "-0.28") == "-0.2494"
+    assert win.pre_db_current == pytest.approx(6.0, abs=1e-3)
+    for text in (win.slider_cm1["edit"]._explanation, win.slider_cm1["edit"].toolTip()):
+        assert "Allowed range: -0.2494 to 0\n" in text and "6 dB" in text
+    assert "6 dB" not in win.slider_cp1["edit"].toolTip() + win.pam4_slider_cm1["edit"].toolTip()
 
 
 @pytest.mark.parametrize("text", ["9", "1.469"])

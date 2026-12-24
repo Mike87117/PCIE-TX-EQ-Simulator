@@ -27,7 +27,9 @@ from pcie_eq.pcie6_dfe import PCIE6_TAPS
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
 from pcie_eq.sampling import sampling_phase_count
 from pcie_eq.touchstone import MAX_POINTS, PORT_PAIRS, s21_to_impulse
-from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
+from pcie_eq.tx_eq import (
+    NRZ_LOWEST_CM1, PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps,
+)
 
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
@@ -279,6 +281,8 @@ def check_settings(data, window):
                 ReferenceCtle(settings[section]["channel"]["data_rate"], settings[section]["ctle_adc_db"])
             except ValueError as error:
                 raise ValueError(f"{section}.ctle_type: {error}") from None
+    # The slider once reached -0.3, but the waveform was the same as at the present limit.
+    nrz["c_minus1"] = max(nrz["c_minus1"], NRZ_LOWEST_CM1)
     taps = nrz["c_minus1"], nrz["c_plus1"]
     if not np.allclose(window.enforce_tap_constraint(*taps), taps, rtol=0.0, atol=1e-9):
         raise ValueError("The sizes of nrz.c_minus1 and nrz.c_plus1 must add up to less than 0.49.")

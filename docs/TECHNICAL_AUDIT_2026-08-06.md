@@ -27,7 +27,7 @@ checked again in the current code.
 | Hidden state in GUI results | 8 | Fixed in PR #106 |
 | Sweeps | 9 | Done in PR #118, #129, #135 and #136 |
 | Preset 10 target and actual value differ | 10 | Fixed in PR #105: the panel shows both values |
-| C-1 slider dead zone | 10 | **Open.** Below about -0.2494 the NRZ waveform no longer changes. The UX is not decided |
+| C-1 slider dead zone | 10 | Fixed on 2026-12-25: the slider, the box and the tap map end at -0.2494, where the preshoot reaches 6 dB |
 | `apply_ctle(gain <= 0)` returns the input object | 10 | Unchanged. No caller changes the result in place |
 | Dead code | 10 | Removed on 2026-12-25 |
 

@@ -10,6 +10,7 @@ import numpy as np
 __all__ = [
     "PCIE_PRESET_DB_TABLE",
     "PCIE_GEN6_PRESET_TAP_TABLE",
+    "NRZ_LOWEST_CM1",
     "taps_to_db",
     "calc_levels",
     "db_to_taps",
@@ -102,6 +103,10 @@ def db_to_taps(pre_db, de_db):
     q = float(np.clip(q, 0.0, 0.3))
 
     return -p, -q
+
+
+# The NRZ preshoot stops at 6 dB, so a C-1 below this value would not change the waveform.
+NRZ_LOWEST_CM1 = db_to_taps(6.0, 0.0)[0]
 
 
 def resolve_nrz_preset(preset_id):

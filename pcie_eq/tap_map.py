@@ -9,13 +9,15 @@ from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.statistical_eye import calculate_statistical_eye
-from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, resolve_nrz_preset
+from pcie_eq.tx_eq import (
+    NRZ_LOWEST_CM1, PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, resolve_nrz_preset,
+)
 
 __all__ = ["MAP_STEP", "MeasuredTaps", "calculate_tap_map", "map_presets", "map_taps", "tap_map_key"]
 
 MAP_STEP = 0.02
 # The sliders reach to these values. The sizes of the NRZ taps add up to less than 0.49.
-_NRZ_LIMITS, _PAM4_LIMITS = (0.3, 0.3), (0.3, 0.25)
+_NRZ_LIMITS, _PAM4_LIMITS = (-NRZ_LOWEST_CM1, 0.3), (0.3, 0.25)
 _NRZ_SUM = 0.49
 
 
@@ -56,7 +58,7 @@ def map_presets(config):
 def _with_taps(config, cm1, cp1):
     if not _is_nrz(config):
         return replace(config, cm1=cm1, cp1=cp1)
-    # As the controls do it: the preshoot reaches 6 dB at a C-1 of -0.249, and does not grow further.
+    # As the controls do it.
     pre_db, de_db = calc_levels(cm1, cp1)[4:]
     return replace(config, pre_db=float(np.clip(pre_db, 0.0, 6.0)), de_db=float(np.clip(de_db, -12.0, 0.0)))
 

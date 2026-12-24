@@ -30,6 +30,7 @@ def test_tx_eq_api_completeness():
     expected_symbols = [
         "PCIE_PRESET_DB_TABLE",
         "PCIE_GEN6_PRESET_TAP_TABLE",
+        "NRZ_LOWEST_CM1",
         "taps_to_db",
         "calc_levels",
         "db_to_taps",

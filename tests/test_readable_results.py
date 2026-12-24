@@ -149,18 +149,18 @@ def test_the_title_follows_a_drag(win):
 # ---------- Numbers that differ from the typed ones ----------
 
 def test_a_reduced_tap_is_explained(win):
-    for first, second in (("slider_cm1", "slider_cp1"), ("slider_cp1", "slider_cm1")):
+    for first, used, second, reduced in (("slider_cm1", "-0.24", "slider_cp1", "-0.3"), ("slider_cp1", "-0.3", "slider_cm1", "-0.24")):
         win.on_reset_all()
         rows = getattr(win, first), getattr(win, second)
         for row in rows:
             row["edit"]._explanation = ""
-        _type(rows[0], "-0.25")
+        _type(rows[0], used)
         assert rows[0]["edit"]._explanation == ""
-        _type(rows[1], "-0.3")
+        _type(rows[1], reduced)
         text = rows[1]["edit"]._explanation
         assert "0.49" in text
         assert rows[0]["edit"].text() in text and rows[1]["edit"].text() in text
-        assert rows[1]["edit"].text() != "-0.3000"
+        assert rows[1]["edit"].text() != f"{float(reduced):.4f}"
 
 
 def test_a_tap_that_is_used_as_typed_is_not_explained(win):

@@ -189,7 +189,7 @@ Implementation 24／Issue #58／PR #59 已完成：
 - Eye／Margin metrics 與統計眼圖都只適用於本模擬模型，不是 compliance metrics。
 - 沒有 RX FFE、CDR、AGC／VGA、sinusoidal jitter、frequency offset 與 FEC。
 - Touchstone 尚未用真實量測的通道檔案驗證；所有結果都沒有與量測比對。
-- NRZ `C-1` 滑桿低於約 `-0.2494` 時波形不再改變，處理方式尚未決定。
+- NRZ Preshoot 最多 6 dB，所以 `C-1` 的下限是 `-0.2494`。
 
 ---
 
@@ -623,5 +623,4 @@ Packaging、EXE、Installer 與防毒誤判仍需另立產品決策。
 目前沒有已核准但未完成的工作。候選項目：
 
 - 最佳等化搜尋加上 Preset 之間的 TX 係數。
-- 決定 NRZ `C-1` 滑桿死區的處理方式。
 - 以真實量測的 `.s2p`／`.s4p` 檔案驗證 Touchstone 通道；目前沒有可用的檔案。

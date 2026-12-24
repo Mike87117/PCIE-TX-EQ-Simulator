@@ -11,6 +11,7 @@ from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.tx_eq import (
+    NRZ_LOWEST_CM1,
     PCIE_PRESET_DB_TABLE,
     db_to_taps,
     resolve_nrz_preset,
@@ -99,7 +100,7 @@ class NrzControllerMixin:
                 self.set_edit_text_silent(edit, text)
 
     def enforce_tap_constraint(self, cm1, cp1):
-        cm1 = float(np.clip(-abs(cm1), -0.3, 0.0))
+        cm1 = float(np.clip(-abs(cm1), NRZ_LOWEST_CM1, 0.0))
         cp1 = float(np.clip(-abs(cp1), -0.3, 0.0))
         if abs(cm1) + abs(cp1) >= 0.49:
             scale = 0.49 / (abs(cm1) + abs(cp1))
@@ -591,7 +592,7 @@ class NrzControllerMixin:
             "Teaching Focus:\n"
             "- NRZ waveform uses a measurement-like Va/Vb/Vc level model.\n"
             "- User directly controls C-1 and C+1.\n"
-            "- C-1 controls Preshoot and raises Vc relative to Vb.\n"
+            "- C-1 controls Preshoot and raises Vc relative to Vb. It ends at 6 dB of Preshoot.\n"
             "- C+1 controls De-emphasis and lowers Vb relative to Va.\n"
             "- Preshoot dB and De-emphasis dB are displayed as derived measurement values, not direct UI controls.\n"
             "- Va is the first bit after transition.\n"
