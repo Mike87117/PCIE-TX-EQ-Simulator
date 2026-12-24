@@ -8,6 +8,7 @@ low-pass alpha stays with each tab's own slider and is passed in when needed.
 import math
 import os
 
+import numpy as np
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtGui import QDoubleValidator
 from PyQt5.QtWidgets import (
@@ -19,13 +20,23 @@ from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
 from pcie_eq.impulse_csv import load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
+from pcie_eq.touchstone import FULL_STOP, check_s21, load_touchstone, s21_to_impulse
 
-__all__ = ["LOWPASS", "LOSSLESS", "REFLECTION", "CUSTOM", "ChannelMenu", "build_reflection_channel"]
+__all__ = [
+    "LOWPASS", "LOSSLESS", "REFLECTION", "CUSTOM", "TOUCHSTONE", "NRZ_RATES", "PAM4_RATES",
+    "ChannelMenu", "build_reflection_channel",
+]
 
 LOWPASS = "Low-pass"
 LOSSLESS = "Lossless"
 REFLECTION = "Low-pass + Reflection"
 CUSTOM = "Custom Impulse (CSV)"
+TOUCHSTONE = "S-parameters (.s2p)"
+
+# Data rates and their symbols per second. PAM4 sends two bits with each symbol.
+NRZ_RATES = {"2.5 GT/s": 2.5e9, "5 GT/s": 5e9, "8 GT/s": 8e9, "16 GT/s": 16e9, "32 GT/s": 32e9}
+PAM4_RATES = {"64 GT/s": 32e9, "128 GT/s": 64e9}
+DEFAULT_RATES = ("16 GT/s", "64 GT/s")
 
 DEFAULT_STRENGTH = 0.2
 DEFAULT_DELAY_UI = 3.0
@@ -49,21 +60,25 @@ def build_reflection_channel(alpha, strength, delay_samples):
 
 
 class ChannelMenu(QWidget):
-    """Channel model selector with reflection settings and CSV impulse loading."""
+    """Channel model selector with reflection settings, and loading of CSV and S-parameter files."""
 
     changed = pyqtSignal()
     released = pyqtSignal()
 
-    def __init__(self, owner, alpha_row, title):
+    def __init__(self, owner, alpha_row, title, rates):
         super().__init__()
         self._alpha_row = alpha_row
         self._custom_channel = None
         self._custom_name = ""
+        self._rates = rates
+        self._s21 = None
+        self._s21_name = self._s21_origin = ""
+        self._s21_channel = None
         self._chart = None
         self._title = title
 
         self.combo = QComboBox()
-        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, CUSTOM])
+        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, CUSTOM, TOUCHSTONE])
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
@@ -108,14 +123,43 @@ class ChannelMenu(QWidget):
         layout.addLayout(combo_row)
         layout.addWidget(self.reflection_rows)
         layout.addWidget(self.custom_row)
+        layout.addWidget(self._build_s21_row())
 
         self._set_custom(None, "", "")
+        self._set_s21(None, "", "")
         self._sync()
         self.combo.currentIndexChanged.connect(self._on_changed)
         for row, scale in ((self.strength_row, 1000), (self.delay_row, _DELAY_STEPS_PER_UI)):
             row["slider"].valueChanged.connect(self._on_changed)
             row["slider"].sliderReleased.connect(self.released)
             row["edit"].editingFinished.connect(lambda row=row, scale=scale: self._on_edit(row, scale))
+
+    def _build_s21_row(self):
+        self.s21_button = QPushButton("Load .s2p...")
+        self.s21_button.setFixedWidth(120)
+        self.s21_button.setToolTip(
+            "Two-port Touchstone file. S21 is used: the signal goes from port 1 to port 2.\n"
+            "The source and the load are matched to the file's reference resistance."
+        )
+        self.s21_button.clicked.connect(self._choose_s2p)
+        self.rate_combo = QComboBox()
+        self.rate_combo.addItems(self._rates)
+        self.rate_combo.setCurrentText(next(rate for rate in DEFAULT_RATES if rate in self._rates))
+        self.rate_combo.setToolTip("The data rate sets how much of the file's loss the signal sees.")
+        self._used_rate = self.rate
+        self.rate_combo.currentIndexChanged.connect(self._on_rate_changed)
+        self.s21_label = QLabel()
+        self.s21_row = QWidget()
+        row = QHBoxLayout(self.s21_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.s21_button)
+        row.addWidget(self.rate_combo)
+        row.addWidget(self.s21_label, stretch=1)
+        return self.s21_row
+
+    @property
+    def rate(self):
+        return self.rate_combo.currentText()
 
     @property
     def model(self):
@@ -146,6 +190,8 @@ class ChannelMenu(QWidget):
             return build_reflection_channel(alpha, self.strength, round(self.delay_ui * SPB))
         if self.model == CUSTOM:
             return self._custom_channel
+        if self.model == TOUCHSTONE:
+            return self._s21_channel
         return None
 
     def describe(self, alpha):
@@ -155,6 +201,8 @@ class ChannelMenu(QWidget):
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
         if self.model == CUSTOM and self._custom_channel is not None:
             return "Custom CSV"
+        if self.model == TOUCHSTONE and self._s21_channel is not None:
+            return f"S2P, {self.rate}"
         return f"{alpha:.3f}"
 
     def active_config(self, alpha):
@@ -193,8 +241,57 @@ class ChannelMenu(QWidget):
         self.file_label.setText(f"{shown} ({details})")
         self.file_label.setToolTip(f"{origin}\n{details}")
 
+    def load_s2p(self, path):
+        """Load an S-parameter file. On failure the current one is kept and the error is raised."""
+        self._set_s21(load_touchstone(path), os.path.basename(path), path)
+        self._on_changed()
+
+    def _set_s21(self, data, name, origin):
+        """Use S-parameters at the selected data rate, or raise ValueError. None removes them."""
+        if data is None:
+            self._s21 = self._s21_channel = None
+            self._s21_name = self._s21_origin = ""
+            self._used_rate = self.rate
+            self.s21_label.setText("No file loaded. Using Low-pass.")
+            self.s21_label.setToolTip("")
+            return
+        symbol_rate = self._rates[self.rate]
+        channel = ChannelConfig(mode="impulse_response", impulse_source=s21_to_impulse(data, symbol_rate, SPB))
+        self._s21, self._s21_name, self._s21_origin, self._s21_channel = data, name, origin, channel
+        self._used_rate = self.rate
+
+        nyquist, first, last = symbol_rate / 2, data.frequency_hz[0], data.frequency_hz[-1]
+        details = f"{data.loss_db(nyquist):.1f} dB at {nyquist / 1e9:g} GHz"
+        tip = f"{origin}\nLoss {details}\n{data.frequency_hz.size} points, {first / 1e9:.4g} to {last / 1e9:.4g} GHz"
+        if last < FULL_STOP * symbol_rate:
+            details += ", limited data"
+            tip += (
+                f"\nThe file ends below {FULL_STOP * symbol_rate / 1e9:g} GHz, "
+                "so the eye looks smaller here than with complete data."
+            )
+        shown = name if len(name) <= 24 else name[:21] + "..."
+        self.s21_label.setText(f"{shown} ({details})")
+        self.s21_label.setToolTip(tip)
+
+    def _on_rate_changed(self):
+        try:
+            self._set_s21(self._s21, self._s21_name, self._s21_origin)
+        except ValueError as error:
+            wanted = self.rate
+            self._select_rate(self._used_rate)
+            QMessageBox.warning(self, "Data Rate", f"{self._s21_name} cannot be used at {wanted}.\n\n{error}")
+            return
+        self._on_changed()
+
+    def _select_rate(self, rate):
+        self.rate_combo.blockSignals(True)
+        try:
+            self.rate_combo.setCurrentText(rate)
+        finally:
+            self.rate_combo.blockSignals(False)
+
     def settings(self):
-        """Return the menu's settings as JSON-ready values, including a loaded impulse response."""
+        """Return the menu's settings as JSON-ready values, including the loaded files' data."""
         impulse = None
         if self._custom_channel is not None:
             source = self._custom_channel.impulse_source
@@ -203,11 +300,21 @@ class ChannelMenu(QWidget):
                 "zero_index": source.impulse_zero_index,
                 "values": list(source.values),
             }
+        s_parameters = None
+        if self._s21 is not None:
+            s_parameters = {
+                "file_name": self._s21_name,
+                "frequency_hz": self._s21.frequency_hz.tolist(),
+                "s21_real": self._s21.s21.real.tolist(),
+                "s21_imag": self._s21.s21.imag.tolist(),
+            }
         return {
             "model": self.model,
             "reflection": self.strength,
             "reflection_delay_ui": self.delay_ui,
             "custom_impulse": impulse,
+            "data_rate": self.rate,
+            "s_parameters": s_parameters,
         }
 
     def restore(self, settings):
@@ -221,26 +328,44 @@ class ChannelMenu(QWidget):
                 impulse_zero_index=impulse["zero_index"], values=impulse["values"],
             )
             self._set_custom(source, impulse["file_name"], f"{impulse['file_name']} (from a settings file)")
+        self._select_rate(settings["data_rate"])
+        stored = settings["s_parameters"]
+        if stored is None:
+            self._set_s21(None, "", "")
+        else:
+            data = check_s21(stored["frequency_hz"], np.array(stored["s21_real"]) + 1j * np.array(stored["s21_imag"]))
+            self._set_s21(data, stored["file_name"], f"{stored['file_name']} (from a settings file)")
         self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
         self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
         self.combo.setCurrentText(settings["model"])
         self._sync()
 
     def _choose_csv(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load Impulse Response", "", "CSV files (*.csv *.txt);;All files (*)")
+        self._choose_file("Load Impulse Response", "CSV files (*.csv *.txt);;All files (*)", self.load_csv)
+
+    def _choose_s2p(self):
+        self._choose_file("Load S-parameters", "Touchstone files (*.s2p *.ts);;All files (*)", self.load_s2p)
+
+    def _choose_file(self, title, file_filter, load):
+        path, _ = QFileDialog.getOpenFileName(self, title, "", file_filter)
         if not path:
             return
         try:
-            self.load_csv(path)
+            load(path)
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, "Load Impulse Response", f"Could not load {os.path.basename(path)}.\n\n{error}")
+            QMessageBox.warning(self, title, f"Could not load {os.path.basename(path)}.\n\n{error}")
 
     def _sync(self):
         self.strength_row["edit"].setText(f"{self.strength:.3f}")
         self.delay_row["edit"].setText(f"{self.delay_ui:.2f}")
         self.reflection_rows.setVisible(self.model == REFLECTION)
         self.custom_row.setVisible(self.model == CUSTOM)
-        uses_alpha = self.model != LOSSLESS and not (self.model == CUSTOM and self._custom_channel is not None)
+        self.s21_row.setVisible(self.model == TOUCHSTONE)
+        # A file model without a file still uses the low-pass channel.
+        has_file = (self.model == CUSTOM and self._custom_channel is not None) or (
+            self.model == TOUCHSTONE and self._s21_channel is not None
+        )
+        uses_alpha = self.model != LOSSLESS and not has_file
         for name in ("slider", "edit"):
             self._alpha_row[name].setEnabled(uses_alpha)
 

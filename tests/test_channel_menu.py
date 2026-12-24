@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import apply_channel
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION, build_reflection_channel
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION, TOUCHSTONE, build_reflection_channel
 from pcie_eq.gui.constants import PLOT_BITS, SPB
 
 VIEW = PLOT_BITS * SPB
@@ -216,4 +216,104 @@ def test_reset_keeps_the_loaded_file_for_later(tab, impulse_file):
     tab.reset.click()
     assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
     tab.menu.combo.setCurrentText(CUSTOM)
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+
+
+# ---------- S-parameters ----------
+
+@pytest.fixture
+def s2p_file(tmp_path):
+    """8 dB at 8 GHz, up to 30 GHz. Loss grows with the square root of frequency."""
+    path = tmp_path / "my_line.s2p"
+    ghz = np.arange(1, 3001) * 0.01
+    loss = 8 * np.sqrt(ghz / 8)
+    phase = np.degrees(-loss / 8.686) - 360 * ghz * 1.5
+    rows = (f"{f:.2f} 0 0 {-a:.6f} {p % 360:.6f} 0 0 0 0" for f, a, p in zip(ghz, loss, phase))
+    path.write_text("# GHz S DB R 50\n" + "\n".join(rows))
+    return path
+
+
+def test_s2p_without_a_file_uses_lowpass(tab):
+    lowpass = tab.wave(tab.ch)
+    tab.menu.combo.setCurrentText(TOUCHSTONE)
+    assert not tab.menu.s21_row.isHidden() and tab.menu.custom_row.isHidden()
+    np.testing.assert_array_equal(tab.wave(tab.ch), lowpass)
+    assert tab.alpha["slider"].isEnabled()
+    tab.menu.rate_combo.setCurrentIndex(0)
+    np.testing.assert_array_equal(tab.wave(tab.ch), lowpass)
+
+
+def test_loading_an_s2p_applies_it(tab, s2p_file, monkeypatch):
+    tab.menu.combo.setCurrentText(TOUCHSTONE)
+    _pick(monkeypatch, s2p_file)
+    tab.menu.s21_button.click()
+    assert not tab.alpha["slider"].isEnabled()
+    assert tab.status[1].text() == f"S2P, {tab.menu.rate}"
+    nyquist = tab.menu._rates[tab.menu.rate] / 2e9
+    loss = 8 * np.sqrt(nyquist / 8)
+    assert f"my_line.s2p ({loss:.1f} dB at {nyquist:g} GHz" in tab.menu.s21_label.text()
+    tab.menu.chart_button.click()
+    shown = float(tab.menu._chart.summary.text().split("Nyquist: ")[1].split()[0])
+    assert shown == pytest.approx(loss, abs=0.05)
+    expected = apply_channel(tab.wave(tab.tx), tab.menu.active_config(0.08)).values
+    # The plot shows only the first symbols, so later input cannot change its start.
+    np.testing.assert_allclose(tab.wave(tab.ch)[:40 * SPB], expected[:40 * SPB], atol=0.01)
+
+
+def test_higher_data_rate_means_more_loss(win, s2p_file):
+    menu = win.channel_menu
+    menu.combo.setCurrentText(TOUCHSTONE)
+    menu.load_s2p(str(s2p_file))
+    heights = []
+    for rate in ("5 GT/s", "16 GT/s", "32 GT/s"):
+        menu.rate_combo.setCurrentText(rate)
+        assert win.status_items[(0, 3)][1].text() == f"S2P, {rate}"
+        win.on_auto_phase()
+        heights.append(win.eye_metrics["eye_height"])
+    assert heights[0] > heights[1] > heights[2]
+    assert "limited data" in menu.s21_label.text() and "looks smaller" in menu.s21_label.toolTip()
+    menu.rate_combo.setCurrentText("16 GT/s")
+    assert "limited data" not in menu.s21_label.text()
+
+
+def test_unsuitable_data_rate_is_explained_and_undone(win, s2p_file, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    menu = win.pam4_channel_menu
+    menu.combo.setCurrentText(TOUCHSTONE)
+    menu.load_s2p(str(s2p_file))
+    wave = win.pam4_ch_curve.getOriginalDataset()[1].copy()
+    menu.rate_combo.setCurrentText("128 GT/s")
+    assert menu.rate == "64 GT/s" and len(warnings) == 1
+    assert "my_line.s2p cannot be used at 128 GT/s" in warnings[0] and "48 GHz" in warnings[0]
+    np.testing.assert_array_equal(win.pam4_ch_curve.getOriginalDataset()[1], wave)
+    assert win.pam4_status_items[(0, 2)][1].text() == "S2P, 64 GT/s"
+
+
+def test_failed_s2p_keeps_the_current_one(tab, s2p_file, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    tab.menu.combo.setCurrentText(TOUCHSTONE)
+    tab.menu.load_s2p(str(s2p_file))
+    wave, label = tab.wave(tab.ch), tab.menu.s21_label.text()
+    bad = s2p_file.with_name("bad.s2p")
+    bad.write_text("# GHz S DB R 50\n1 2 3\n")
+    short = s2p_file.with_name("short.s2p")
+    short.write_text("\n".join(s2p_file.read_text().splitlines()[:500]))
+    for path in (bad, short, s2p_file.with_name("missing.s2p"), ""):
+        _pick(monkeypatch, path)
+        tab.menu.s21_button.click()
+    assert len(warnings) == 3
+    assert "Line 2" in warnings[0] and "ends at" in warnings[1]
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+    assert tab.menu.s21_label.text() == label
+
+
+def test_reset_keeps_the_s2p_for_later(tab, s2p_file):
+    tab.menu.combo.setCurrentText(TOUCHSTONE)
+    tab.menu.load_s2p(str(s2p_file))
+    wave = tab.wave(tab.ch)
+    tab.reset.click()
+    assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
+    tab.menu.combo.setCurrentText(TOUCHSTONE)
     np.testing.assert_array_equal(tab.wave(tab.ch), wave)

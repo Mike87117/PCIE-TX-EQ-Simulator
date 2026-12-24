@@ -10,7 +10,7 @@ import pytest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, REFLECTION
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, NRZ_RATES, REFLECTION, TOUCHSTONE
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.impulse_csv import MAX_SAMPLES
@@ -55,8 +55,9 @@ def _shown(win):
     controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
     for menu in (win.channel_menu, win.pam4_channel_menu):
         rows += [menu.strength_row, menu.delay_row]
-        combos.append(menu.combo)
-        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden()]
+        combos += [menu.combo, menu.rate_combo]
+        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden(),
+                     menu.s21_label.text(), menu.s21_row.isHidden()]
     controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
     controls += [combo.currentText() for combo in combos]
     controls += [(label.text(), value.text()) for items in (win.status_items, win.pam4_status_items) for label, value in items.values()]
@@ -72,10 +73,21 @@ def _assert_same(first, second):
         np.testing.assert_allclose(a, b, rtol=0, atol=1e-12)
 
 
+def _write_s2p(path):
+    """A lossy delay line, with step 50 MHz up to 40 GHz."""
+    ghz = np.arange(1, 801) * 0.05
+    rows = (f"{f:.2f} 0 0 {-3 * np.sqrt(f):.6f} {(-360 * f * 1.2 - 20 * np.sqrt(f)) % 360:.6f} 0 0 0 0" for f in ghz)
+    path.write_text("# GHz S DB R 50\n" + "\n".join(rows), encoding="utf-8")
+    return str(path)
+
+
 def _change_everything(win, tmp_path):
     csv = tmp_path / "通道 A.csv"
     csv.write_text("0.1\n0.6\n0.2\n-0.05\n", encoding="utf-8")
     win.on_generate_new_waveform()
+    s2p = _write_s2p(tmp_path / "通道 B.s2p")
+    win.channel_menu.load_s2p(s2p)
+    win.channel_menu.rate_combo.setCurrentText("8 GT/s")
     win.slider_cm1["edit"].setText("-0.0512")
     win.on_edit_change("cm1")
     win.slider_alpha["slider"].setValue(61)
@@ -104,7 +116,8 @@ def _change_everything(win, tmp_path):
     win.on_pam4_rx_edit_change(2)
     win.pam4_rx_view_combo.setCurrentText("CTLE")
     win.pam4_channel_menu.load_csv(str(csv))
-    win.pam4_channel_menu.combo.setCurrentText(CUSTOM)
+    win.pam4_channel_menu.load_s2p(s2p)
+    win.pam4_channel_menu.combo.setCurrentText(TOUCHSTONE)
     win.pam4_eye_mode_combo.setCurrentText("Common t_center Eye")
     win.tabs.setCurrentIndex(1)
 
@@ -119,6 +132,7 @@ def test_round_trip_restores_everything(make_window, tmp_path):
     assert collect_settings(source) == collect_settings(target)
     # Hidden values too: the CSV kept behind the reflection model, and the random bits.
     assert target.channel_menu._custom_channel == source.channel_menu._custom_channel
+    assert target.channel_menu._s21_channel == source.channel_menu._s21_channel is not None
     np.testing.assert_array_equal(source.random_bits, target.random_bits)
     np.testing.assert_array_equal(source.pam4_symbols, target.pam4_symbols)
     assert target.random_bits.dtype == source.random_bits.dtype
@@ -131,7 +145,7 @@ def test_loading_defaults_undoes_every_change(make_window, tmp_path):
     _change_everything(win, tmp_path)
     win.load_settings(path)
     _assert_same(_shown(fresh), _shown(win))
-    assert win.channel_menu._custom_channel is None
+    assert win.channel_menu._custom_channel is None and win.channel_menu._s21_channel is None
 
 
 @pytest.mark.parametrize("combo, control", [
@@ -167,6 +181,27 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
         win.save_settings(path)
         win.load_settings(path)
         assert collect_settings(win) == saved
+
+
+def test_version_4_file_keeps_the_pam4_receiver(win, tmp_path):
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v4.json"))
+    assert (win.pam4_ctle_boost_current, win.pam4_dfe_taps_current) == (0.15, [-0.02, -0.013, -0.001])
+    assert [menu.rate for menu in (win.channel_menu, win.pam4_channel_menu)] == ["16 GT/s", "64 GT/s"]
+    assert win.channel_menu._s21 is None and win.pam4_channel_menu._s21 is None
+
+
+def test_data_rate_of_loaded_s_parameters_can_change_after_loading(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "rate.json")
+    source.channel_menu.combo.setCurrentText(TOUCHSTONE)
+    source.channel_menu.load_s2p(_write_s2p(tmp_path / "line.s2p"))
+    source.save_settings(path)
+    target.load_settings(path)
+    for rate in NRZ_RATES:
+        for window in (source, target):
+            window.channel_menu.rate_combo.setCurrentText(rate)
+        _assert_same(_shown(source), _shown(target))
 
 
 @pytest.mark.parametrize("version, nrz, pam4", [
@@ -254,7 +289,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=5), "newer version"),
+    "newer version": (_set("version", value=6), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -289,6 +324,12 @@ BAD_CHANGES = {
     "impulse long": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "values": [0.001] * 8193}), "8192"),
     "impulse index": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "zero_index": 2}), "zero_index"),
     "impulse half": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "zero_index": 0.5}), "zero_index"),
+    "data rate": (_set("nrz", "channel", "data_rate", value="64 GT/s"), "nrz.channel.data_rate"),
+    "S21 type": (_set("nrz", "channel", "s_parameters", value=[]), "s_parameters must be"),
+    "S21 lengths": (lambda data: data["pam4"]["channel"]["s_parameters"]["s21_imag"].pop(), "equal lengths"),
+    "S21 gain": (lambda data: data["nrz"]["channel"]["s_parameters"]["s21_real"].__setitem__(5, 1.5), "cannot amplify"),
+    "S21 order": (lambda data: data["nrz"]["channel"]["s_parameters"]["frequency_hz"].reverse(), "must increase"),
+    "S21 rate": (_set("pam4", "channel", "data_rate", value="128 GT/s"), "This data rate needs 48 GHz"),
     # Everything before it is valid, so this shows that checks finish before changes start.
     "last section": (lambda data: (data["nrz"].update(ctle_boost=0.9), data["pam4"].update(symbols="")), "pam4.symbols"),
 }
