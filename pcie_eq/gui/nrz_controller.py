@@ -115,6 +115,15 @@ class NrzControllerMixin:
         self.control_mode = "preset"
         self.current_preset = f"Preset {preset_id}"
 
+    def preset_target_if_clipped(self):
+        """Return the preset's (pre_db, de_db) target if tap limits prevent reaching it, else None."""
+        if not self.current_preset.startswith("Preset "):
+            return None
+        target = PCIE_PRESET_DB_TABLE[int(self.current_preset.split()[-1])]
+        if np.allclose(target, (self.pre_db_current, self.de_db_current), rtol=0.0, atol=0.005):
+            return None
+        return target
+
     def on_preset_change(self, _index):
         if self.syncing_ui:
             return
@@ -610,6 +619,7 @@ class NrzControllerMixin:
 
         if "DFE" in self.rx_view_mode:
             set_item(0, 2, "RX:", "DFE Margin")
+            self.status_items[(0, 2)][1].setToolTip("")
             set_item(0, 3, "CTLE:", f"{self.ctle_boost_current:.3f}")
 
             set_item(1, 0, "DFE:", f"{self.dfe_tap1_current:.3f} / {self.dfe_tap2_current:.3f} / {self.dfe_tap3_current:.3f}")
@@ -617,7 +627,17 @@ class NrzControllerMixin:
             set_item(1, 2, "Errors:", str(self.eye_metrics.get('error_count', 0)))
             set_item(1, 3, "Spread:", f"{self.eye_metrics.get('center_spread', 0.0):.4f}")
         else:
-            set_item(0, 2, "Pre/De:", f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB")
+            pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
+            pre_de_tip = ""
+            target = self.preset_target_if_clipped()
+            if target is not None:
+                pre_de_text += f" (target {target[0]:.2f} / {target[1]:.2f})"
+                pre_de_tip = (
+                    "The preset target cannot be reached because each tap is limited to 0.3.\n"
+                    "The waveform uses the actual value, not the target."
+                )
+            set_item(0, 2, "Pre/De:", pre_de_text)
+            self.status_items[(0, 2)][1].setToolTip(pre_de_tip)
             set_item(0, 3, "CH:", f"{self.channel_alpha_current:.3f}")
 
             set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
