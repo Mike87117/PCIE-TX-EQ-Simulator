@@ -34,7 +34,7 @@ jobs:
 
       - name: Run pytest
         run: |
-          python -m pytest
+          python -m pytest -n auto
 
       - name: Verify main import
         run: |
