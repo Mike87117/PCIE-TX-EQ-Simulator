@@ -89,6 +89,16 @@ class ChannelMenu(QWidget):
         combo_row = QHBoxLayout()
         combo_row.addWidget(label)
         combo_row.addWidget(self.combo, stretch=1)
+        self.rate_combo = QComboBox()
+        self.rate_combo.addItems(self._rates)
+        self.rate_combo.setCurrentText(next(rate for rate in DEFAULT_RATES if rate in self._rates))
+        self.rate_combo.setToolTip(
+            "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
+            "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
+            "are defined per UI, so the data rate does not change them."
+        )
+        self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
+        combo_row.addWidget(self.rate_combo)
         self.chart_button = QPushButton("View Channel")
         self.chart_button.setToolTip("Show the impulse response, the gain against frequency, and the pulse cursors")
         self.chart_button.clicked.connect(self._open_chart)
@@ -151,15 +161,7 @@ class ChannelMenu(QWidget):
             "The source and the load are matched to the file's reference resistance."
         )
         self.s21_button.clicked.connect(self._choose_sparameters)
-        self.rate_combo = QComboBox()
-        self.rate_combo.addItems(self._rates)
-        self.rate_combo.setCurrentText(next(rate for rate in DEFAULT_RATES if rate in self._rates))
-        self.rate_combo.setToolTip("The data rate sets how much of the file's loss the signal sees.")
-        self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
         self.s21_label = QLabel()
-        row = QHBoxLayout()
-        row.addWidget(self.s21_button)
-        row.addWidget(self.rate_combo, stretch=1)
 
         self.pairs_combo = QComboBox()
         self.pairs_combo.addItems(PORT_PAIRS)
@@ -180,7 +182,7 @@ class ChannelMenu(QWidget):
         rows = QVBoxLayout(self.s21_row)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(4)
-        rows.addLayout(row)
+        rows.addWidget(self.s21_button)
         rows.addWidget(self.s21_label)
         rows.addWidget(self.pairs_row)
         return self.s21_row
@@ -237,10 +239,10 @@ class ChannelMenu(QWidget):
         """Return the channel in use, with the default low-pass model spelled out."""
         return self.channel_config(alpha) or ChannelConfig(mode="legacy_lowpass", alpha=alpha)
 
-    def update_chart(self, alpha, cursor_stages):
-        """Redraw the chart window if it is open."""
+    def update_chart(self, alpha, cursor_stages, equalize):
+        """Redraw the chart window if it is open. equalize applies the CTLE to a waveform."""
         if self._chart is not None and self._chart.isVisible():
-            self._chart.show_channel(self.describe(alpha), self.active_config(alpha), cursor_stages)
+            self._chart.show_channel(self.describe(alpha), self.active_config(alpha), cursor_stages, equalize)
 
     def _open_chart(self):
         if self._chart is None:
@@ -314,6 +316,17 @@ class ChannelMenu(QWidget):
                 data = check_s21(data.frequency_hz, *data.curves, port_pairs=self.pairs_combo.currentText())
             self._set_s21(data, self._s21_name, self._s21_origin)
         except ValueError as error:
+            if self.model != TOUCHSTONE:
+                # A file that is not in use must not block the data rate, which also sets the reference CTLE.
+                name = self._s21_name
+                self._set_s21(None, "", "")
+                self._on_changed()
+                QMessageBox.warning(
+                    self, "S-parameters",
+                    f"{name} cannot be used at {self.rate}. It is not in use now, so it was unloaded.\n"
+                    f"Edit > Undo brings it back.\n\n{error}"
+                )
+                return
             wanted = self.rate
             if self._s21.port_pairs is not None:
                 wanted += f" with the port pairs {self.pairs_combo.currentText()}"

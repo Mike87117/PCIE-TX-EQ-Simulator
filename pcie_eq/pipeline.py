@@ -66,6 +66,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
         dfe_taps=config.dfe_taps,
         spb=config.spb,
         sampling_phase=config.sampling_phase,
+        reference_ctle=config.reference_ctle,
     )
 
     ctle_wave = rx_results["ctle_wave"]
@@ -139,8 +140,10 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
     tx_wave = jittered_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
     clean_ch = apply_channel(tx_wave, _resolve_channel(config)).values
     ch_wave = add_receiver_noise(clean_ch, config.noise_rms, config.impairment_seed)
-    clean_ctle = apply_ctle(clean_ch, config.ctle_gain, config.ctle_alpha)
-    ctle_wave = apply_ctle(ch_wave, config.ctle_gain, config.ctle_alpha)
+    clean_ctle, ctle_wave = (
+        apply_ctle(wave, config.ctle_gain, config.ctle_alpha, config.reference_ctle, config.spb)
+        for wave in (clean_ch, ch_wave)
+    )
 
     # One clock samples all three eyes. Noise is equally strong at every phase, so it
     # would only make the phase and the thresholds random.

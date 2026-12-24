@@ -12,6 +12,7 @@ from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import PAM4_RATES, ChannelMenu
+from pcie_eq.gui.ctle_menu import CtleMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.plot_zoom import PlotZoom
@@ -184,7 +185,7 @@ def build_pam4_tab(owner):
     owner.pam4_rx_view_combo.addItems(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"])
     owner.pam4_rx_view_combo.setToolTip(
         "The eye, its values, and the errors are measured after this stage.\n"
-        "Moving CTLE Boost or a DFE tap switches to a view that shows its effect."
+        "Changing the CTLE or a DFE tap switches to a view that shows its effect."
     )
     owner.pam4_rx_view_combo.currentIndexChanged.connect(owner.on_pam4_rx_view_change)
     owner.btn_pam4_reset_rx = QPushButton("Reset RX EQ")
@@ -217,8 +218,18 @@ def build_pam4_tab(owner):
             "Part of an earlier decided level that is subtracted.\n"
             "Large taps let one wrong decision cause more errors."
         )
-    for index, row in enumerate([owner.pam4_slider_ctle, *owner.pam4_slider_dfe]):
+    owner.pam4_ctle_menu = CtleMenu(owner, owner.pam4_slider_ctle, owner.pam4_channel_menu)
+    owner.pam4_ctle_menu.auto_button.setToolTip(
+        "Find the Adc with the largest smallest eye, after the DFE in the DFE view and after CTLE otherwise.\n"
+        "In the DFE view it also sets the DFE taps, because they depend on Adc.\n"
+        "Press again after changing other settings."
+    )
+    owner.pam4_ctle_menu.auto_button.clicked.connect(owner.on_pam4_auto_ctle)
+    owner.pam4_ctle_menu.changed.connect(owner.on_pam4_ctle_menu_change)
+    rx_layout.addWidget(owner.pam4_ctle_menu)
+    for row in owner.pam4_slider_dfe:
         rx_layout.addLayout(row["layout"])
+    for index, row in enumerate([owner.pam4_slider_ctle, *owner.pam4_slider_dfe]):
         row["slider"].valueChanged.connect(owner.on_pam4_rx_slider_change)
         row["edit"].committed.connect(lambda index=index: owner.on_pam4_rx_edit_change(index))
 

@@ -54,6 +54,17 @@ def _steps(tmp_path):
         "nrz waveform": lambda w: w.btn_new_wave.click(),
         "nrz phase": lambda w: w.slider_phase["slider"].setValue(20),
         "nrz ctle": lambda w: w.slider_ctle["slider"].setValue(400),
+        "nrz reference ctle": lambda w: (
+            w.ctle_menu.combo.setCurrentIndex(1), w.ctle_menu.adc_row["slider"].setValue(-9)
+        ),
+        "nrz reference rate": lambda w: (
+            w.channel_menu.rate_combo.setCurrentText("32 GT/s"), w.ctle_menu.combo.setCurrentIndex(1),
+            w.ctle_menu.adc_row["slider"].setValue(-15), w.channel_menu.rate_combo.setCurrentText("2.5 GT/s"),
+        ),
+        "nrz auto ctle": lambda w: (
+            w.channel_menu.rate_combo.setCurrentText("32 GT/s"), w.ctle_menu.combo.setCurrentIndex(1),
+            w.ctle_menu.auto_button.click(),
+        ),
         "nrz dfe": lambda w: w.slider_dfe2["slider"].setValue(100),
         "nrz auto dfe": lambda w: w.btn_auto_dfe.click(),
         "nrz auto phase": lambda w: (w.slider_alpha["slider"].setValue(20), w.btn_auto_phase.click()),
@@ -72,6 +83,9 @@ def _steps(tmp_path):
         "pam4 noise": lambda w: w.pam4_slider_noise["slider"].setValue(20),
         "pam4 waveform": lambda w: w.btn_pam4_new_wave.click(),
         "pam4 ctle": lambda w: w.pam4_slider_ctle["slider"].setValue(400),
+        "pam4 reference ctle": lambda w: (
+            w.pam4_ctle_menu.combo.setCurrentIndex(1), w.pam4_ctle_menu.adc_row["slider"].setValue(-9)
+        ),
         "pam4 dfe": lambda w: w.pam4_slider_dfe[1]["slider"].setValue(100),
         "pam4 auto dfe": lambda w: w.btn_pam4_auto_dfe.click(),
         "pam4 s4p": lambda w: (
@@ -82,8 +96,8 @@ def _steps(tmp_path):
 
 STEP_NAMES = [
     "nrz preset", "nrz tap", "nrz alpha", "nrz noise", "nrz jitter", "nrz pattern", "nrz waveform", "nrz phase",
-    "nrz ctle", "nrz dfe", "nrz auto dfe", "nrz auto phase", "nrz lossless", "nrz reflection", "nrz csv", "nrz s4p",
-    "pam4 preset", "pam4 tap", "pam4 alpha", "pam4 noise", "pam4 waveform", "pam4 ctle", "pam4 dfe",
+    "nrz ctle", "nrz reference ctle", "nrz reference rate", "nrz auto ctle", "nrz dfe", "nrz auto dfe", "nrz auto phase", "nrz lossless", "nrz reflection", "nrz csv", "nrz s4p",
+    "pam4 preset", "pam4 tap", "pam4 alpha", "pam4 noise", "pam4 waveform", "pam4 ctle", "pam4 reference ctle", "pam4 dfe",
     "pam4 auto dfe", "pam4 s4p",
 ]
 

@@ -38,9 +38,10 @@ def pam4_tx_taps(cm2, cm1, cp1):
     return {-1: cp1, 0: 1.0 - abs(cm2) - abs(cm1) - abs(cp1), 1: cm1, 2: cm2}
 
 
-def measure_cursors(response: ChannelResponse, tx_taps, phase, spb=32, ctle_gain=0.0, ctle_alpha=0.08):
+def measure_cursors(response: ChannelResponse, tx_taps, phase, spb=32, ctle_gain=0.0, ctle_alpha=0.08, reference_ctle=None):
     """Return {k: cursor} at a sampling phase, for every k that the measured response covers."""
-    step = np.concatenate([[0.0], np.cumsum(apply_ctle(response.impulse, ctle_gain, ctle_alpha))])
+    impulse = apply_ctle(response.impulse, ctle_gain, ctle_alpha, reference_ctle, spb)
+    step = np.concatenate([[0.0], np.cumsum(impulse)])
     reach = HALF_SPAN // spb - 4
     margin = max(abs(offset) for offset in tx_taps)
     # Response to one symbol that is held for one UI.

@@ -16,15 +16,17 @@ from pcie_eq.gui.channel_menu import (
     CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
 )
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
+from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
+from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
 from pcie_eq.touchstone import MAX_POINTS, PORT_PAIRS, s21_to_impulse
 from pcie_eq.tx_eq import PCIE_GEN6_PRESET_TAP_TABLE, PCIE_PRESET_DB_TABLE, calc_levels, db_to_taps
 
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 6
+VERSION = 7
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -51,6 +53,14 @@ def _number(low, high):
         if type(value) not in (int, float) or not low <= value <= high:
             raise ValueError(f"{name} must be a number from {low:g} to {high:g}.")
         return float(value)
+    return check
+
+
+def _whole_number(low, high):
+    def check(value, name):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"{name} must be a whole number from {low} to {high}.")
+        return value
     return check
 
 
@@ -168,6 +178,13 @@ def _channel(rates):
     return check
 
 
+_CTLE_FIELDS = {
+    "ctle_type": _choice(SIMPLIFIED, PCIE_REFERENCE),
+    "ctle_boost": _number(0.0, 1.0),
+    "ctle_adc_db": _whole_number(*ADC_LIMITS_DB),
+}
+
+
 _CHECK_FILE = _section({
     "format": lambda value, _: value,
     "version": lambda value, _: value,
@@ -184,7 +201,7 @@ _CHECK_FILE = _section({
         "random_bits": _digits(BIT_COUNT, "01"),
         "rx_view": _choice(*RX_VIEWS),
         "sampling_phase_ui": _number(0.0, (SPB - 1) / SPB),
-        "ctle_boost": _number(0.0, 1.0),
+        **_CTLE_FIELDS,
         "dfe_taps": _dfe_taps,
     }),
     "pam4": _section({
@@ -197,7 +214,7 @@ _CHECK_FILE = _section({
         "jitter_rms_ui": _number(0.0, 0.1),
         "eye_mode": _choice("raw", "centered"),
         "rx_view": _choice(*RX_VIEWS),
-        "ctle_boost": _number(0.0, 1.0),
+        **_CTLE_FIELDS,
         "dfe_taps": _dfe_taps,
         "symbols": _digits(PAM4_SYMBOL_COUNT, "0123"),
     }),
@@ -230,9 +247,20 @@ def check_settings(data, window):
             if data["version"] == 5:
                 _upgrade_version_5(channel)
             data = {**data, section: {**tab, "channel": channel}}
+    # The PCIe reference CTLE was added in version 7.
+    for section in ("nrz", "pam4"):
+        if data["version"] < 7 and type(data.get(section)) is dict:
+            new = {"ctle_type": SIMPLIFIED, "ctle_adc_db": DEFAULT_ADC_DB}
+            data = {**data, section: {**data[section], **new}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
+    for section in ("nrz", "pam4"):
+        if settings[section]["ctle_type"] == PCIE_REFERENCE:
+            try:
+                ReferenceCtle(settings[section]["channel"]["data_rate"], settings[section]["ctle_adc_db"])
+            except ValueError as error:
+                raise ValueError(f"{section}.ctle_type: {error}") from None
     taps = nrz["c_minus1"], nrz["c_plus1"]
     if not np.allclose(window.enforce_tap_constraint(*taps), taps, rtol=0.0, atol=1e-9):
         raise ValueError("The sizes of nrz.c_minus1 and nrz.c_plus1 must add up to less than 0.49.")
@@ -283,7 +311,9 @@ def collect_settings(window):
             "random_bits": "".join(map(str, window.random_bits.tolist())),
             "rx_view": window.rx_view_mode,
             "sampling_phase_ui": window.sampling_phase_current / SPB,
+            "ctle_type": window.ctle_menu.state()[0],
             "ctle_boost": window.ctle_boost_current,
+            "ctle_adc_db": window.ctle_menu.adc_db,
             "dfe_taps": [window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current],
         },
         "pam4": {
@@ -296,7 +326,9 @@ def collect_settings(window):
             "jitter_rms_ui": window.pam4_jitter_rms_current,
             "eye_mode": window.pam4_eye_mode,
             "rx_view": window.pam4_rx_view_mode,
+            "ctle_type": window.pam4_ctle_menu.state()[0],
             "ctle_boost": window.pam4_ctle_boost_current,
+            "ctle_adc_db": window.pam4_ctle_menu.adc_db,
             "dfe_taps": list(window.pam4_dfe_taps_current),
             "symbols": "".join(map(str, levels.tolist())),
         },
@@ -324,6 +356,7 @@ def apply_settings(window, settings):
         window.rx_view_mode = nrz["rx_view"]
         window.sampling_phase_current = min(round(nrz["sampling_phase_ui"] * SPB), SPB - 1)
         window.ctle_boost_current = nrz["ctle_boost"]
+        window.ctle_menu.restore_state((nrz["ctle_type"], nrz["ctle_adc_db"]))
         window.dfe_tap1_current, window.dfe_tap2_current, window.dfe_tap3_current = nrz["dfe_taps"]
 
         window.gen6_preset_current = pam4["preset"]
@@ -337,6 +370,7 @@ def apply_settings(window, settings):
         window.pam4_eye_mode = pam4["eye_mode"]
         window.pam4_rx_view_mode = pam4["rx_view"]
         window.pam4_ctle_boost_current = pam4["ctle_boost"]
+        window.pam4_ctle_menu.restore_state((pam4["ctle_type"], pam4["ctle_adc_db"]))
         window.pam4_dfe_taps_current = pam4["dfe_taps"]
         for hint in window.auto_hints:
             hint.forget()

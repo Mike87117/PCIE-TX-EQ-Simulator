@@ -13,7 +13,7 @@ from pcie_eq.tx_eq import (
     constrain_gen6_taps,
     calc_gen6_levels,
 )
-from pcie_eq.auto_tune import auto_pam4_dfe_taps
+from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_reference_ctle
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
@@ -23,6 +23,7 @@ from pcie_eq.metrics import (
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
 from pcie_eq.preset_compare import compare_pam4_presets
+from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.gui.constants import (
     SPB,
     PLOT_BITS,
@@ -65,6 +66,7 @@ class Pam4ControllerMixin:
         self.set_slider_value_silent(
             self.pam4_slider_ctle["slider"], round(self.pam4_ctle_boost_current * 1000)
         )
+        self.pam4_ctle_menu.sync()
         for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current):
             self.set_slider_value_silent(row["slider"], round(tap * 1000))
         self.pam4_rx_view_combo.blockSignals(True)
@@ -245,6 +247,15 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def on_pam4_ctle_menu_change(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            if self.pam4_rx_stage() == "Channel":
+                self.pam4_rx_view_mode = "CTLE"
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
     def on_pam4_rx_view_change(self):
         with self.ui_sync() as active:
             if not active:
@@ -257,6 +268,7 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.pam4_ctle_boost_current = 0.0
+            self.pam4_ctle_menu.reset()
             self.pam4_dfe_taps_current = [0.0, 0.0, 0.0]
             self.pam4_dfe_hint.forget()
             self.pam4_sync_ui_from_state(update_edits=True)
@@ -269,6 +281,21 @@ class Pam4ControllerMixin:
             self.pam4_dfe_taps_current = auto_pam4_dfe_taps(self.pam4_config())
             self.pam4_dfe_hint.remember()
             self.pam4_rx_view_mode = "DFE (Sample Margin)"
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_auto_ctle(self):
+        with self.ui_sync() as active:
+            if not active:
+                return
+            stage = "DFE" if self.pam4_rx_stage() == "DFE" else "CTLE"
+            tuned = auto_reference_ctle(self.pam4_config(), stage)
+            self.pam4_ctle_menu.set_adc(tuned.reference_ctle.adc_db)
+            if stage == "DFE":
+                self.pam4_dfe_taps_current = tuned.dfe_taps
+                self.pam4_dfe_hint.remember()
+            else:
+                self.pam4_rx_view_mode = "CTLE"
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -315,6 +342,7 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
+            self.pam4_ctle_menu.sync()  # The data rate may have changed.
             self.pam4_redraw_all()
 
     def on_pam4_eye_mode_change(self, _index):
@@ -345,7 +373,8 @@ class Pam4ControllerMixin:
             "- CTLE raises high frequencies, and the noise with them.\n"
             "- DFE subtracts what the last three decided levels add to the current symbol. "
             "A wrong decision can therefore cause more errors.\n"
-            "- PCIe 6.0 uses a stronger CTLE and 16 DFE taps.\n\n"
+            "- The simplified CTLE is weaker than the CTLE of PCIe 6.0. The PCIe reference CTLE uses published poles and zeros.\n"
+            "- PCIe 6.0 uses 16 DFE taps.\n\n"
             "Noise, Jitter and Errors:\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- The sampling phase and the three slicer thresholds are set without the noise.\n"
@@ -361,11 +390,17 @@ class Pam4ControllerMixin:
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
+    def pam4_ctle(self, wave):
+        """Apply the CTLE that is in use to a waveform."""
+        return apply_ctle(wave, self.pam4_ctle_boost_current, reference=self.pam4_ctle_menu.reference(), spb=SPB)
+
     def pam4_cursor_stages(self, response):
         """Cursors at the common t_center phase after the channel, the CTLE, and the DFE."""
         taps = pam4_tx_taps(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)
         phase = self.pam4_t_center_phase
-        after_ctle = measure_cursors(response, taps, phase, SPB, self.pam4_ctle_boost_current)
+        after_ctle = measure_cursors(
+            response, taps, phase, SPB, self.pam4_ctle_boost_current, reference_ctle=self.pam4_ctle_menu.reference()
+        )
         return {
             "Channel": measure_cursors(response, taps, phase, SPB),
             "CTLE": after_ctle,
@@ -404,6 +439,7 @@ class Pam4ControllerMixin:
             noise_rms=self.pam4_noise_rms_current,
             jitter_rms=self.pam4_jitter_rms_current,
             ctle_gain=self.pam4_ctle_boost_current,
+            reference_ctle=self.pam4_ctle_menu.reference(),
             dfe_taps=list(self.pam4_dfe_taps_current),
         )
 
@@ -419,7 +455,7 @@ class Pam4ControllerMixin:
         self.pam4_bit_errors = measured.bit_errors
         self.pam4_measured_symbols = res.measured_symbols
 
-        self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages)
+        self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages, self.pam4_ctle)
         self.update_pam4_waveform(res.tx_wave, res.ch_wave, None if stage == "Channel" else res.ctle_wave)
         # The DFE works on one sample per symbol, so it has no eye diagram.
         self.pam4_eye_mode_combo.setEnabled(stage != "DFE")

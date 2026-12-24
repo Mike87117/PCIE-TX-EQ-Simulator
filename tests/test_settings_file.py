@@ -49,9 +49,10 @@ def _shown(win):
     rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle,
             win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
             win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
-            win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe]
+            win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe,
+            win.ctle_menu.adc_row, win.pam4_ctle_menu.adc_row]
     combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo,
-              win.pam4_rx_view_combo]
+              win.pam4_rx_view_combo, win.ctle_menu.combo, win.pam4_ctle_menu.combo]
     controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
     for menu in (win.channel_menu, win.pam4_channel_menu):
         rows += [menu.strength_row, menu.delay_row]
@@ -110,6 +111,8 @@ def _change_everything(win, tmp_path):
     win.slider_jitter["slider"].setValue(17)
     win.slider_phase["slider"].setValue(23)
     win.slider_ctle["slider"].setValue(350)
+    win.ctle_menu.combo.setCurrentIndex(1)
+    win.ctle_menu.adc_row["slider"].setValue(-10)
     win.slider_dfe1["edit"].setText("0.1234")
     win.on_rx_edit_change("dfe1")
     win.slider_dfe2["slider"].setValue(-37)
@@ -122,6 +125,8 @@ def _change_everything(win, tmp_path):
     win.pam4_slider_noise["slider"].setValue(31)
     win.pam4_slider_jitter["slider"].setValue(19)
     win.pam4_slider_ctle["slider"].setValue(270)
+    win.pam4_ctle_menu.combo.setCurrentIndex(1)
+    win.pam4_ctle_menu.adc_row["slider"].setValue(-13)
     win.on_pam4_auto_dfe()
     win.pam4_slider_dfe[1]["edit"].setText("-0.0456")
     win.on_pam4_rx_edit_change(2)
@@ -211,6 +216,17 @@ def test_version_5_file_keeps_its_s_parameters(win, tmp_path):
         assert (menu.model, menu.rate, menu.pairs_row.isHidden()) == (TOUCHSTONE, rate, True)
     assert win.eye_metrics["eye_height"] == pytest.approx(0.8547257497049416, abs=1e-9)
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.14419953026398993, abs=1e-9)
+
+
+def test_version_6_file_uses_the_simplified_ctle(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v6.json"))
+    assert win.channel_menu.s21_label.text() == "pair.s4p (8.1 dB at 8 GHz)"
+    assert win.ctle_menu.state() == win.pam4_ctle_menu.state() == ("simplified", -6)
+    assert (win.ctle_boost_current, win.pam4_ctle_boost_current) == (0.42, 0.26)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.9158082924709667, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.5992790444015408, abs=1e-9)
 
 
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
@@ -325,7 +341,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=7), "newer version"),
+    "newer version": (_set("version", value=8), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),

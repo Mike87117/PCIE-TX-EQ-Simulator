@@ -12,6 +12,7 @@ from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
+from pcie_eq.gui.ctle_menu import CtleMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
@@ -197,7 +198,7 @@ def build_nrz_tab(owner):
     rx_layout.addLayout(rx_control_layout)
     owner.rx_view_combo.setToolTip(
         "The eye and its values are measured after this stage.\n"
-        "Moving CTLE Boost or a DFE tap switches to a view that shows its effect."
+        "Changing the CTLE or a DFE tap switches to a view that shows its effect."
     )
     rx_button_layout = QHBoxLayout()
 
@@ -238,7 +239,16 @@ def build_nrz_tab(owner):
     owner.slider_dfe3["edit"].set_range(-0.5, 0.5, 3)
 
     rx_layout.addLayout(owner.slider_phase["layout"])
-    rx_layout.addLayout(owner.slider_ctle["layout"])
+    owner.ctle_menu = CtleMenu(owner, owner.slider_ctle, owner.channel_menu)
+    owner.ctle_menu.auto_button.setToolTip(
+        "Find the Adc with the largest eye height, after the DFE in the DFE view and after CTLE otherwise.\n"
+        "It also sets the sampling phase, and in the DFE view the DFE taps, because both depend on Adc.\n"
+        "Press again after changing other settings."
+    )
+    owner.ctle_menu.auto_button.clicked.connect(owner.on_auto_ctle)
+    owner.ctle_menu.changed.connect(owner.on_ctle_menu_change)
+    owner.ctle_menu.released.connect(owner.on_slider_released)
+    rx_layout.addWidget(owner.ctle_menu)
     rx_layout.addLayout(owner.slider_dfe1["layout"])
     rx_layout.addLayout(owner.slider_dfe2["layout"])
     rx_layout.addLayout(owner.slider_dfe3["layout"])

@@ -39,6 +39,8 @@ Conversion between differential and common mode is not simulated. Its effect on 
 
 NRZ sends one bit with each symbol, so 32 GT/s is 32 GBaud. PAM4 sends two bits, so 64 GT/s is also 32 GBaud. The Nyquist frequency is half of the symbol rate: 16 GHz in both cases.
 
+The data rate is chosen next to the channel model. It also selects the [PCIe reference CTLE](REFERENCE_CTLE.md). If a loaded file cannot be used at a new data rate, the rate goes back. If the channel model does not use the file at that moment, the file is unloaded instead.
+
 ## Conversion
 
 1. The average delay is removed, so that S21 changes slowly with frequency.
