@@ -1,4 +1,4 @@
-"""Reading .s2p files and turning S21 into an impulse response."""
+"""Reading .s2p and .s4p files and turning their transmission into an impulse response."""
 
 import ast
 import inspect
@@ -9,7 +9,7 @@ import pytest
 import pcie_eq.touchstone as touchstone
 from pcie_eq.channel_config import ChannelConfig, apply_channel
 from pcie_eq.channel_response import measure_channel_response
-from pcie_eq.touchstone import check_s21, load_touchstone, s21_to_impulse
+from pcie_eq.touchstone import PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 RATE = 32e9
 SPB = 32
@@ -131,7 +131,7 @@ GOOD = "# GHz S RI R 50\n" + _rows()
     (GOOD.replace("RI", "DB"), "Check the format"),
     ("# GHz S RI R 50\n" + "".join(f"{k} 1 0 0 0 1 0 0 0\n" for k in range(1, 13)), "S21 is zero"),
     ("[Version 2.0\n" + GOOD, "not a valid keyword"),
-    (_version_2().replace("Ports] 2", "Ports] 4"), "Only two-port"),
+    (_version_2().replace("Ports] 2", "Ports] 3"), "Only two-port and four-port"),
     (_version_2("natural"), "must be 21_12 or 12_21"),
     (_version_2(extra="[Matrix Format] Lower\n"), "Matrix Format"),
     (_version_2(extra="[Mixed-Mode Order] D2,1 C2,1\n"), "Mixed-mode"),
@@ -145,11 +145,129 @@ def test_bad_files_are_explained(load, text, message):
 
 
 def test_wrong_file_kinds_are_rejected(load, monkeypatch):
-    with pytest.raises(ValueError, match=r"\.s4p file"):
+    with pytest.raises(ValueError, match=r"\.s8p file"):
+        load(GOOD, "channel.S8P")
+    # A two-port file with the wrong extension.
+    with pytest.raises(ValueError, match="Line 3 has 9 numbers. A four-port file"):
         load(GOOD, "channel.S4P")
     monkeypatch.setattr(touchstone, "MAX_FILE_BYTES", 10)
     with pytest.raises(ValueError, match="larger than"):
         load(GOOD)
+
+
+# ---------- Four ports ----------
+
+# The input ports and output ports of each pair choice, positive line first.
+PORTS = {"1→2, 3→4": ((1, 3), (2, 4)), "1→3, 2→4": ((1, 2), (3, 4)), "1→4, 2→3": ((1, 2), (4, 3))}
+SPARSE = np.arange(1, 801) * 50e6
+
+
+def _pair(pairs, p, n, p_to_n=0.0, n_to_p=0.0, reflection=0.05):
+    """S-parameters of two lines, given the transmission of each line and the crosstalk between them."""
+    (in_p, in_n), (out_p, out_n) = PORTS[pairs]
+    s = np.zeros((SPARSE.size, 4, 4), complex)
+    s[:, range(4), range(4)] = reflection
+    for output, source, value in ((out_p, in_p, p), (out_n, in_n, n), (out_n, in_p, p_to_n), (out_p, in_n, n_to_p)):
+        s[:, output - 1, source - 1] = s[:, source - 1, output - 1] = value
+    return s
+
+
+def _four_port_text(s, frequency=SPARSE, lines=4):
+    text = "! four ports\n# Hz S RI R 50\n"
+    for f, matrix in zip(frequency, s):
+        cells = [f"{value.real:.10f} {value.imag:.10f}" for value in matrix.ravel()]
+        size = 16 // lines
+        rows = (" ".join(cells[k:k + size]) for k in range(0, 16, size))
+        text += f"{f:.0f} " + "\n   ".join(rows) + "\n"
+    return text
+
+
+def test_every_port_choice_is_tested():
+    assert tuple(PORTS) == PORT_PAIRS
+
+
+@pytest.mark.parametrize("pairs", PORT_PAIRS)
+def test_differential_transmission_matches_the_mixed_mode_matrix(load, pairs):
+    """SDD21 = out' S in, where in and out are the unit vectors of the differential signals."""
+    random = np.random.RandomState(3)
+    # Values up to 0.28, so no port gives out more power than it gets.
+    s = random.uniform(-0.2, 0.2, (12, 4, 4)) + 1j * random.uniform(-0.2, 0.2, (12, 4, 4))
+    data = load(_four_port_text(s, np.arange(1, 13) * 1e9), "random.s4p")
+    data = check_s21(data.frequency_hz, *data.curves, port_pairs=pairs)
+    vectors = np.zeros((2, 4))
+    for vector, (positive, negative) in zip(vectors, PORTS[pairs]):
+        vector[positive - 1], vector[negative - 1] = np.sqrt(0.5), -np.sqrt(0.5)
+    np.testing.assert_allclose(data.s21, [vectors[1] @ matrix @ vectors[0] for matrix in s], atol=1e-8)
+
+
+@pytest.mark.parametrize("pairs", PORT_PAIRS)
+def test_port_pairs_are_found_in_a_strongly_coupled_pair(load, pairs):
+    """The odd mode of a symmetric pair is its differential transmission."""
+    # The modes arrive 12.5 ps apart, which is half a period at the last frequency, 40 GHz.
+    odd, even = line_s21(SPARSE, 10), line_s21(SPARSE, 9, delay=3.0125e-9)
+    through, crosstalk = (even + odd) / 2, (even - odd) / 2
+    # At high frequencies more signal reaches the other line than the end of its own line.
+    assert np.all(abs(crosstalk) > 2 * abs(through), where=SPARSE > 35e9)
+    data = load(_four_port_text(_pair(pairs, through, through, crosstalk, crosstalk)), "pair.s4p")
+    assert data.port_pairs == pairs
+    np.testing.assert_allclose(data.s21, odd, atol=1e-8)
+    assert data.loss_db(16e9) == pytest.approx(-20 * np.log10(abs(line_s21(16e9, 10))), abs=0.01)
+    expected = s21_to_impulse(check_s21(SPARSE, odd), RATE, SPB)
+    np.testing.assert_allclose(s21_to_impulse(data, RATE, SPB).values, expected.values, atol=1e-7)
+
+
+def test_unequal_line_lengths_add_loss(load):
+    """Half a period of skew at 16 GHz cancels the differential signal there."""
+    first, second = line_s21(SPARSE, 5), line_s21(SPARSE, 5, delay=3e-9 + 1 / 32e9)
+    data = load(_four_port_text(_pair("1→3, 2→4", first, second)), "skew.s4p")
+    np.testing.assert_allclose(data.s21, (first + second) / 2, atol=1e-8)
+    assert data.loss_db(16e9) > 60 and data.loss_db(1e9) < 3
+
+
+def test_polarity_of_the_second_pair_choice(load):
+    line = line_s21(SPARSE, 5)
+    data = load(_four_port_text(_pair("1→4, 2→3", line, line)), "crossed.s4p")
+    swapped = check_s21(data.frequency_hz, *data.curves, port_pairs="1→3, 2→4")
+    np.testing.assert_allclose(swapped.s21, -line, atol=1e-8)
+
+
+def test_wrong_port_pairs_without_a_signal_are_explained(load):
+    line = line_s21(SPARSE, 5)
+    data = load(_four_port_text(_pair("1→3, 2→4", line, line)), "pair.s4p")
+    with pytest.raises(ValueError, match="No signal passes with the port pairs 1→2, 3→4"):
+        check_s21(data.frequency_hz, *data.curves, port_pairs="1→2, 3→4")
+
+
+@pytest.mark.parametrize("lines", [1, 2, 4, 8])
+def test_four_port_lines_may_be_split_between_pairs(load, lines):
+    line = line_s21(SPARSE, 5)
+    data = load(_four_port_text(_pair("1→3, 2→4", line, line), lines=lines), "pair.s4p")
+    np.testing.assert_allclose(data.s21, line, atol=1e-8)
+
+
+def test_version_2_four_port_file(load):
+    line = line_s21(SPARSE, 5)
+    head = "[Version] 2.1\n# Hz S RI\n[Number of Ports] 4\n[Reference] 50 50\n50 50\n[Network Data]\n"
+    body = _four_port_text(_pair("1→2, 3→4", line, line)).split("R 50\n")[1]
+    data = load(head + "\n".join(body.split()) + "\n[End]\n", "pair.ts")
+    assert data.port_pairs == "1→2, 3→4"
+    np.testing.assert_allclose(data.s21, line, atol=1e-8)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda rows: rows[:-1], "middle of a frequency point"),
+    (lambda rows: rows[:4] + rows[5:], "Line 6 has 9 numbers"),
+    (lambda rows: rows[:3] + [rows[3] + " 1"] + rows[4:], "Line 4 has 9 numbers"),
+    (lambda rows: rows[:3] + rows[2:], "Line 4 has 9 numbers"),
+    (lambda rows: [rows[0], rows[1].replace("RI", "DB")] + rows[2:], "more power comes out"),
+    (lambda rows: rows[:2] + [rows[2].replace("0.0500000000", "0.9900000000", 1)] + rows[3:], "than port 1 sends in"),
+])
+def test_bad_four_port_files_are_explained(load, change, message):
+    line = line_s21(SPARSE, 5)
+    rows = _four_port_text(_pair("1→3, 2→4", line, line)).splitlines()
+    with pytest.raises(ValueError) as error:
+        load("\n".join(change(rows)) + "\n", "pair.s4p")
+    assert message in str(error.value)
 
 
 # ---------- Conversion ----------

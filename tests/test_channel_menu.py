@@ -263,7 +263,7 @@ def test_loading_an_s2p_applies_it(tab, s2p_file, monkeypatch):
 def test_higher_data_rate_means_more_loss(win, s2p_file):
     menu = win.channel_menu
     menu.combo.setCurrentText(TOUCHSTONE)
-    menu.load_s2p(str(s2p_file))
+    menu.load_sparameters(str(s2p_file))
     heights = []
     for rate in ("5 GT/s", "16 GT/s", "32 GT/s"):
         menu.rate_combo.setCurrentText(rate)
@@ -281,7 +281,7 @@ def test_unsuitable_data_rate_is_explained_and_undone(win, s2p_file, monkeypatch
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
     menu = win.pam4_channel_menu
     menu.combo.setCurrentText(TOUCHSTONE)
-    menu.load_s2p(str(s2p_file))
+    menu.load_sparameters(str(s2p_file))
     wave = win.pam4_ch_curve.getOriginalDataset()[1].copy()
     menu.rate_combo.setCurrentText("128 GT/s")
     assert menu.rate == "64 GT/s" and len(warnings) == 1
@@ -290,11 +290,78 @@ def test_unsuitable_data_rate_is_explained_and_undone(win, s2p_file, monkeypatch
     assert win.pam4_status_items[(0, 2)][1].text() == "S2P, 64 GT/s"
 
 
+@pytest.fixture
+def s4p_file(tmp_path):
+    """Two lines without crosstalk, 1→3 and 2→4, with 8 dB at 8 GHz."""
+    path = tmp_path / "my_pair.s4p"
+    ghz = np.arange(1, 601) * 0.05
+    loss = 8 * np.sqrt(ghz / 8)
+    line = 10 ** (-loss / 20) * np.exp(-1j * (loss / 8.686 + 2 * np.pi * ghz * 1.5))
+    rows = []
+    for f, value in zip(ghz, line):
+        t, zero = f"{value.real:.8f} {value.imag:.8f}", "0 0"
+        rows += [f"{f:.2f} {zero} {zero} {t} {zero}", f"{zero} {zero} {zero} {t}",
+                 f"{t} {zero} {zero} {zero}", f"{zero} {t} {zero} {zero}"]
+    path.write_text("# GHz S RI R 50\n" + "\n".join(rows))
+    return path
+
+
+def test_loading_an_s4p_shows_the_port_pairs(tab, s2p_file, s4p_file, monkeypatch):
+    menu = tab.menu
+    menu.combo.setCurrentText(TOUCHSTONE)
+    assert menu.pairs_row.isHidden()
+    _pick(monkeypatch, s4p_file)
+    menu.s21_button.click()
+    assert not menu.pairs_row.isHidden() and menu.pairs_combo.currentText() == "1→3, 2→4"
+    assert tab.status[1].text() == f"S4P, {menu.rate}"
+    nyquist = menu._rates[menu.rate] / 2e9
+    assert f"my_pair.s4p ({8 * np.sqrt(nyquist / 8):.1f} dB at {nyquist:g} GHz" in menu.s21_label.text()
+    assert "SDD21, 1→3, 2→4" in menu.s21_label.toolTip()
+    # The same line as a two-port file gives the same waveform.
+    wave = tab.wave(tab.ch)
+    menu.load_sparameters(str(s2p_file))
+    assert menu.pairs_row.isHidden() and tab.status[1].text() == f"S2P, {menu.rate}"
+    np.testing.assert_allclose(tab.wave(tab.ch), wave, atol=0.002)
+
+
+def test_changing_the_port_pairs(tab, s4p_file, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    menu = tab.menu
+    menu.combo.setCurrentText(TOUCHSTONE)
+    menu.load_sparameters(str(s4p_file))
+    wave = tab.wave(tab.ch)
+    # Swapped output ports invert the signal.
+    menu.pairs_combo.setCurrentText("1→4, 2→3")
+    np.testing.assert_allclose(tab.wave(tab.ch), -wave, atol=1e-9)
+    menu.rate_combo.setCurrentIndex(0)
+    assert menu.pairs_combo.currentText() == "1→4, 2→3"
+    assert not warnings
+    # No signal passes from port 1 to port 2 in this file.
+    wave = tab.wave(tab.ch)
+    menu.pairs_combo.setCurrentText("1→2, 3→4")
+    assert len(warnings) == 1 and "with the port pairs 1→2, 3→4" in warnings[0] and "No signal" in warnings[0]
+    assert menu.pairs_combo.currentText() == "1→4, 2→3"
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+
+
+def test_unsuitable_data_rate_keeps_the_port_pairs(win, s4p_file, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    menu = win.pam4_channel_menu
+    menu.combo.setCurrentText(TOUCHSTONE)
+    menu.load_sparameters(str(s4p_file))
+    menu.pairs_combo.setCurrentText("1→4, 2→3")
+    menu.rate_combo.setCurrentText("128 GT/s")
+    assert len(warnings) == 1 and "48 GHz" in warnings[0]
+    assert (menu.rate, menu.pairs_combo.currentText()) == ("64 GT/s", "1→4, 2→3")
+
+
 def test_failed_s2p_keeps_the_current_one(tab, s2p_file, monkeypatch):
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
     tab.menu.combo.setCurrentText(TOUCHSTONE)
-    tab.menu.load_s2p(str(s2p_file))
+    tab.menu.load_sparameters(str(s2p_file))
     wave, label = tab.wave(tab.ch), tab.menu.s21_label.text()
     bad = s2p_file.with_name("bad.s2p")
     bad.write_text("# GHz S DB R 50\n1 2 3\n")
@@ -311,7 +378,7 @@ def test_failed_s2p_keeps_the_current_one(tab, s2p_file, monkeypatch):
 
 def test_reset_keeps_the_s2p_for_later(tab, s2p_file):
     tab.menu.combo.setCurrentText(TOUCHSTONE)
-    tab.menu.load_s2p(str(s2p_file))
+    tab.menu.load_sparameters(str(s2p_file))
     wave = tab.wave(tab.ch)
     tab.reset.click()
     assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()

@@ -1,5 +1,6 @@
 """
-Read S21 from a two-port Touchstone file (.s2p) and turn it into a channel impulse response.
+Read a two-port (.s2p) or four-port (.s4p) Touchstone file and turn its transmission into a
+channel impulse response. A four-port file is used as a differential pair.
 
 The rules follow the Touchstone specifications 1.1, 2.0 and 2.1 of the IBIS Open Forum.
 See docs/TOUCHSTONE_CHANNEL.md for the conversion and its limits.
@@ -14,12 +15,14 @@ import numpy as np
 from pcie_eq.impulse_csv import MAX_SAMPLES
 from pcie_eq.impulse_source import ImpulseSourceConfig
 
-__all__ = ["FULL_STOP", "MAX_POINTS", "S21Data", "check_s21", "load_touchstone", "s21_to_impulse"]
+__all__ = ["FULL_STOP", "MAX_POINTS", "PORT_PAIRS", "S21Data", "check_s21", "load_touchstone", "s21_to_impulse"]
 
 MAX_FILE_BYTES = 20_000_000
 MAX_POINTS = 20_001
 MIN_POINTS = 10
 UNITS = {"HZ": 1.0, "KHZ": 1e3, "MHZ": 1e6, "GHZ": 1e9}
+# Which input leads to which output in a four-port file. The first line is the positive one.
+PORT_PAIRS = ("1→2, 3→4", "1→3, 2→4", "1→4, 2→3")
 # A little more than 1 allows for measurement error.
 MAX_GAIN = 1.05
 # Frequency limits as a fraction of the symbol rate. 0.5 is the Nyquist frequency.
@@ -36,9 +39,23 @@ MAX_WRAPPED = 0.01
 
 @dataclass(frozen=True, eq=False)
 class S21Data:
-    """Transmission from port 1 to port 2, with source and load equal to the file's reference resistance."""
+    """
+    Transmission through a channel whose source and load equal the file's reference resistance.
+
+    A two-port file has one curve, S21, and no port pairs. A four-port file has two curves:
+    the differential transmission SDD21 for the first and the second entry of PORT_PAIRS.
+    """
     frequency_hz: np.ndarray
-    s21: np.ndarray
+    curves: tuple[np.ndarray, ...]
+    port_pairs: str | None = None
+
+    @property
+    def s21(self):
+        """The curve in use. It is SDD21 for a four-port file."""
+        if self.port_pairs == PORT_PAIRS[2]:
+            # Swapping the two output ports of the second entry only changes the sign.
+            return -self.curves[1]
+        return self.curves[1 if self.port_pairs == PORT_PAIRS[1] else 0]
 
     def loss_db(self, frequency_hz):
         """Return the insertion loss at one frequency inside the file's range."""
@@ -49,54 +66,98 @@ class S21Data:
 # ---------- Reading ----------
 
 def load_touchstone(path):
-    """Return the S21Data of a two-port file, or raise ValueError or OSError."""
+    """Return the S21Data of a two-port or four-port file, or raise ValueError or OSError."""
     if os.path.getsize(path) > MAX_FILE_BYTES:
         raise ValueError("The file is larger than 20 MB.")
     extension = os.path.splitext(str(path))[1].lower()
-    if re.fullmatch(r"\.s\d+p", extension) and extension != ".s2p":
-        raise ValueError(f"This is a {extension} file. Only two-port files (.s2p) are supported.")
+    if re.fullmatch(r"\.s\d+p", extension) and extension not in (".s2p", ".s4p"):
+        raise ValueError(f"This is a {extension} file. Only .s2p and .s4p files are supported.")
     # Only comments can hold non-ASCII text, so its encoding does not matter.
     with open(path, encoding="utf-8-sig", errors="replace") as file:
-        unit, form, order, rows = _parse(file)
+        unit, form, ports, order, rows = _parse(file, 4 if extension == ".s4p" else 2)
 
     data = np.array(rows, dtype=float)
     if not np.all(np.isfinite(data)):
         raise ValueError("The file contains a value that is not finite.")
-    first = {"21_12": 3, "12_21": 5}[order]
-    a, b = data[:, first], data[:, first + 1]
+    # Rounding keeps settings files short. It is far below the accuracy of any measurement.
+    frequency = np.round(data[:, 0] * unit, 3)
+    a, b = data[:, 1::2], data[:, 2::2]
     with np.errstate(over="ignore", invalid="ignore"):
         if form == "RI":
-            s21 = a + 1j * b
+            pairs = a + 1j * b
         else:
-            s21 = (10 ** (a / 20) if form == "DB" else a) * np.exp(1j * np.radians(b))
-        # Rounding keeps settings files short. It is far below the accuracy of any measurement.
-        return check_s21(np.round(data[:, 0] * unit, 3), np.round(s21, 9))
+            pairs = (10 ** (a / 20) if form == "DB" else a) * np.exp(1j * np.radians(b))
+        if ports == 2:
+            return check_s21(frequency, np.round(pairs[:, 1 if order == "21_12" else 2], 9))
+        s = pairs.reshape(-1, 4, 4)
+        _check_power(frequency, s)
+        curves = (_differential(s, (1, 3), (2, 4)), _differential(s, (1, 2), (3, 4)))
+        return check_s21(frequency, *(np.round(curve, 9) for curve in curves), port_pairs=_find_port_pairs(frequency, s))
 
 
-def check_s21(frequency_hz, s21):
+def _check_power(frequency, s):
+    """
+    Raise ValueError if more power comes out of the network than one port sends in.
+
+    SDD21 alone does not show a wrong format: wrong values close to 1 cancel each other.
+    """
+    amplitude = np.sqrt(np.sum(np.abs(s) ** 2, axis=1))
+    if np.nanmax(amplitude) > MAX_GAIN:
+        point, port = np.unravel_index(np.nanargmax(amplitude), amplitude.shape)
+        raise ValueError(
+            f"At {frequency[point] / 1e9:.4g} GHz, more power comes out of the network than port {port + 1} sends in. "
+            "A passive channel cannot amplify. Check the format (DB, MA or RI) in the file's # line."
+        )
+
+
+def _differential(s, inputs, outputs):
+    """SDD21 of a four-port network. The first port of each pair is the positive one."""
+    (in_p, in_n), (out_p, out_n) = inputs, outputs
+    return (
+        s[:, out_p - 1, in_p - 1] - s[:, out_p - 1, in_n - 1] - s[:, out_n - 1, in_p - 1] + s[:, out_n - 1, in_n - 1]
+    ) / 2
+
+
+def _find_port_pairs(frequency, s):
+    """Return the entry of PORT_PAIRS whose lines pass the most signal at low frequencies, where coupling is weak."""
+    low = max(5, int(np.searchsorted(frequency, 1e9)))
+    size = np.abs(s[:low]).mean(axis=0)
+    through = (size[1, 0] + size[3, 2], size[2, 0] + size[3, 1], size[3, 0] + size[2, 1])
+    return PORT_PAIRS[int(np.argmax(through))]
+
+
+def check_s21(frequency_hz, *curves, port_pairs=None):
     """Return S21Data, or raise ValueError if the values cannot describe a passive channel."""
     frequency = np.asarray(frequency_hz, dtype=float)
-    s21 = np.asarray(s21, dtype=complex)
+    curves = tuple(np.asarray(curve, dtype=complex) for curve in curves)
     if not MIN_POINTS <= frequency.size <= MAX_POINTS:
         raise ValueError(f"The file has {frequency.size} frequency points. It needs {MIN_POINTS} to {MAX_POINTS}.")
-    if not (np.all(np.isfinite(frequency)) and np.all(np.isfinite(s21))):
+    if not (np.all(np.isfinite(frequency)) and np.all(np.isfinite(curves))):
         raise ValueError("The file contains a value that is not finite.")
     if frequency[0] < 0 or np.any(np.diff(frequency) <= 0):
         raise ValueError("The frequencies must be 0 or more and must increase from line to line.")
-    size = np.abs(s21)
+    data = S21Data(frequency, curves, port_pairs)
+    name = "SDD21" if port_pairs else "S21"
+    size = np.max(np.abs(curves), axis=0)
     if size.max() > MAX_GAIN:
         where = frequency[size.argmax()] / 1e9
         raise ValueError(
-            f"S21 is {size.max():.3g} at {where:.4g} GHz, which is more than 1. A passive channel cannot amplify. "
+            f"{name} is {size.max():.3g} at {where:.4g} GHz, which is more than 1. A passive channel cannot amplify. "
             "Check the format (DB, MA or RI) in the file's # line."
         )
-    if size.max() < 1e-6:
+    if np.abs(data.s21).max() < 1e-6:
+        if port_pairs:
+            raise ValueError(f"No signal passes with the port pairs {port_pairs}.")
         raise ValueError("S21 is zero. Check that the signal goes from port 1 to port 2.")
-    return S21Data(frequency, s21)
+    return data
 
 
-def _parse(lines):
-    """Return the frequency unit, number format, two-port order, and the rows of nine numbers."""
+def _parse(lines, ports):
+    """
+    Return the frequency unit, number format, number of ports, two-port order, and one row for each frequency.
+
+    ports is the number in the file extension. A version 2 file states it again.
+    """
     option = None
     version = 1
     order = "21_12"
@@ -128,7 +189,7 @@ def _parse(lines):
                 if name == "version":
                     version = 2
                 elif name == "network data":
-                    order = _check_keywords(seen)
+                    ports, order = _check_keywords(seen)
             continue
         if in_information:
             continue
@@ -144,18 +205,32 @@ def _parse(lines):
         except ValueError:
             raise ValueError(f"Line {number} is not numeric: {line[:60]}") from None
 
+        # The frequency and one pair for each S-parameter.
+        size = 1 + 2 * ports ** 2
         if version == 2:
             pending += values
-            while len(pending) >= 9:
-                rows.append(pending[:9])
-                pending = pending[9:]
+            while len(pending) >= size:
+                rows.append(pending[:size])
+                pending = pending[size:]
+            continue
+        if ports == 4:
+            # Only the first line of a frequency point has an odd count, because it starts with the frequency.
+            if len(values) % 2 == bool(pending) or len(pending) + len(values) > size:
+                raise ValueError(
+                    f"Line {number} has {len(values)} numbers. A four-port file has 9, 8, 8 and 8 "
+                    "on the four lines of each frequency."
+                )
+            pending += values
+            if len(pending) == size:
+                rows.append(pending)
+                pending = []
             continue
         if not reading:
             continue
         if len(values) == 5 and rows and values[0] <= rows[-1][0]:
             reading = False  # Noise parameters follow the network data.
             continue
-        if len(values) != 9:
+        if len(values) != size:
             raise ValueError(
                 f"Line {number} has {len(values)} numbers. A two-port file has 9 on each line: "
                 "the frequency and four pairs."
@@ -168,7 +243,7 @@ def _parse(lines):
         raise ValueError("The network data ends in the middle of a frequency point.")
     if not rows:
         raise ValueError("The file contains no network data.")
-    return (*option, order, rows)
+    return (*option, ports, order, rows)
 
 
 def _parse_option_line(line):
@@ -202,16 +277,17 @@ def _check_resistances(cells):
     if not values or not all(0 < value < np.inf for value in values):
         raise ValueError("The reference resistance must be a positive number.")
     if len(set(values)) > 1:
-        raise ValueError("The two ports have different reference resistances, which is not supported.")
+        raise ValueError("The ports have different reference resistances, which is not supported.")
 
 
 def _check_keywords(seen):
-    """Check the keywords of a version 2 file and return its two-port order."""
+    """Check the keywords of a version 2 file and return its number of ports and two-port order."""
     def text(name, default):
         return " ".join(seen.get(name, [default])).strip()
 
-    if text("number of ports", "") != "2":
-        raise ValueError("Only two-port files are supported.")
+    ports = text("number of ports", "")
+    if ports not in ("2", "4"):
+        raise ValueError("Only two-port and four-port files are supported.")
     if text("matrix format", "Full").lower() != "full":
         raise ValueError("Only [Matrix Format] Full is supported.")
     if "mixed-mode order" in seen:
@@ -219,9 +295,11 @@ def _check_keywords(seen):
     if "reference" in seen:
         _check_resistances(text("reference", "").split())
     order = text("two-port data order", "")
+    if ports == "4":
+        return 4, None
     if order not in ("21_12", "12_21"):
         raise ValueError("[Two-Port Data Order] must be 21_12 or 12_21.")
-    return order
+    return 2, order
 
 
 # ---------- Conversion ----------

@@ -57,7 +57,8 @@ def _shown(win):
         rows += [menu.strength_row, menu.delay_row]
         combos += [menu.combo, menu.rate_combo]
         controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden(),
-                     menu.s21_label.text(), menu.s21_row.isHidden()]
+                     menu.s21_label.text(), menu.s21_row.isHidden(), menu.pairs_row.isHidden(),
+                     menu.pairs_row.isHidden() or menu.pairs_combo.currentText()]
     controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
     controls += [combo.currentText() for combo in combos]
     controls += [(label.text(), value.text()) for items in (win.status_items, win.pam4_status_items) for label, value in items.values()]
@@ -81,12 +82,22 @@ def _write_s2p(path):
     return str(path)
 
 
+def _write_s4p(path):
+    """Two of these lines, 1→2 and 3→4, the second one with a little less loss. Some signal goes from 1 to 4."""
+    rows = []
+    for f in np.arange(1, 801) * 0.05:
+        p, n = (f"{-k * np.sqrt(f):.6f} {(-360 * f * 1.2 - 20 * np.sqrt(f)) % 360:.6f}" for k in (3, 2.8))
+        rows += [f"{f:.2f} -90 0 {p} -90 0 -30 0", f"{p} -90 0 -90 0 -90 0", f"-90 0 -90 0 -90 0 {n}", f"-30 0 -90 0 {n} -90 0"]
+    path.write_text("# GHz S DB R 50\n" + "\n".join(rows), encoding="utf-8")
+    return str(path)
+
+
 def _change_everything(win, tmp_path):
     csv = tmp_path / "通道 A.csv"
     csv.write_text("0.1\n0.6\n0.2\n-0.05\n", encoding="utf-8")
     win.on_generate_new_waveform()
     s2p = _write_s2p(tmp_path / "通道 B.s2p")
-    win.channel_menu.load_s2p(s2p)
+    win.channel_menu.load_sparameters(s2p)
     win.channel_menu.rate_combo.setCurrentText("8 GT/s")
     win.slider_cm1["edit"].setText("-0.0512")
     win.on_edit_change("cm1")
@@ -116,7 +127,7 @@ def _change_everything(win, tmp_path):
     win.on_pam4_rx_edit_change(2)
     win.pam4_rx_view_combo.setCurrentText("CTLE")
     win.pam4_channel_menu.load_csv(str(csv))
-    win.pam4_channel_menu.load_s2p(s2p)
+    win.pam4_channel_menu.load_sparameters(_write_s4p(tmp_path / "通道 C.s4p"))
     win.pam4_channel_menu.combo.setCurrentText(TOUCHSTONE)
     win.pam4_eye_mode_combo.setCurrentText("Common t_center Eye")
     win.tabs.setCurrentIndex(1)
@@ -191,11 +202,36 @@ def test_version_4_file_keeps_the_pam4_receiver(win, tmp_path):
     assert win.channel_menu._s21 is None and win.pam4_channel_menu._s21 is None
 
 
+def test_version_5_file_keeps_its_s_parameters(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v5.json"))
+    assert win.channel_menu.s21_label.text() == "short.s2p (4.0 dB at 4 GHz)"
+    for menu, rate in ((win.channel_menu, "8 GT/s"), (win.pam4_channel_menu, "64 GT/s")):
+        assert (menu.model, menu.rate, menu.pairs_row.isHidden()) == (TOUCHSTONE, rate, True)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.8547257497049416, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.14419953026398993, abs=1e-9)
+
+
+def test_port_pairs_can_change_after_loading(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "pairs.json")
+    source.channel_menu.combo.setCurrentText(TOUCHSTONE)
+    source.channel_menu.load_sparameters(_write_s4p(tmp_path / "pair.s4p"))
+    source.channel_menu.pairs_combo.setCurrentText("1→4, 2→3")
+    source.save_settings(path)
+    target.load_settings(path)
+    _assert_same(_shown(source), _shown(target))
+    for window in (source, target):
+        window.channel_menu.pairs_combo.setCurrentText("1→2, 3→4")
+    _assert_same(_shown(source), _shown(target))
+
+
 def test_data_rate_of_loaded_s_parameters_can_change_after_loading(make_window, tmp_path):
     source, target = make_window(), make_window()
     path = str(tmp_path / "rate.json")
     source.channel_menu.combo.setCurrentText(TOUCHSTONE)
-    source.channel_menu.load_s2p(_write_s2p(tmp_path / "line.s2p"))
+    source.channel_menu.load_sparameters(_write_s2p(tmp_path / "line.s2p"))
     source.save_settings(path)
     target.load_settings(path)
     for rate in NRZ_RATES:
@@ -289,7 +325,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=6), "newer version"),
+    "newer version": (_set("version", value=7), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -326,8 +362,12 @@ BAD_CHANGES = {
     "impulse half": (_set("nrz", "channel", "custom_impulse", value={**IMPULSE, "zero_index": 0.5}), "zero_index"),
     "data rate": (_set("nrz", "channel", "data_rate", value="64 GT/s"), "nrz.channel.data_rate"),
     "S21 type": (_set("nrz", "channel", "s_parameters", value=[]), "s_parameters must be"),
-    "S21 lengths": (lambda data: data["pam4"]["channel"]["s_parameters"]["s21_imag"].pop(), "equal lengths"),
-    "S21 gain": (lambda data: data["nrz"]["channel"]["s_parameters"]["s21_real"].__setitem__(5, 1.5), "cannot amplify"),
+    "S21 lengths": (lambda data: data["pam4"]["channel"]["s_parameters"]["curves"][1]["imag"].pop(), "equal lengths"),
+    "S21 gain": (lambda data: data["nrz"]["channel"]["s_parameters"]["curves"][0]["real"].__setitem__(5, 1.5), "cannot amplify"),
+    "S21 curves": (lambda data: data["pam4"]["channel"]["s_parameters"]["curves"].pop(), r"curves must be a list of 2"),
+    "S21 pairs": (_set("pam4", "channel", "s_parameters", "port_pairs", value="1→1, 2→2"), "s_parameters.port_pairs"),
+    "S21 no pairs": (_set("pam4", "channel", "s_parameters", "port_pairs", value=None), r"curves must be a list of 1"),
+    "S21 old name": (_set("nrz", "channel", "s_parameters", "s21_real", value=[]), "s21_real is not a known"),
     "S21 order": (lambda data: data["nrz"]["channel"]["s_parameters"]["frequency_hz"].reverse(), "must increase"),
     "S21 rate": (_set("pam4", "channel", "data_rate", value="128 GT/s"), "This data rate needs 48 GHz"),
     # Everything before it is valid, so this shows that checks finish before changes start.
