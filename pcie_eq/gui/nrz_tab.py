@@ -230,10 +230,11 @@ def build_nrz_tab(owner):
     owner.btn_auto_phase = QPushButton("Auto")
     owner.btn_auto_phase.setFixedSize(60, 24)
     owner.btn_auto_phase.setToolTip(
-        "Find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "Channel and CTLE view: find the phase with the largest eye height after CTLE for the current waveform.\n"
         "Phases with more wrong bits than others are ruled out first.\n"
+        "DFE view: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
         "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
-        "Press again after changing other settings. Use Auto DFE afterwards, because its taps depend on the phase."
+        "Press again after changing other settings or the view."
     )
     owner.btn_auto_phase.clicked.connect(owner.on_auto_phase)
     owner.slider_phase["layout"].addWidget(owner.btn_auto_phase)

@@ -16,7 +16,7 @@ from pcie_eq.tx_eq import (
     resolve_nrz_preset,
     calc_levels,
 )
-from pcie_eq.auto_tune import auto_dfe_taps, auto_reference_ctle, auto_sampling_phase
+from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver, auto_reference_ctle
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
@@ -452,8 +452,14 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.sampling_phase_current = auto_sampling_phase(self.nrz_config())
+            stage = self.nrz_rx_stage()
+            tuned = auto_receiver(self.nrz_config(), stage)
+            self.sampling_phase_current = tuned.sampling_phase
             self.phase_hint.remember()
+            if stage == "DFE":
+                # The taps belong to a phase, and this phase was chosen for its best taps.
+                self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = tuned.dfe_taps
+                self.dfe_hint.remember()
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 

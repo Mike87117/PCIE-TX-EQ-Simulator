@@ -94,7 +94,7 @@ def win(qapp):
 
 
 def _eye_heights(win):
-    """Eye height at every phase in the DFE view, which knows the sent bits."""
+    """The shown eye height at every phase."""
     heights = []
     for phase in range(sampling_phase_count(SPB)):
         win.slider_phase["slider"].setValue(phase)
@@ -132,12 +132,13 @@ def test_auto_finds_the_largest_eye_without_errors(win, model, preset, ctle):
     win.preset_combo.setCurrentText(preset)
     win.channel_menu.combo.setCurrentText(model)
     win.slider_ctle["slider"].setValue(ctle)
-    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
+    win.rx_view_combo.setCurrentText("CTLE")
     heights = _eye_heights(win)
     win.btn_auto_phase.click()
     assert win.eye_metrics["eye_height"] == max(heights)
     assert win.slider_phase["slider"].value() == win.sampling_phase_current
-    assert win.eye_metrics["error_count"] == 0
+    result = run_simulation(win.nrz_config())
+    np.testing.assert_array_equal(result.dfe_decisions[20:], win.symbols[20:len(result.dfe_decisions)])
 
 
 def test_every_part_uses_a_phase_after_the_bit(win):
