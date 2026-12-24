@@ -405,6 +405,7 @@ class NrzControllerMixin:
             "- Low-pass Alpha is a simplified ISI model, not a real PCIe channel.\n"
             "- Lossless passes the TX waveform through unchanged.\n"
             "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
+            "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
             "- CTLE provides high-frequency boost.\n"
             "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
             "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
