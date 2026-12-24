@@ -127,6 +127,14 @@ class Pam4ControllerMixin:
             self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current = (
                 constrain_gen6_taps(cm2, cm1, cp1)
             )
+            self.pam4_sync_ui_from_state(update_edits=True)
+            self.pam4_redraw_all()
+
+    def on_pam4_alpha_slider_change(self):
+        """The channel is not part of the TX preset, so the preset stays selected."""
+        with self.ui_sync() as active:
+            if not active:
+                return
             self.pam4_alpha_current = self.pam4_slider_alpha["slider"].value() / 1000
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
@@ -315,72 +323,52 @@ class Pam4ControllerMixin:
 
     def update_pam4_eye_raw(self, wave):
         seg_len = EYE_UI * SPB
-        start = 20 * SPB
-        trace_starts = np.arange(start, len(wave) - seg_len, SPB, dtype=int)
-        if trace_starts.size == 0:
-            self.pam4_eye_curve.setData([], [])
-            self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
-            self.pam4_eye_plot.setYRange(-1.4, 1.4)
-            return
-
-        if trace_starts.size > MAX_EYE_TRACES:
-            idx = np.linspace(0, trace_starts.size - 1, MAX_EYE_TRACES, dtype=int)
-            sampled_starts = trace_starts[idx]
-        else:
-            sampled_starts = trace_starts
-
-        x = np.arange(seg_len, dtype=float) / SPB
-        x_block = np.concatenate([x, [np.nan]])
-        x_all = np.tile(x_block, sampled_starts.size)
-
-        y_all = np.empty(sampled_starts.size * (seg_len + 1), dtype=float)
-        for idx, s in enumerate(sampled_starts):
-            base = idx * (seg_len + 1)
-            y_all[base:base + seg_len] = wave[s:s + seg_len]
-            y_all[base + seg_len] = np.nan
-
-        self.pam4_eye_curve.setData(x_all, y_all)
-        self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
-        ymax = self.pam4_y_limit(wave)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        self.draw_pam4_eye(wave, np.arange(20 * SPB, len(wave) - seg_len, SPB, dtype=int))
 
     def update_pam4_eye_centered(self, wave):
         seg_len = EYE_UI * SPB
         half_seg = seg_len // 2
-        start = 20 * SPB
         phase = int(np.clip(self.pam4_t_center_phase, 0, SPB - 1))
 
-        center_positions = np.arange(start + phase, len(wave), SPB, dtype=int)
+        center_positions = np.arange(20 * SPB + phase, len(wave), SPB, dtype=int)
         trace_starts = center_positions - half_seg
-        trace_starts = trace_starts[
+        self.draw_pam4_eye(wave, trace_starts[
             (trace_starts >= 0) & (trace_starts + seg_len <= len(wave))
-        ]
+        ])
+
+    def draw_pam4_eye(self, wave, trace_starts):
+        """Draw all traces as a density image, or up to MAX_EYE_TRACES of them as lines."""
+        self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
+        self.pam4_eye_density.hide()
+        self.pam4_eye_curve.setVisible(not self.density_eye)
         if trace_starts.size == 0:
             self.pam4_eye_curve.setData([], [])
-            self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
             self.pam4_eye_plot.setYRange(-1.4, 1.4)
+            return
+
+        ymax = self.pam4_y_limit(wave)
+        self.pam4_eye_plot.setYRange(-ymax, ymax)
+        if self.density_eye:
+            self.pam4_eye_curve.setData([], [])
+            self.pam4_eye_density.show_traces(wave, trace_starts, ymax)
             return
 
         if trace_starts.size > MAX_EYE_TRACES:
             idx = np.linspace(0, trace_starts.size - 1, MAX_EYE_TRACES, dtype=int)
-            sampled_starts = trace_starts[idx]
-        else:
-            sampled_starts = trace_starts
+            trace_starts = trace_starts[idx]
 
+        seg_len = EYE_UI * SPB
         x = np.arange(seg_len, dtype=float) / SPB
         x_block = np.concatenate([x, [np.nan]])
-        x_all = np.tile(x_block, sampled_starts.size)
+        x_all = np.tile(x_block, trace_starts.size)
 
-        y_all = np.empty(sampled_starts.size * (seg_len + 1), dtype=float)
-        for idx, s in enumerate(sampled_starts):
+        y_all = np.empty(trace_starts.size * (seg_len + 1), dtype=float)
+        for idx, s in enumerate(trace_starts):
             base = idx * (seg_len + 1)
             y_all[base:base + seg_len] = wave[s:s + seg_len]
             y_all[base + seg_len] = np.nan
 
         self.pam4_eye_curve.setData(x_all, y_all)
-        self.pam4_eye_plot.setXRange(0, EYE_UI, padding=0)
-        ymax = self.pam4_y_limit(wave)
-        self.pam4_eye_plot.setYRange(-ymax, ymax)
 
     def calc_pam4_eye_openings_at_phase(self, wave, phase):
         return calc_pam4_eye_openings_at_phase(wave, self.pam4_symbols, phase, spb=SPB)

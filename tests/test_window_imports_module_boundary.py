@@ -90,6 +90,7 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.pam4_tab", "build_pam4_tab"),
         ("pcie_eq.gui.nrz_controller", "NrzControllerMixin"),
         ("pcie_eq.gui.pam4_controller", "Pam4ControllerMixin"),
+        ("pcie_eq.gui.density_eye", "build_view_menu"),
         ("pcie_eq.gui.settings_file", "SettingsFileMixin"),
         ("pcie_eq.gui.settings_file", "build_file_menu"),
         ("pcie_eq.gui.window_helpers", "WindowUiHelpersMixin"),

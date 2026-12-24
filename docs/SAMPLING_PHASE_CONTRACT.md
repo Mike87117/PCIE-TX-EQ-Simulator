@@ -335,6 +335,8 @@ Therefore x=1 UI corresponds to trace sample index `spb`, which is exactly the s
 
 The 2-UI eye is a display window around the decision point. It does not redefine the phase coordinate.
 
+> Update 2026-12-24: the optional NRZ density eye draws every eligible trace after warmup, not only `sampled_starts`. Its alignment is the same. The metrics and the line eye still use `sampled_starts`.
+
 ## 15. DFE display relationship
 
 The existing DFE display is a symbol-index scatter of corrected samples rather than a continuous 2-UI line eye.

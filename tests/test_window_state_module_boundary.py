@@ -109,7 +109,7 @@ def test_window_ast_delegates_state_initialization():
 
     assert "initialize_window_state" in called_names, "initialize_window_state not called in __init__"
 
-    # Verify order: setWindowTitle -> resize -> initialize_window_state -> init_ui -> build_file_menu -> full_refresh -> pam4_full_refresh
+    # Verify order: setWindowTitle -> resize -> initialize_window_state -> init_ui -> build_file_menu -> build_view_menu -> full_refresh -> pam4_full_refresh
     assert called_names == [
         "__init__",
         "setWindowTitle",
@@ -117,6 +117,7 @@ def test_window_ast_delegates_state_initialization():
         "initialize_window_state",
         "init_ui",
         "build_file_menu",
+        "build_view_menu",
         "full_refresh",
         "pam4_full_refresh",
     ]

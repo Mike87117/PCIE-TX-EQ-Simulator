@@ -61,6 +61,7 @@ def test_build_pam4_tab_attachment(qapp):
             "pam4_tx_curve",
             "pam4_ch_curve",
             "pam4_eye_curve",
+            "pam4_eye_density",
             "pam4_status_panel",
             "pam4_status_layout",
             "pam4_status_items",

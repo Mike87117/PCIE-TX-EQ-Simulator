@@ -62,6 +62,7 @@ def test_build_nrz_tab_attachment(qapp):
             "ch_curve",
             "rx_curve",
             "eye_curve",
+            "eye_density",
             "status_panel",
             "status_layout",
             "status_items",

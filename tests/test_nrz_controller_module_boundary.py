@@ -79,6 +79,7 @@ def test_nrz_controller_methods_presence():
         "full_refresh",
         "update_waveform",
         "update_eye",
+        "update_eye_density",
         "update_eye_line",
         "update_dfe_sample_plot",
         "update_eye_metrics",

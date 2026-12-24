@@ -15,6 +15,7 @@ import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import ChannelMenu
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 
 __all__ = ["build_nrz_tab"]
@@ -45,6 +46,8 @@ def build_nrz_tab(owner):
     owner.ch_curve = owner.wave_plot.plot(pen=pg.mkPen(width=2, style=Qt.DashLine))
     owner.rx_curve = owner.wave_plot.plot(pen=pg.mkPen(color='g', width=2))
     owner.eye_curve = owner.eye_plot.plot(pen=pg.mkPen(width=1))
+    owner.eye_density = DensityEyeImage()
+    owner.eye_density.add_to(owner.eye_plot)
     # The eye is drawn around the sampling point, so it is always at 1 UI.
     owner.eye_sample_line = pg.InfiniteLine(pos=1.0, pen=pg.mkPen("y", style=Qt.DashLine))
     owner.eye_plot.addItem(owner.eye_sample_line)
