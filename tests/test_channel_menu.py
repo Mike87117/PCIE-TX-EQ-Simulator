@@ -8,8 +8,11 @@ from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import apply_channel
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION, TOUCHSTONE, build_reflection_channel
+from pcie_eq.gui.channel_menu import (
+    CUSTOM, LOSSLESS, LOSSY_LINE, LOWPASS, REFLECTION, TOUCHSTONE, build_reflection_channel,
+)
 from pcie_eq.gui.constants import PLOT_BITS, SPB
+from pcie_eq.lossy_line import build_lossy_line
 
 VIEW = PLOT_BITS * SPB
 WARMUP = 20 * SPB
@@ -53,7 +56,7 @@ def tab(win, request):
 def test_defaults(tab):
     assert tab.menu.model == LOWPASS
     assert tab.menu.channel_config(0.08) is None
-    assert tab.menu.reflection_rows.isHidden()
+    assert tab.menu.reflection_rows.isHidden() and tab.menu.line_row.isHidden()
     assert tab.status[1].text() == "0.080"
 
 
@@ -92,6 +95,29 @@ def test_alpha_still_applies_with_reflection(tab):
     assert not np.allclose(tab.wave(tab.ch), before)
 
 
+def test_lossy_line_uses_its_loss_and_disables_alpha(tab):
+    tab.menu.combo.setCurrentText(LOSSY_LINE)
+    assert not tab.menu.line_row.isHidden() and tab.menu.reflection_rows.isHidden()
+    assert not tab.alpha["slider"].isEnabled() and not tab.alpha["edit"].isEnabled()
+    assert tab.status[1].text() == "Line, 15.0 dB"
+    assert tab.menu.full_description(0.08) == "Lossy Line, 15.0 dB at the Nyquist frequency"
+    assert tab.menu.channel_config(0.08) == build_lossy_line(15.0)
+    eye = tab.eye()
+    for text, shown in (("7.3", "7.5"), ("2", "3.0"), ("99", "40.0"), ("10", "10.0")):
+        tab.menu.loss_row["edit"].setText(text)
+        if not tab.menu.loss_row["edit"].hasAcceptableInput():
+            tab.menu.loss_row["edit"].setText(tab.menu.loss_row["edit"].validator().fixup(text))
+        tab.menu.loss_row["edit"].editingFinished.emit()
+        assert tab.menu.loss_row["edit"].text() == shown and tab.menu.loss_db == float(shown)
+    expected = apply_channel(tab.wave(tab.tx), build_lossy_line(10.0)).values
+    # The shown end already contains the start of later symbols.
+    shown = slice(0, VIEW - 2 * SPB)
+    np.testing.assert_allclose(tab.wave(tab.ch)[shown], expected[shown], rtol=0, atol=1e-12)
+    assert tab.eye() > eye
+    tab.reset.click()
+    assert (tab.menu.model, tab.menu.loss_db) == (LOWPASS, 15.0)
+
+
 def test_edit_boxes_update_the_sliders(tab):
     tab.menu.combo.setCurrentText(REFLECTION)
     for row, text, shown in ((tab.menu.strength_row, "-0.35", "-0.350"), (tab.menu.delay_row, "5.3", "5.25")):
@@ -128,13 +154,14 @@ def test_tabs_have_separate_channels(win):
     np.testing.assert_array_equal(win.pam4_ch_curve.getOriginalDataset()[1], before)
 
 
-def test_dragging_reflection_updates_nrz_in_real_time(win):
-    win.channel_menu.combo.setCurrentText(REFLECTION)
-    slider = win.channel_menu.strength_row["slider"]
+@pytest.mark.parametrize("model, row, value", [(REFLECTION, "strength_row", 450), (LOSSY_LINE, "loss_row", 50)])
+def test_dragging_updates_nrz_in_real_time(win, model, row, value):
+    win.channel_menu.combo.setCurrentText(model)
+    slider = getattr(win.channel_menu, row)["slider"]
     before = win.ch_curve.getOriginalDataset()[1].copy()
     slider.setSliderDown(True)
     assert win.is_any_slider_down()
-    slider.setValue(450)
+    slider.setValue(value)
     assert not np.allclose(win.ch_curve.getOriginalDataset()[1], before)
     slider.setSliderDown(False)
     assert win.eye_curve.getOriginalDataset()[0].size > 60 * (2 * SPB + 1)
