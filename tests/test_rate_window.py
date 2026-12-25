@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PyQt5.QtCore import Qt
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
@@ -16,10 +18,14 @@ from pcie_eq.eq_search import search_equalization
 from pcie_eq.gui import rate_window
 from pcie_eq.gui.channel_menu import LINE_REFLECTION, LOSSY_LINE, LOWPASS, build_line_reflection_channel
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.preset_table import opening_texts
+from pcie_eq.gui.rate_window import MAX_NOISE_RMS
+from pcie_eq.gui.undo import _VIEW, _differences
 from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise
 from pcie_eq.lossy_line import build_lossy_line
-from pcie_eq.preset_compare import SmallestOpening
+from pcie_eq.preset_compare import SmallestOpening, smallest_opening, statistical_config
 from pcie_eq.reference_ctle import ReferenceCtle
+from pcie_eq.statistical_eye import calculate_statistical_eye
 
 RATES = ["8 GT/s", "16 GT/s", "32 GT/s", "64 GT/s"]
 
@@ -42,7 +48,9 @@ def searched(monkeypatch):
         calls.append((config, target))
         is_open = config.reference_ctle.data_rate != "64 GT/s"
         opening = SmallestOpening(0.25, 0.5, 1e-15) if is_open else SmallestOpening(0.0, 0.0, 2e-3)
-        return [SimpleNamespace(result=SimpleNamespace(preset="Q1" if not is_open else 5, config=config), opening=opening)]
+        used = statistical_config(config, "DFE", 16)
+        result = SimpleNamespace(preset=5 if is_open else "Q1", config=used, stage="DFE", phase=16)
+        return [SimpleNamespace(result=result, opening=opening)]
 
     monkeypatch.setattr(rate_window, "search_equalization", search)
     return calls
@@ -116,7 +124,9 @@ def test_the_line_is_the_same_at_every_rate(win, searched):
     assert _column(window, 4) == ["Preset 5"] * 3 + ["Q1"]
     assert _column(window, 6) == ["0.2500"] * 3 + ["closed"]
     assert _column(window, 8) == ["Open at 1e-12"] * 3 + ["Closed at 1e-6"]
-    assert window.table.item(3, 8).toolTip() == "Error rate at the sampling phase: 2.0e-03"
+    assert window.table.item(3, 8).toolTip() == (
+        "Error rate at the sampling phase: 2.0e-03\nClick to use it in the PAM4 tab."
+    )
 
 
 def test_each_tab_has_its_own_line(win, searched):
@@ -296,6 +306,109 @@ def test_the_eye_is_closed_at_the_jitter_limit(win, monkeypatch, tab, rate, targ
         config, channel=ChannelConfig(mode="none"), jitter_rms=MAX_JITTER_RMS_UI, reference_ctle=ReferenceCtle(rate, -6),
     )
     assert search_equalization(config, target)[0].opening.height == 0.0
+
+
+def _click(window, row):
+    item = window.table.item(row, 0)
+    QTest.mouseClick(window.table.viewport(), Qt.LeftButton, pos=window.table.visualItemRect(item).center())
+    _wait(window)
+
+
+def _bold(window):
+    return [window.table.item(row, 0).font().bold() for row in range(window.table.rowCount())]
+
+
+@pytest.mark.parametrize("tab, is_kept", [(0, False), (0, True), (1, False)])
+def test_a_click_uses_the_row_in_its_tab(win, monkeypatch, tab, is_kept):
+    """The eye in the tab is the one of the table, and all other rows stay valid."""
+    monkeypatch.setattr(eq_search, "adc_steps", lambda rate: (-9, -6))
+    monkeypatch.setattr(eq_search, "KEPT", 1)
+    for noise, jitter in ((win.slider_noise, win.slider_jitter), (win.pam4_slider_noise, win.pam4_slider_jitter)):
+        noise["slider"].setValue(3)
+        jitter["slider"].setValue(5)
+    win.crosstalk_menu.combo.setCurrentIndex(1)
+    menus = win.channel_menu, win.pam4_channel_menu
+    if tab == 0:
+        win.pam4_channel_menu.rate_combo.setCurrentText("128 GT/s")  # Then its noise and jitter are converted too.
+    menus[tab].combo.setCurrentText(LINE_REFLECTION)
+    menus[tab].loss_row["slider"].setValue(20)
+    menus[tab].keep_box.setChecked(is_kept)
+    window = _open(win, tab)
+    window._stop()
+    window.jitter_box.setChecked(True)
+    window.noise_box.setChecked(True)
+    _wait(window)
+    texts, line, before = [_column(window, column) for column in range(9)], window.summary.text(), win.undo_history.current_state()
+    assert _bold(window) == [False] * 4
+
+    for row in (2, 0, 3, 1):
+        steps = len(win.undo_history._undo)
+        _click(window, row)
+        is_pam4 = row == 3
+        assert win.tabs.currentIndex() == is_pam4 and menus[is_pam4].rate == RATES[row]
+        assert len(win.undo_history._undo) == steps + 1
+        # Nothing has to be calculated again.
+        assert [_column(window, column) for column in range(9)] == texts and window.summary.text() == line
+        assert _bold(window)[row] and sum(_bold(window)[:3]) <= 1
+        assert "In use in the" in window.table.item(row, 0).toolTip()
+        config = win.pam4_config() if is_pam4 else win.nrz_config()
+        opening = smallest_opening(calculate_statistical_eye(config, "DFE"), 1e-6 if is_pam4 else 1e-12)
+        assert opening_texts(opening) == (texts[6][row], texts[7][row])
+    assert _bold(window) == [False, True, False, True]
+    assert win.rx_view_mode == win.pam4_rx_view_mode == "DFE (Sample Margin)"
+
+    for _ in range(4):
+        win.action_undo.trigger()
+    assert not _differences(before, win.undo_history.current_state()) - set(_VIEW)
+    _wait(window)
+    assert _bold(window) == [False] * 4 and [_column(window, column) for column in range(9)] == texts
+
+
+@pytest.mark.parametrize("tab", [0, 1])
+def test_values_between_two_slider_steps_are_kept(win, tab):
+    """A converted noise or jitter stays exact until its own slider or box changes."""
+    prefix = "pam4_" if tab else ""
+    noise, jitter = (getattr(win, f"{prefix}slider_{name}") for name in ("noise", "jitter"))
+
+    def values():
+        return getattr(win, f"{prefix}noise_rms_current"), getattr(win, f"{prefix}jitter_rms_current")
+
+    win.tabs.setCurrentIndex(tab)
+    exact = 0.01 * 2 ** 0.5
+    setattr(win, f"{prefix}noise_rms_current", exact)
+    (win.pam4_full_refresh if tab else win.full_refresh)()
+    assert (noise["edit"].text(), noise["slider"].value()) == ("0.0141", 14)
+    noise["edit"].setFocus()
+    noise["edit"].editingFinished.emit()
+    assert noise["edit"].hasAcceptableInput()
+    jitter["slider"].setValue(7)
+    assert values() == (exact, 0.007)
+    jitter["edit"].setText("0.0125")
+    jitter["edit"].committed.emit()
+    noise["slider"].setValue(15)
+    assert values() == (0.015, 0.0125)
+    assert (noise["edit"].text(), jitter["edit"].text()) == ("0.015", "0.0125")
+
+
+def test_rows_without_a_usable_result_cannot_be_clicked(win, searched):
+    win.channel_menu.combo.setCurrentText(LOSSY_LINE)
+    win.slider_noise["slider"].setValue(200)
+    win.slider_jitter["slider"].setValue(60)
+    window = _open(win)
+    window._stop()
+    window.jitter_box.setChecked(True)
+    state = win.undo_history.current_state()
+    _click(window, 2)  # Too much jitter.
+    window.jitter_box.setChecked(False)
+    window.noise_box.setChecked(True)
+    _wait(window)
+    _click(window, 2)  # Too much noise.
+    assert "at most 0.2" in window.table.item(2, 0).toolTip()
+    win.channel_menu.loss_row["slider"].setValue(21)
+    state = win.undo_history.current_state()
+    _click(window, 0)  # The result belongs to the old loss.
+    assert win.undo_history.current_state() is state and win.channel_menu.rate == "16 GT/s"
+    assert MAX_NOISE_RMS == win.slider_noise["slider"].maximum() / 1000 == win.pam4_slider_noise["slider"].maximum() / 1000
 
 
 def test_a_change_or_closing_stops_the_search(win, monkeypatch):

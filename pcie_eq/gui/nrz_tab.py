@@ -159,13 +159,13 @@ def build_nrz_tab(owner):
     tx_layout.addWidget(owner.channel_menu)
 
     owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.noise_rms_current * 1000))
-    owner.slider_noise["edit"].set_range(0.0, 0.2, 3)
+    owner.slider_noise["edit"].set_range(0.0, 0.2, 4)
     owner.slider_noise["slider"].setToolTip(
         "Random noise at the receiver input, before CTLE. The full transmitter level is 1.\n"
         "CTLE amplifies this noise too."
     )
     owner.slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.jitter_rms_current * 1000))
-    owner.slider_jitter["edit"].set_range(0.0, 0.1, 3)
+    owner.slider_jitter["edit"].set_range(0.0, 0.1, 4)
     owner.slider_jitter["slider"].setToolTip(
         "Random timing error of each transmitted edge, limited to 3 times this value.\n"
         "Equal settings always give the same noise and jitter."

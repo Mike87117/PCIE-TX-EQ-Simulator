@@ -37,9 +37,10 @@ from pcie_eq.gui.constants import (
     REALTIME_EYE_TRACES,
     REALTIME_EYE_INTERVAL_MS,
 )
+from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.nrz_patterns import RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.gui.value_edit import format_rms, no_negative_zero
 
 __all__ = ["NrzControllerMixin"]
 
@@ -65,8 +66,8 @@ class NrzControllerMixin:
         self.set_slider_value_silent(self.slider_cm1["slider"], int(self.cm1_current * 1000))
         self.set_slider_value_silent(self.slider_cp1["slider"], int(self.cp1_current * 1000))
         self.set_slider_value_silent(self.slider_alpha["slider"], int(self.channel_alpha_current * 1000))
-        self.set_slider_value_silent(self.slider_noise["slider"], int(self.noise_rms_current * 1000))
-        self.set_slider_value_silent(self.slider_jitter["slider"], int(self.jitter_rms_current * 1000))
+        self.set_slider_value_silent(self.slider_noise["slider"], round(self.noise_rms_current * 1000))
+        self.set_slider_value_silent(self.slider_jitter["slider"], round(self.jitter_rms_current * 1000))
         self.set_preset_combo_silent(self.current_preset)
 
         # RX UI Sync
@@ -89,8 +90,8 @@ class NrzControllerMixin:
             (self.slider_cm1["edit"], f"{self.cm1_current:.4f}"),
             (self.slider_cp1["edit"], f"{self.cp1_current:.4f}"),
             (self.slider_alpha["edit"], f"{self.channel_alpha_current:.3f}"),
-            (self.slider_noise["edit"], f"{self.noise_rms_current:.3f}"),
-            (self.slider_jitter["edit"], f"{self.jitter_rms_current:.3f}"),
+            (self.slider_noise["edit"], format_rms(self.noise_rms_current)),
+            (self.slider_jitter["edit"], format_rms(self.jitter_rms_current)),
             (self.slider_phase["edit"], f"{self.sampling_phase_current / SPB:.3f}"),
             (self.slider_ctle["edit"], f"{self.ctle_boost_current:.3f}"),
             (self.slider_dfe1["edit"], f"{self.dfe_tap1_current:.3f}"),
@@ -143,6 +144,17 @@ class NrzControllerMixin:
     def apply_found_eq(self, result):
         """Use a preset and a CTLE setting from the search, and show the DFE stage they were found for."""
         self.apply_compared_preset(result, with_ctle=True)
+
+    def apply_found_rate(self, result, rate, line):
+        """Use a line at a data rate, with the noise, the jitter and the equalization that belong to it."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.channel_menu.use_line(line, rate)
+            self.ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
+            self.noise_rms_current, self.jitter_rms_current = result.config.noise_rms, result.config.jitter_rms
+        self.apply_found_eq(result)
+        self.tabs.setCurrentWidget(self.nrz_tab)
 
     def apply_compared_preset(self, result, with_ctle=False):
         """Use a compared preset together with the receiver settings it was measured with."""
@@ -298,8 +310,11 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.noise_rms_current = self.slider_noise["slider"].value() / 1000
-            self.jitter_rms_current = self.slider_jitter["slider"].value() / 1000
+            # Keep the exact value of the slider that did not move, as for the receiver.
+            self.noise_rms_current, self.jitter_rms_current = (
+                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
+                for row, value in ((self.slider_noise, self.noise_rms_current), (self.slider_jitter, self.jitter_rms_current))
+            )
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()

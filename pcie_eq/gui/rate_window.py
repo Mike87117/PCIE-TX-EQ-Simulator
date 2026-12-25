@@ -20,6 +20,7 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB
 from pcie_eq.gui.preset_table import BEST_COLOR, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, UPDATE_DELAY_MS, format_rate
+from pcie_eq.gui.value_edit import format_rms
 from pcie_eq.impairments import MAX_JITTER_RMS_UI
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
@@ -29,6 +30,8 @@ __all__ = ["RateWindow"]
 
 # A search needs seconds. It must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="data-rates")
+# The largest noise that a tab can have.
+MAX_NOISE_RMS = 0.2
 CLOSED_COLOR = QColor(250, 218, 218)
 HEADERS = [
     "Data Rate", "Line Loss (dB)", "Noise (RMS)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye",
@@ -37,6 +40,7 @@ NOTE = (
     "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the best Adc "
     "of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after the DFE. "
     "Other data rates have no reference CTLE here.\n"
+    "Click a row to use its line and all of its settings in the tab of its modulation. A bold row is in use there.\n"
     "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do not change "
     "with the data rate, except the noise with Keep Noise Density and the jitter with Keep Jitter in Time.\n"
     "Calculated for endless random data. This is a teaching model and not a compliance result."
@@ -58,6 +62,10 @@ class _Case:
         """The simulation cannot have this jitter. The eye is closed at its limit already, even without a line."""
         return self.config.jitter_rms > MAX_JITTER_RMS_UI
 
+    @property
+    def is_pam4(self):
+        return isinstance(self.config, Pam4SimulationConfig)
+
 
 def _picoseconds(jitter_rms, symbol_rate):
     return f"{jitter_rms / symbol_rate * 1e12:.3f} ps"
@@ -74,8 +82,8 @@ def _describe_tab(name, config, menu):
         kind = "near-end" if config.crosstalk.kind == NEAR_END else "far-end"
         crosstalk = f"{kind} crosstalk {config.crosstalk.strength:.3f}"
     return (
-        f"{name} tab at {menu.rate}: noise {config.noise_rms:.3f} ({_noise_density(config.noise_rms, menu.symbol_rate)}), "
-        f"jitter {config.jitter_rms:.3f} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {crosstalk}, "
+        f"{name} tab at {menu.rate}: noise {format_rms(config.noise_rms)} ({_noise_density(config.noise_rms, menu.symbol_rate)}), "
+        f"jitter {format_rms(config.jitter_rms)} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {crosstalk}, "
         f"{len(config.dfe_taps)} DFE taps"
     )
 
@@ -86,16 +94,18 @@ class RateWindow(QDialog):
 
     channel_menus() returns the ChannelMenu of the NRZ and of the PAM4 tab. The line comes from the tab of this
     window. nrz_config() and pam4_config() return the simulation configs of the tabs, for everything except the
-    channel and the CTLE.
+    channel and the CTLE. apply and is_in_use hold one function for each tab: apply(result, rate, menu) uses a
+    result with the line of a ChannelMenu, and is_in_use(result) tells whether the tab has these settings.
     """
 
-    def __init__(self, main_window, is_pam4, channel_menus, nrz_config, pam4_config):
+    def __init__(self, main_window, is_pam4, channel_menus, nrz_config, pam4_config, *, apply, is_in_use):
         super().__init__(main_window)
         tab_name = "PAM4" if is_pam4 else "NRZ"
         self.setWindowTitle(f"Compare Data Rates of the {tab_name} Line")
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
         self._tab_name, self._is_pam4, self._channel_menus = tab_name, is_pam4, channel_menus
         self._nrz_config, self._pam4_config = nrz_config, pam4_config
+        self._apply, self._is_in_use = apply, is_in_use
         self._cases = []
         # The key of the settings and the result, for each data rate with each choice of the two options.
         self._found = {}
@@ -140,7 +150,8 @@ class RateWindow(QDialog):
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
-        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.cellClicked.connect(self._on_row_chosen)
+        self.table.cellActivated.connect(self._on_row_chosen)
         self.settings_label = QLabel()
         note = QLabel(NOTE)
         note.setWordWrap(True)
@@ -212,7 +223,9 @@ class RateWindow(QDialog):
                     jitter_rms=config.jitter_rms * (ratio if self.jitter_box.isChecked() else 1.0),
                 )
                 target = DEFAULT_TARGET[name]
-                cases.append(_Case(rate, loss_db, at_rate, symbol_rate, target, search_key(at_rate, target)))
+                # A value that was converted to another rate and back can differ in its last digit.
+                rounded = replace(at_rate, noise_rms=round(at_rate.noise_rms, 9), jitter_rms=round(at_rate.jitter_rms, 9))
+                cases.append(_Case(rate, loss_db, at_rate, symbol_rate, target, search_key(rounded, target)))
         return cases
 
     def _tabs(self):
@@ -269,6 +282,19 @@ class RateWindow(QDialog):
         self._start_next()
         self._draw()
 
+    def _on_row_chosen(self, row, _column):
+        # Text that is still being typed, and a change that was just made, count too.
+        self.parent().finish_editing()
+        self._take_settings()
+        case = self._cases[row] if row < len(self._cases) else None
+        if case is None or not self._can_apply(case):
+            return
+        self._apply[case.is_pam4](self._result(case).result, case.rate, self._channel_menus()[self._is_pam4])
+        self._take_settings()
+
+    def _can_apply(self, case):
+        return self._result(case) is not None and case.config.noise_rms <= MAX_NOISE_RMS
+
     # ---------- Drawing ----------
 
     def _draw(self):
@@ -277,6 +303,7 @@ class RateWindow(QDialog):
             found = self._result(case)
             noise, jitter = case.config.noise_rms, case.config.jitter_rms
             texts, tip, color = [case.rate, f"{case.loss_db:.1f}"], "", None
+            is_in_use = found is not None and self._is_in_use[case.is_pam4](found.result)
             texts.append(f"{noise:.4f}" if noise > 0.0 else "none")
             texts.append(f"{jitter:.4f} UI = {_picoseconds(jitter, case.symbol_rate)}" if jitter > 0.0 else "none")
             if case.is_too_much_jitter:
@@ -287,17 +314,27 @@ class RateWindow(QDialog):
                 is_open = found.opening.height > 0.0
                 preset, config = found.result.preset, found.result.config
                 texts += [
-                    preset if isinstance(config, Pam4SimulationConfig) else f"Preset {preset}",
+                    preset if case.is_pam4 else f"Preset {preset}",
                     f"Adc {config.reference_ctle.adc_db} dB", *opening_texts(found.opening),
                     f"{'Open' if is_open else 'Closed'} at {_target_name(case.target)}",
                 ]
                 tip = f"Error rate at the sampling phase: {format_rate(found.opening.error_rate)}"
+                tab = "PAM4" if case.is_pam4 else "NRZ"
+                if is_in_use:
+                    tip += f"\nIn use in the {tab} tab."
+                elif self._can_apply(case):
+                    tip += f"\nClick to use it in the {tab} tab."
+                else:
+                    tip += f"\nThe {tab} tab can have a noise of at most {MAX_NOISE_RMS:g}, so this row cannot be used there."
                 color = BEST_COLOR if is_open else CLOSED_COLOR
             for column in range(len(HEADERS)):
                 item = make_item(texts[column] if column < len(texts) else "", is_best=False)
                 if column == len(HEADERS) - 1 and color is not None:
                     item.setBackground(color)
                 item.setToolTip(tip)
+                font = item.font()
+                font.setBold(is_in_use)
+                item.setFont(font)
                 self.table.setItem(row, column, item)
         self.progress.setVisible(self.is_busy())
         self.start_button.setEnabled(bool(self._cases) and not self.is_busy())

@@ -36,10 +36,11 @@ from pcie_eq.gui.constants import (
     MAX_EYE_TRACES,
     PAM4_SYMBOL_COUNT,
 )
+from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.preset_table import format_numbers
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.gui.value_edit import format_rms, no_negative_zero
 
 __all__ = ["Pam4ControllerMixin"]
 
@@ -64,10 +65,10 @@ class Pam4ControllerMixin:
             self.pam4_slider_alpha["slider"], int(self.pam4_alpha_current * 1000)
         )
         self.set_slider_value_silent(
-            self.pam4_slider_noise["slider"], int(self.pam4_noise_rms_current * 1000)
+            self.pam4_slider_noise["slider"], round(self.pam4_noise_rms_current * 1000)
         )
         self.set_slider_value_silent(
-            self.pam4_slider_jitter["slider"], int(self.pam4_jitter_rms_current * 1000)
+            self.pam4_slider_jitter["slider"], round(self.pam4_jitter_rms_current * 1000)
         )
         self.set_slider_value_silent(
             self.pam4_slider_ctle["slider"], round(self.pam4_ctle_boost_current * 1000)
@@ -110,8 +111,8 @@ class Pam4ControllerMixin:
             (self.pam4_slider_cm1["edit"], f"{self.pam4_cm1_current:.4f}"),
             (self.pam4_slider_cp1["edit"], f"{self.pam4_cp1_current:.4f}"),
             (self.pam4_slider_alpha["edit"], f"{self.pam4_alpha_current:.3f}"),
-            (self.pam4_slider_noise["edit"], f"{self.pam4_noise_rms_current:.3f}"),
-            (self.pam4_slider_jitter["edit"], f"{self.pam4_jitter_rms_current:.3f}"),
+            (self.pam4_slider_noise["edit"], format_rms(self.pam4_noise_rms_current)),
+            (self.pam4_slider_jitter["edit"], format_rms(self.pam4_jitter_rms_current)),
             (self.pam4_slider_ctle["edit"], f"{self.pam4_ctle_boost_current:.3f}"),
             *((row["edit"], f"{tap:.3f}") for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current)),
         ]
@@ -172,8 +173,12 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.pam4_noise_rms_current = self.pam4_slider_noise["slider"].value() / 1000
-            self.pam4_jitter_rms_current = self.pam4_slider_jitter["slider"].value() / 1000
+            # Keep the exact value of the slider that did not move, as for the receiver.
+            values = self.pam4_noise_rms_current, self.pam4_jitter_rms_current
+            self.pam4_noise_rms_current, self.pam4_jitter_rms_current = (
+                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
+                for row, value in zip((self.pam4_slider_noise, self.pam4_slider_jitter), values)
+            )
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -453,6 +458,18 @@ class Pam4ControllerMixin:
     def apply_found_pam4_eq(self, result):
         """Use a preset and a CTLE setting from the search, and show the DFE stage they were found for."""
         self.apply_compared_pam4_preset(result, with_ctle=True)
+
+    def apply_found_pam4_rate(self, result, rate, line):
+        """Use a line at a data rate, with the noise, the jitter and the equalization that belong to it."""
+        with self.ui_sync() as active:
+            if not active:
+                return
+            self.pam4_channel_menu.use_line(line, rate)
+            self.pam4_ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
+            self.pam4_noise_rms_current = result.config.noise_rms
+            self.pam4_jitter_rms_current = result.config.jitter_rms
+        self.apply_found_pam4_eq(result)
+        self.tabs.setCurrentWidget(self.pam4_tab)
 
     def apply_compared_pam4_preset(self, result, with_ctle=False):
         """Use a compared preset together with the DFE taps it was measured with."""

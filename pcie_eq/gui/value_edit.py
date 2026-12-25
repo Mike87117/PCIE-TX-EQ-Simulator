@@ -6,12 +6,18 @@ from PyQt5.QtCore import QEvent, QPoint, QTimer, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator, QKeySequence
 from PyQt5.QtWidgets import QLineEdit, QToolTip
 
-__all__ = ["ValueEdit", "no_negative_zero"]
+__all__ = ["ValueEdit", "format_rms", "no_negative_zero"]
 
 
 def no_negative_zero(text):
     """Write -0.000 as 0.000. A tap that is switched off can be stored as negative zero."""
     return re.sub(r"-(?=0(\.0*)?(?![\d.]))", "", text)
+
+
+def format_rms(value):
+    """Write noise or jitter with three decimals like its slider, or with four if a value lies between two steps."""
+    text = f"{value:.4f}"
+    return text.removesuffix("0")
 
 
 class _RangeValidator(QDoubleValidator):

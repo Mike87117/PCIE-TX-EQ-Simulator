@@ -304,6 +304,42 @@ def test_version_11_file_does_not_keep_the_line(win, tmp_path):
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3724007010279257, abs=1e-9)
 
 
+def test_version_12_file_keeps_the_line(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v12.json"))
+    menu = win.channel_menu
+    assert (menu.model, menu.loss_db, menu.rate, menu.line_rate) == (LINE_REFLECTION, 8.5, "32 GT/s", "16 GT/s")
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.16700939146812124, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3724007010279257, abs=1e-9)
+
+
+def test_a_line_of_the_other_tab_can_be_saved(make_window, tmp_path):
+    """Compare Data Rates can use the NRZ line in the PAM4 tab, and the other way round."""
+    source, target = make_window(), make_window()
+    path = str(tmp_path / "line.json")
+    nrz, pam4 = source.channel_menu, source.pam4_channel_menu
+    nrz.combo.setCurrentText(LINE_REFLECTION)
+    nrz.loss_row["slider"].setValue(20)
+    pam4.use_line(nrz, "128 GT/s")
+    assert (pam4.model, pam4.line_rate) == (LINE_REFLECTION, "16 GT/s") and not nrz.keep_box.isChecked()
+    # At four times the symbol rate, the loss is sqrt(4) / 2 + 4 / 2 = 3 times as large.
+    assert pam4.keep_label.text() == "Set at 16 GT/s. At 128 GT/s: 30.0 dB, 12.00 UI"
+    nrz.use_line(pam4, "16 GT/s")
+    assert nrz.line_rate == "16 GT/s" and nrz.keep_box.isChecked()
+    # The same symbol rate needs no Keep Line.
+    pam4.reset()
+    pam4.combo.setCurrentText(LOSSY_LINE)
+    pam4.rate_combo.setCurrentText("64 GT/s")
+    nrz.use_line(pam4, "32 GT/s")
+    assert not nrz.keep_box.isChecked() and nrz.channel_config(0.1) == pam4.channel_config(0.1)
+    pam4.use_line(nrz, "128 GT/s")
+    assert pam4.line_rate == "32 GT/s"
+    source.save_settings(path)
+    target.load_settings(path)
+    _assert_same(_shown(source), _shown(target))
+
+
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
     source, target = make_window(), make_window()
     path = str(tmp_path / "pairs.json")
@@ -430,7 +466,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=13), "newer version"),
+    "newer version": (_set("version", value=14), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -456,7 +492,7 @@ BAD_CHANGES = {
     "PAM4 view": (_set("pam4", "rx_view", value="FFE"), "pam4.rx_view"),
     "PAM4 CTLE": (_set("pam4", "ctle_boost", value=-0.1), "pam4.ctle_boost"),
     "PAM4 DFE": (_set("pam4", "dfe_taps", value=[0, -0.6, 0]), r"pam4.dfe_taps\[1\]"),
-    "line rate": (_set("nrz", "channel", "line_rate", value="64 GT/s"), "nrz.channel.line_rate"),
+    "line rate": (_set("nrz", "channel", "line_rate", value="3 GT/s"), "nrz.channel.line_rate"),
     "line loss": (_set("pam4", "channel", "line_loss_db", value=41), "pam4.channel.line_loss_db"),
     "crosstalk": (_set("nrz", "crosstalk", value="FEXT"), "nrz.crosstalk must be one of"),
     "crosstalk strength": (_set("pam4", "crosstalk_strength", value=0.11), "pam4.crosstalk_strength"),

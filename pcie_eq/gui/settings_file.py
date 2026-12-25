@@ -36,7 +36,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 12
+VERSION = 13
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -178,7 +178,7 @@ def _channel(rates):
         "reflection": _number(-0.5, 0.5),
         "reflection_delay_ui": _number(1.0, 16.0),
         "line_loss_db": _number(*LOSS_LIMITS_DB),
-        "line_rate": _optional(_choice(*rates)),
+        "line_rate": _optional(_choice(*NRZ_RATES, *PAM4_RATES)),
         "custom_impulse": _impulse,
         "data_rate": _choice(*rates),
         "s_parameters": _s_parameters,
@@ -264,7 +264,7 @@ def check_settings(data, window):
         data = {**data, "pam4": {**data["pam4"], **receiver}}
     # S-parameter channels were added in version 5, four-port files in version 6, and lossy lines in version 10.
     # Version 11 added only the lossy line with a reflection, so older files need no change for it.
-    # A line that is kept at other data rates was added in version 12.
+    # A line that is kept at other data rates was added in version 12, and one of the other tab in version 13.
     for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
         tab = data.get(section)
         if type(tab) is dict and type(tab.get("channel")) is dict:
