@@ -39,6 +39,8 @@ TOUCHSTONE = "S-parameters (.s2p, .s4p)"
 # Data rates and their symbols per second. PAM4 sends two bits with each symbol.
 NRZ_RATES = {"2.5 GT/s": 2.5e9, "5 GT/s": 5e9, "8 GT/s": 8e9, "16 GT/s": 16e9, "32 GT/s": 32e9}
 PAM4_RATES = {"64 GT/s": 32e9, "128 GT/s": 64e9}
+# The names differ, so a line of one tab can be kept in the other tab.
+_ALL_RATES = {**NRZ_RATES, **PAM4_RATES}
 DEFAULT_RATES = ("16 GT/s", "64 GT/s")
 
 DEFAULT_STRENGTH = 0.2
@@ -273,12 +275,12 @@ class ChannelMenu(QWidget):
 
     @property
     def line_rate(self):
-        """The data rate that the loss setting belongs to."""
+        """The data rate that the loss setting belongs to. For a kept line, it can be one of the other tab."""
         return self._line_rate or self.rate
 
     @property
     def _rate_ratio(self):
-        return self.symbol_rate / self._rates[self.line_rate]
+        return self.symbol_rate / _ALL_RATES[self.line_rate]
 
     def _line_now(self):
         """Return the loss and the reflection delay at the selected data rate."""
@@ -293,7 +295,7 @@ class ChannelMenu(QWidget):
 
     def line_at(self, symbol_rate):
         """Return the loss and the channel of the line at any symbol rate per second."""
-        ratio = symbol_rate / self._rates[self.line_rate]
+        ratio = symbol_rate / _ALL_RATES[self.line_rate]
         return loss_at_ratio(self.loss_db, ratio), self.line_channel(self.loss_db, ratio)
 
     def line_channel(self, loss_db, ratio=None):
@@ -307,6 +309,17 @@ class ChannelMenu(QWidget):
             delay = max(1, round(self.delay_ui * ratio * SPB))
             return build_line_reflection_channel(loss_db, self.strength, delay, ratio)
         return build_lossy_line(loss_db, SPB, ratio)
+
+    def use_line(self, other, rate):
+        """Use the line of a channel menu, which can be this one, at a data rate of this menu."""
+        line_rate = other.line_rate
+        is_kept = other.keep_box.isChecked() or _ALL_RATES[line_rate] != self._rates[rate]
+        for (row, _), (source, _) in zip(self._slider_rows(), other._slider_rows()):
+            row["slider"].setValue(source["slider"].value())
+        self.combo.setCurrentText(other.model)
+        self._set_line_rate(line_rate if is_kept else None)
+        self.rate_combo.setCurrentText(rate)
+        self._sync()
 
     def _set_line_rate(self, rate):
         """Keep the line of this data rate, or None to use the settings at every rate."""

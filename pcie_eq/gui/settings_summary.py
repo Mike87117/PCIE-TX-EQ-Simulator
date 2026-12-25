@@ -2,6 +2,7 @@
 
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.preset_table import format_numbers
+from pcie_eq.gui.value_edit import format_rms
 from pcie_eq.tx_eq import calc_levels
 
 __all__ = ["settings_rows"]
@@ -34,8 +35,8 @@ def settings_rows(window, is_pam4, config):
         ("TX Preset", preset),
         *transmitter,
         ("Channel", channel_menu.full_description(config.channel_alpha)),
-        ("RX Noise (RMS)", format_numbers([config.noise_rms], 3)),
-        ("TX Jitter (RMS)", f"{format_numbers([config.jitter_rms], 3)} UI"),
+        ("RX Noise (RMS)", format_rms(config.noise_rms)),
+        ("TX Jitter (RMS)", f"{format_rms(config.jitter_rms)} UI"),
         ("Crosstalk", crosstalk_menu.describe()),
         ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
         ("DFE Taps", format_numbers(config.dfe_taps, 3)),

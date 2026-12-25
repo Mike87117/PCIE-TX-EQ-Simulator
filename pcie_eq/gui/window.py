@@ -132,6 +132,8 @@ class PCIeTxEqSimulator(
         self.nrz_rates, self.pam4_rates = (
             RateWindow(
                 self, is_pam4, lambda: (self.channel_menu, self.pam4_channel_menu), self.nrz_config, self.pam4_config,
+                apply=(self.apply_found_rate, self.apply_found_pam4_rate),
+                is_in_use=(self.is_found_eq_in_use, self.is_found_pam4_eq_in_use),
             )
             for is_pam4 in (False, True)
         )

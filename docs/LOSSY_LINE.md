@@ -89,8 +89,11 @@ minute. These are the eye heights with the noise, the jitter and the DFE of the 
 | 20 dB | 0.494 V | 0.289 V | 0.127 V | 0.036 V |
 
 - 64 GT/s PAM4 has the same symbol rate as 32 GT/s NRZ, and therefore the same loss.
-- The NRZ and PAM4 tabs have separate channels. Compare Data Rates uses one of them for all rates. For the same line in
-  both tabs, set the loss at 32 GT/s and at 64 GT/s to the same value.
+- A click on a row uses the line at this rate in the tab of its modulation, together with the preset, the CTLE, the
+  sampling phase, the DFE taps, and the noise and jitter of the row. The line is kept as with Keep Line, so the other rows
+  stay valid. This is one step for Undo.
+- The NRZ and PAM4 tabs have separate channels. Compare Data Rates uses one of them for all rates. A click on a row of the
+  other modulation gives both tabs the same line. Then the text next to Keep Line names a data rate of the other tab.
 - Compare Data Rates takes the noise, the jitter, the crosstalk and the number of DFE taps from the NRZ tab for NRZ, and
   from the PAM4 tab for 64 GT/s. The window lists them.
 - The noise stays the same in volts and the jitter in UI, unless **Keep Noise Density** and **Keep Jitter in Time** are on,
