@@ -129,8 +129,12 @@ class PCIeTxEqSimulator(
             lambda: (self.pam4_cm1_current, self.pam4_cp1_current), self.apply_mapped_pam4_taps,
         )
         self.pam4_error_bursts = ErrorBurstWindow(self, "PAM4 Error Bursts", self.pam4_config)
-        self.nrz_rates = RateWindow(self, "NRZ", lambda: self.channel_menu, self.nrz_config, self.pam4_config)
-        self.pam4_rates = RateWindow(self, "PAM4", lambda: self.pam4_channel_menu, self.nrz_config, self.pam4_config)
+        self.nrz_rates, self.pam4_rates = (
+            RateWindow(
+                self, is_pam4, lambda: (self.channel_menu, self.pam4_channel_menu), self.nrz_config, self.pam4_config,
+            )
+            for is_pam4 in (False, True)
+        )
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)

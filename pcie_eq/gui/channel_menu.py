@@ -246,6 +246,11 @@ class ChannelMenu(QWidget):
         return self.rate_combo.currentText()
 
     @property
+    def symbol_rate(self):
+        """Symbols per second at the selected data rate."""
+        return self._rates[self.rate]
+
+    @property
     def model(self):
         return self.combo.currentText()
 
@@ -273,7 +278,7 @@ class ChannelMenu(QWidget):
 
     @property
     def _rate_ratio(self):
-        return self._rates[self.rate] / self._rates[self.line_rate]
+        return self.symbol_rate / self._rates[self.line_rate]
 
     def _line_now(self):
         """Return the loss and the reflection delay at the selected data rate."""
@@ -434,7 +439,7 @@ class ChannelMenu(QWidget):
             self.s21_label.setText("No file loaded. Using Low-pass.")
             self.s21_label.setToolTip("")
             return
-        symbol_rate = self._rates[self.rate]
+        symbol_rate = self.symbol_rate
         channel = ChannelConfig(mode="impulse_response", impulse_source=s21_to_impulse(data, symbol_rate, SPB))
         self._s21, self._s21_name, self._s21_origin, self._s21_channel = data, name, origin, channel
         self._used_rate = self.rate

@@ -93,10 +93,30 @@ minute. These are the eye heights with the noise, the jitter and the DFE of the 
   both tabs, set the loss at 32 GT/s and at 64 GT/s to the same value.
 - Compare Data Rates takes the noise, the jitter, the crosstalk and the number of DFE taps from the NRZ tab for NRZ, and
   from the PAM4 tab for 64 GT/s. The window lists them.
-- The jitter stays the same in UI and the noise in volts. In a real receiver, the jitter in seconds matters, and a larger
-  bandwidth lets more noise through.
+- The noise stays the same in volts. In a real receiver, the larger bandwidth of a higher data rate lets more noise
+  through, so the high rates look better here than they are.
+- The jitter stays the same in UI, unless **Keep Jitter in Time** is on, see below.
 - After 256 UI the response is cut off. Above about 70 dB this removes more than a tenth of the gain for a constant level,
   but the eye is closed long before.
+
+### Jitter in time
+
+The random jitter of a clock is a time, not a part of a UI. The same 0.625 ps are 0.01 UI at 16 GT/s and 0.02 UI at
+32 GT/s. With **Keep Jitter in Time** in Compare Data Rates, the setting of a tab belongs to the data rate that is selected
+in this tab, and the jitter at another rate is `jitter * symbol rate / symbol rate of the tab`. These are the NRZ eye
+heights with the noise and the DFE of the table above, for the line with 15 dB at 16 GT/s:
+
+| Jitter at 16 GT/s | 8 GT/s, same UI | 8 GT/s, same time | 16 GT/s | 32 GT/s, same UI | 32 GT/s, same time |
+|---:|---:|---:|---:|---:|---:|
+| 0.005 UI = 0.3125 ps | 0.678 V | 0.686 V | 0.483 V | 0.246 V | 0.233 V |
+| 0.010 UI = 0.625 ps | 0.673 V | 0.678 V | 0.451 V | 0.233 V | 0.179 V |
+| 0.020 UI = 1.250 ps | 0.634 V | 0.673 V | 0.387 V | 0.179 V | 0.064 V |
+
+- 64 GT/s uses the jitter of the PAM4 tab. For the same clock in both tabs, set the jitter so that the window lists the
+  same time for both. 64 GT/s PAM4 has the same symbol rate as 32 GT/s NRZ.
+- The simulation is limited to 0.1 UI of jitter (RMS). There the eye is closed at the error rates of the window even
+  without a line, noise and crosstalk. A row with more jitter is therefore shown as closed without a search.
+- A real clock also has jitter that a receiver follows, and jitter with a fixed pattern. Neither is in this model.
 
 ## Line with a reflection
 

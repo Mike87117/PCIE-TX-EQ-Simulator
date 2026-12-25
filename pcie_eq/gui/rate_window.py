@@ -6,7 +6,8 @@ from dataclasses import dataclass, replace
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
-    QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget, QVBoxLayout,
+    QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget,
+    QVBoxLayout,
 )
 
 from pcie_eq.crosstalk import NEAR_END
@@ -17,6 +18,7 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB
 from pcie_eq.gui.preset_table import BEST_COLOR, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, UPDATE_DELAY_MS, format_rate
+from pcie_eq.impairments import MAX_JITTER_RMS_UI
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
 from pcie_eq.statistical_eye import DEFAULT_TARGET
@@ -26,13 +28,13 @@ __all__ = ["RateWindow"]
 # A search needs seconds. It must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="data-rates")
 CLOSED_COLOR = QColor(250, 218, 218)
-HEADERS = ["Data Rate", "Line Loss (dB)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye"]
+HEADERS = ["Data Rate", "Line Loss (dB)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye"]
 NOTE = (
     "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the best Adc "
     "of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after the DFE. "
     "Other data rates have no reference CTLE here.\n"
     "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do not change "
-    "with the data rate.\n"
+    "with the data rate, except the jitter with Keep Jitter in Time.\n"
     "Calculated for endless random data. This is a teaching model and not a compliance result."
 )
 
@@ -43,18 +45,28 @@ class _Case:
     rate: str
     loss_db: float
     config: NrzSimulationConfig | Pam4SimulationConfig
+    symbol_rate: float
     target: float
     key: tuple
 
+    @property
+    def is_too_much_jitter(self):
+        """The simulation cannot have this jitter. The eye is closed at its limit already, even without a line."""
+        return self.config.jitter_rms > MAX_JITTER_RMS_UI
 
-def _describe_config(config):
+
+def _picoseconds(jitter_rms, symbol_rate):
+    return f"{jitter_rms / symbol_rate * 1e12:.3f} ps"
+
+
+def _describe_tab(config, menu):
     crosstalk = "no crosstalk"
     if config.crosstalk is not None:
         kind = "near-end" if config.crosstalk.kind == NEAR_END else "far-end"
         crosstalk = f"{kind} crosstalk {config.crosstalk.strength:.3f}"
     return (
-        f"noise {config.noise_rms:.3f}, jitter {config.jitter_rms:.3f} UI, {crosstalk}, "
-        f"{len(config.dfe_taps)} DFE taps"
+        f"noise {config.noise_rms:.3f}, jitter {config.jitter_rms:.3f} UI "
+        f"({_picoseconds(config.jitter_rms, menu.symbol_rate)} at {menu.rate}), {crosstalk}, {len(config.dfe_taps)} DFE taps"
     )
 
 
@@ -62,18 +74,21 @@ class RateWindow(QDialog):
     """
     Non-modal window for the line of one tab. The missing rows are calculated when it opens, and with the button.
 
-    channel_menu() returns the ChannelMenu with the line. nrz_config() and pam4_config() return the simulation
-    configs of the tabs, for everything except the channel and the CTLE.
+    channel_menus() returns the ChannelMenu of the NRZ and of the PAM4 tab. The line comes from the tab of this
+    window. nrz_config() and pam4_config() return the simulation configs of the tabs, for everything except the
+    channel and the CTLE.
     """
 
-    def __init__(self, main_window, tab_name, channel_menu, nrz_config, pam4_config):
+    def __init__(self, main_window, is_pam4, channel_menus, nrz_config, pam4_config):
         super().__init__(main_window)
+        tab_name = "PAM4" if is_pam4 else "NRZ"
         self.setWindowTitle(f"Compare Data Rates of the {tab_name} Line")
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self._tab_name, self._channel_menu = tab_name, channel_menu
+        self._tab_name, self._is_pam4, self._channel_menus = tab_name, is_pam4, channel_menus
         self._nrz_config, self._pam4_config = nrz_config, pam4_config
         self._cases = []
-        self._found = {}  # For each data rate the key of the settings, and the result.
+        # The key of the settings and the result, for each data rate with and without the jitter kept in time.
+        self._found = {}
         self._waiting, self._started = [], 0
         self._search = self._searched = None
 
@@ -84,6 +99,13 @@ class RateWindow(QDialog):
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
         top.addWidget(self.start_button, 0, Qt.AlignTop)
+        self.jitter_box = QCheckBox("Keep Jitter in Time")
+        self.jitter_box.setToolTip(
+            "On: the jitter of each tab keeps its time in ps, so it is a larger part of a UI at a higher rate.\n"
+            "The setting of a tab belongs to the data rate that is selected there.\n"
+            "Off: the jitter is the same part of a UI at every rate."
+        )
+        self.jitter_box.toggled.connect(self.start)
         self.progress = QProgressBar()
         policy = self.progress.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
@@ -91,6 +113,8 @@ class RateWindow(QDialog):
         self.table = QTableWidget(0, len(HEADERS))
         self.table.setHorizontalHeaderLabels(HEADERS)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        # Its texts are longer than those of the other columns.
+        self.table.horizontalHeader().setSectionResizeMode(HEADERS.index("Jitter (RMS)"), QHeaderView.ResizeToContents)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
@@ -101,11 +125,12 @@ class RateWindow(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addWidget(self.jitter_box)
         layout.addWidget(self.progress)
         layout.addWidget(self.table)
         layout.addWidget(self.settings_label)
         layout.addWidget(note)
-        resize_within_screen(self, 860, 440, main_window.screen())
+        resize_within_screen(self, 980, 470, main_window.screen())
 
         self._poll = QTimer(self)
         self._poll.setInterval(POLL_MS)
@@ -143,30 +168,44 @@ class RateWindow(QDialog):
         self._stop()
         self._follow.stop()
         self._cases = self._make_cases()
-        self._waiting = [case for case in self._cases if self._result(case) is None]
+        self._waiting = [case for case in self._cases if self._is_missing(case)]
         self._started = 0
         self._start_next()
         self._draw()
 
     def _make_cases(self):
-        menu = self._channel_menu()
-        if menu.line_loss_db is None:
+        line = self._channel_menus()[self._is_pam4]
+        if line.line_loss_db is None:
             return []
         cases = []
-        for name, rates, config in (("NRZ", NRZ_RATES, self._nrz_config()), ("PAM4", PAM4_RATES, self._pam4_config())):
+        for (name, config, menu), rates in zip(self._tabs(), (NRZ_RATES, PAM4_RATES)):
             for rate, symbol_rate in rates.items():
                 if rate not in REFERENCE_CTLE_RATES:
                     continue
-                loss_db, channel = menu.line_at(symbol_rate)
-                at_rate = replace(config, channel=channel, reference_ctle=ReferenceCtle(rate, DEFAULT_ADC_DB))
+                loss_db, channel = line.line_at(symbol_rate)
+                ratio = symbol_rate / menu.symbol_rate if self.jitter_box.isChecked() else 1.0
+                at_rate = replace(
+                    config, channel=channel, reference_ctle=ReferenceCtle(rate, DEFAULT_ADC_DB),
+                    jitter_rms=config.jitter_rms * ratio,
+                )
                 target = DEFAULT_TARGET[name]
-                cases.append(_Case(rate, loss_db, at_rate, target, search_key(at_rate, target)))
+                cases.append(_Case(rate, loss_db, at_rate, symbol_rate, target, search_key(at_rate, target)))
         return cases
+
+    def _tabs(self):
+        """Return the name, the config and the ChannelMenu of both tabs."""
+        return zip(("NRZ", "PAM4"), (self._nrz_config(), self._pam4_config()), self._channel_menus())
 
     def _result(self, case):
         """Return the best setting, or None if there is none for the present settings."""
-        key, found = self._found.get(case.rate, (None, None))
-        return found if key == case.key else None
+        for in_time in (False, True):
+            key, found = self._found.get((case.rate, in_time), (None, None))
+            if key == case.key:
+                return found
+        return None
+
+    def _is_missing(self, case):
+        return not case.is_too_much_jitter and self._result(case) is None
 
     def _take_settings(self):
         """Show the results that still belong to the settings, and stop a search that does not."""
@@ -205,7 +244,8 @@ class RateWindow(QDialog):
             self._draw()
             self.summary.setText(f"{self._searched.rate}: {type(error).__name__}: {error}")
             return
-        self._found[self._searched.rate] = self._searched.key, search.future.result()
+        slot = self._searched.rate, self.jitter_box.isChecked()
+        self._found[slot] = self._searched.key, search.future.result()
         self._start_next()
         self._draw()
 
@@ -215,8 +255,14 @@ class RateWindow(QDialog):
         self.table.setRowCount(len(self._cases))
         for row, case in enumerate(self._cases):
             found = self._result(case)
+            jitter = case.config.jitter_rms
             texts, tip, color = [case.rate, f"{case.loss_db:.1f}"], "", None
-            if found is not None:
+            texts.append(f"{jitter:.4f} UI = {_picoseconds(jitter, case.symbol_rate)}" if jitter > 0.0 else "none")
+            if case.is_too_much_jitter:
+                texts += ["-", "-", "closed", "closed", f"Closed at {_target_name(case.target)}"]
+                tip = f"More than {MAX_JITTER_RMS_UI:g} UI of jitter closes the eye with every setting, so none was tried."
+                color = CLOSED_COLOR
+            elif found is not None:
                 is_open = found.opening.height > 0.0
                 preset, config = found.result.preset, found.result.config
                 texts += [
@@ -235,25 +281,26 @@ class RateWindow(QDialog):
         self.progress.setVisible(self.is_busy())
         self.start_button.setEnabled(bool(self._cases) and not self.is_busy())
         self.summary.setText("\n".join(self._describe()))
-        by_type = {type(case.config): case.config for case in self._cases}
+        tabs = self._tabs() if self._cases else ()
         self.settings_label.setText("\n".join(
-            f"{name} tab: {_describe_config(by_type[kind])}"
-            for name, kind in (("NRZ", NrzSimulationConfig), ("PAM4", Pam4SimulationConfig)) if kind in by_type
+            f"{name} tab: {_describe_tab(config, menu)}" for name, config, menu in tabs
         ))
 
     def _describe(self):
         if not self._cases:
             return [f"The channel of the {self._tab_name} tab is not a lossy line.",
                     "Select Lossy Line or Lossy Line + Reflection as its Channel Model."]
-        lines = [f"Line of the {self._tab_name} tab: {self._channel_menu().describe_line()}"]
-        results = {case.rate: self._result(case) for case in self._cases}
+        lines = [f"Line of the {self._tab_name} tab: {self._channel_menus()[self._is_pam4].describe_line()}"]
         if self.is_busy():
             count = self._started + len(self._waiting)
             return [*lines, f"Searching at {self._searched.rate} ({self._started} of {count})..."]
-        if None in results.values():
+        if any(self._is_missing(case) for case in self._cases):
             return [*lines, "The settings have changed. Press Calculate."]
-        opened = [rate for rate, found in results.items() if found.opening.height > 0.0]
-        closed = [rate for rate in results if rate not in opened]
+        opened = [
+            case.rate for case in self._cases
+            if not case.is_too_much_jitter and self._result(case).opening.height > 0.0
+        ]
+        closed = [case.rate for case in self._cases if case.rate not in opened]
         parts = [f"{word} at {', '.join(rates)}" for word, rates in (("open", opened), ("closed", closed)) if rates]
         return [*lines, f"The eye is {', and '.join(parts)}."]
 
