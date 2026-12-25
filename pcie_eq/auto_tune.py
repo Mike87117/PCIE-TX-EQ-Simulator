@@ -11,13 +11,11 @@ from pcie_eq.metrics import NRZ_JITTER_REACH, jitter_reach_samples, resolve_nrz_
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.pipeline import run_simulation
-from pcie_eq.reference_ctle import adc_steps
 
 __all__ = [
     "auto_dfe_taps",
     "auto_pam4_dfe_taps",
     "auto_receiver",
-    "auto_reference_ctle",
     "auto_sampling_phase",
     "measure_config_channel",
 ]
@@ -99,30 +97,3 @@ def auto_receiver(config, stage, response=None):
         auto_taps = auto_dfe_taps if is_nrz else auto_pam4_dfe_taps
         config = replace(config, dfe_taps=auto_taps(config, response))
     return config
-
-
-def auto_reference_ctle(config, stage):
-    """
-    Return the config with the Adc of the reference CTLE that gives the largest eye height.
-
-    The stage is "CTLE" or "DFE". Every Adc gets its own automatic sampling phase, and for the
-    DFE stage its own automatic taps, and these belong to the returned config. Unlike the phase
-    and the taps, Adc is chosen with the noise and the crosstalk, because a stronger boost amplifies them more.
-    """
-    is_nrz = isinstance(config, NrzSimulationConfig)
-    response = measure_config_channel(config) if stage == "DFE" else None
-
-    def tune(adc_db):
-        return auto_receiver(
-            replace(config, reference_ctle=replace(config.reference_ctle, adc_db=adc_db)), stage, response
-        )
-
-    def eye(tuned):
-        result = run_simulation(tuned)
-        if not is_nrz:
-            measured = result.stages[stage]
-            # Eyes that cannot be measured are reported as 0, but are worse than any measured eye.
-            return measured.eye_metrics["minimum_eye"] if measured.thresholds is not None else float("-inf")
-        return (result.dfe_eye_metrics if stage == "DFE" else result.ctle_eye_metrics)["eye_height"]
-
-    return max(map(tune, adc_steps(config.reference_ctle.data_rate)), key=eye)

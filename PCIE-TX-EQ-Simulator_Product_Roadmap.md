@@ -175,7 +175,7 @@ Implementation 24／Issue #58／PR #59 已完成：
 | Touchstone | `.s2p`、`.s4p` | #122、#123 |
 | Sampling | 統一相位、手動與 Auto 相位、DFE 後選相位 | #101、#102、#113、#137～#139 |
 | Cursor／DFE | cursor 分析、NRZ Auto DFE | #112 |
-| CTLE | 依公開廠商文件的參考 CTLE | #125 |
+| CTLE | 依公開廠商文件的參考 CTLE、以統計眼圖選 Adc | #125、#149 |
 | PAM4 接收端 | CTLE、門檻、判決、3 或 16 taps DFE、錯誤連發 | #119、#120、#140、#141 |
 | Impairments | 雜訊、隨機抖動、串擾、密度眼圖 | #115～#117、#134 |
 | Statistical Metrics | 統計眼圖、bathtub，並以獨立模擬核對 | #126、#130、#142、#143 |

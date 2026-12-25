@@ -9,8 +9,9 @@ from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.auto_tune import measure_config_channel
+from pcie_eq.auto_tune import auto_receiver, measure_config_channel
 from pcie_eq.cursors import measure_cursors, nrz_tx_taps, pam4_tx_taps
+from pcie_eq.gui import nrz_controller, pam4_controller
 from pcie_eq.gui.channel_menu import LOWPASS, TOUCHSTONE
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
 
@@ -164,6 +165,21 @@ def test_auto_adc_sets_what_belongs_to_it(tab, view):
     chosen = tab.ctle.adc_db
     tab.ctle.auto_button.click()
     assert tab.ctle.adc_db == chosen
+
+
+def test_auto_adc_uses_the_target_error_rate_of_the_tab(tab, monkeypatch):
+    calls = []
+    for module in (nrz_controller, pam4_controller):
+        def choose(config, stage, target):
+            calls.append((config.reference_ctle, stage, target))
+            return auto_receiver(config, stage)
+
+        monkeypatch.setattr(module, "auto_ctle", choose)
+    tab.ctle.combo.setCurrentIndex(REFERENCE)
+    for view, stage in ((CHANNEL, "CTLE"), (CTLE, "CTLE"), (DFE, "DFE")):
+        tab.view.setCurrentText(view)
+        tab.ctle.auto_button.click()
+        assert calls.pop()[1:] == (stage, 1e-12 if tab.nrz else 1e-6) and not calls
 
 
 def test_reset_returns_to_the_simplified_ctle(tab):
