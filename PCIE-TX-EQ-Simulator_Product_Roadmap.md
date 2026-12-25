@@ -171,7 +171,7 @@ Implementation 24／Issue #58／PR #59 已完成：
 | 範圍 | 內容 | PR |
 |---|---|---|
 | Pattern Configuration | pure core、NRZ 圖樣選單 | #72、#107 |
-| Channel | ChannelConfig、convolution、impulse source、模型選單、CSV、頻率響應、損耗線路 | #77、#81、#85、#94、#96、#108～#111、#146 |
+| Channel | ChannelConfig、convolution、impulse source、模型選單、CSV、頻率響應、損耗線路與反射 | #77、#81、#85、#94、#96、#108～#111、#146、#150 |
 | Touchstone | `.s2p`、`.s4p` | #122、#123 |
 | Sampling | 統一相位、手動與 Auto 相位、DFE 後選相位 | #101、#102、#113、#137～#139 |
 | Cursor／DFE | cursor 分析、NRZ Auto DFE | #112 |

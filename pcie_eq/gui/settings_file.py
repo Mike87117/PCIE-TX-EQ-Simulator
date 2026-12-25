@@ -15,7 +15,8 @@ from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from pcie_eq.crosstalk import MAX_STRENGTH
 from pcie_eq.gui.channel_menu import (
-    CUSTOM, DEFAULT_LOSS_DB, LOSSLESS, LOSSY_LINE, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
+    CUSTOM, DEFAULT_LOSS_DB, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION,
+    TOUCHSTONE, stored_s21,
 )
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.crosstalk_menu import CROSSTALK_KINDS, DEFAULT_STRENGTH, NO_CROSSTALK
@@ -35,7 +36,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 10
+VERSION = 11
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -168,7 +169,7 @@ def _s_parameters(value, name):
 
 def _channel(rates):
     section = _section({
-        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, CUSTOM, TOUCHSTONE),
+        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE),
         "lowpass_alpha": _number(0.001, 0.3),
         "reflection": _number(-0.5, 0.5),
         "reflection_delay_ui": _number(1.0, 16.0),
@@ -257,6 +258,7 @@ def check_settings(data, window):
         receiver = {"rx_view": RX_VIEWS[0], "ctle_boost": 0.0, "dfe_taps": [0.0, 0.0, 0.0]}
         data = {**data, "pam4": {**data["pam4"], **receiver}}
     # S-parameter channels were added in version 5, four-port files in version 6, and lossy lines in version 10.
+    # Version 11 added only the lossy line with a reflection, so older files need no change for it.
     for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
         tab = data.get(section)
         if type(tab) is dict and type(tab.get("channel")) is dict:

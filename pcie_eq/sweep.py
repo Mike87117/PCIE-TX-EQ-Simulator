@@ -51,12 +51,13 @@ class SweepPoint:
     ctle: float | None = None
 
 
-def make_sweep(setting, config, channel_at, line_loss_db=None):
+def make_sweep(setting, config, channel_at, line_loss_db=None, line_at=build_lossy_line):
     """
     Return the Sweep of one of SWEEPS, or None if the config does not use this setting.
 
     channel_at(alpha) returns the channel of a config with this low-pass alpha. line_loss_db is the loss of the lossy
-    line that is the channel of the config, or None for any other channel.
+    line that is the channel of the config, or None for any other channel. line_at(loss_db) returns this channel with
+    another loss.
     """
     if setting == CTLE and config.reference_ctle is not None:
         values, current = tuple(sorted(adc_steps(config.reference_ctle.data_rate))), config.reference_ctle.adc_db
@@ -74,7 +75,7 @@ def make_sweep(setting, config, channel_at, line_loss_db=None):
         if line_loss_db is None:
             return None
         values, current = _LOSSES, line_loss_db
-        changes = [{"channel": build_lossy_line(value, config.spb)} for value in values]
+        changes = [{"channel": line_at(value)} for value in values]
     elif setting == NOISE:
         values, current = _even_steps(_MAX_NOISE), config.noise_rms
         changes = [{"noise_rms": value} for value in values]

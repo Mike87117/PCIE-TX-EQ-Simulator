@@ -26,7 +26,7 @@ _AXES = {
 }
 _MISSING = {
     ALPHA: "The selected channel model does not use Low-pass Alpha.",
-    LINE_LOSS: "The channel is not a lossy line. Choose Lossy Line as the channel model in the main window.",
+    LINE_LOSS: "The channel is not a lossy line. Choose a channel model with Lossy Line in the main window.",
     CROSSTALK: "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.",
 }
 _COLOR = (80, 170, 255)
@@ -47,14 +47,15 @@ class SweepWindow(KeyedWindow):
     """
     Follows the settings while it is open. Only the swept setting itself needs no new calculation.
 
-    inputs() returns (simulation config, stage name), channel_at(alpha) the channel with this alpha, and line_loss_db()
-    the loss of the lossy line, or None for any other channel.
+    inputs() returns (simulation config, stage name), and channel_at(alpha) the channel with this alpha.
+    line_loss_db() returns the loss of the lossy line, or None for any other channel, and line_at(loss_db) the channel
+    with this loss.
     """
 
-    def __init__(self, main_window, title, is_pam4, inputs, channel_at, line_loss_db):
+    def __init__(self, main_window, title, is_pam4, inputs, channel_at, line_loss_db, line_at):
         super().__init__(main_window, title)
         self._is_pam4, self._config = is_pam4, inputs
-        self._channel_at, self._line_loss_db = channel_at, line_loss_db
+        self._channel_at, self._line_loss_db, self._line_at = channel_at, line_loss_db, line_at
 
     def _build(self):
         self.setting_combo = QComboBox()
@@ -131,7 +132,7 @@ class SweepWindow(KeyedWindow):
         is_auto_ctle = setting != CTLE and self.auto_ctle_box.isChecked()
         if stage == "Channel" and (setting == CTLE or is_auto_ctle):
             stage = "CTLE"  # Before the CTLE, all its settings would be equal.
-        sweep = make_sweep(setting, config, self._channel_at, self._line_loss_db())
+        sweep = make_sweep(setting, config, self._channel_at, self._line_loss_db(), self._line_at)
         key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic, is_auto_ctle))
         return _Inputs(setting, sweep, stage, is_automatic, is_auto_ctle, key)
 
