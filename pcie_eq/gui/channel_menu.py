@@ -279,9 +279,25 @@ class ChannelMenu(QWidget):
         """Return the loss and the reflection delay at the selected data rate."""
         return loss_at_ratio(self.loss_db, self._rate_ratio), self.delay_ui * self._rate_ratio
 
-    def line_channel(self, loss_db):
-        """Return the channel with another loss setting, and with the reflection if the model has one."""
-        ratio = self._rate_ratio
+    def describe_line(self):
+        """Return the settings of the line, at the data rate that they belong to."""
+        text = f"{self.loss_db:.1f} dB at {self.line_rate}"
+        if self.model == LINE_REFLECTION:
+            text += f", reflection {self.strength:+.3f} after {self.delay_ui:.2f} UI"
+        return text
+
+    def line_at(self, symbol_rate):
+        """Return the loss and the channel of the line at any symbol rate per second."""
+        ratio = symbol_rate / self._rates[self.line_rate]
+        return loss_at_ratio(self.loss_db, ratio), self.line_channel(self.loss_db, ratio)
+
+    def line_channel(self, loss_db, ratio=None):
+        """
+        Return the channel with another loss setting, and with the reflection if the model has one.
+
+        It is used at ratio times the symbol rate of the setting, or at the selected data rate for None.
+        """
+        ratio = self._rate_ratio if ratio is None else ratio
         if self.model == LINE_REFLECTION:
             delay = max(1, round(self.delay_ui * ratio * SPB))
             return build_line_reflection_channel(loss_db, self.strength, delay, ratio)

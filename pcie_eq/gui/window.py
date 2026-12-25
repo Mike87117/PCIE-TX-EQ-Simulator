@@ -25,6 +25,7 @@ from pcie_eq.gui.compare_window import CompareWindow
 from pcie_eq.gui.eq_search_window import EqSearchWindow
 from pcie_eq.gui.error_burst_window import ErrorBurstWindow
 from pcie_eq.gui.preset_table import PresetTable
+from pcie_eq.gui.rate_window import RateWindow
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
 from pcie_eq.gui.pam4_controller import Pam4ControllerMixin
 from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
@@ -128,6 +129,8 @@ class PCIeTxEqSimulator(
             lambda: (self.pam4_cm1_current, self.pam4_cp1_current), self.apply_mapped_pam4_taps,
         )
         self.pam4_error_bursts = ErrorBurstWindow(self, "PAM4 Error Bursts", self.pam4_config)
+        self.nrz_rates = RateWindow(self, "NRZ", lambda: self.channel_menu, self.nrz_config, self.pam4_config)
+        self.pam4_rates = RateWindow(self, "PAM4", lambda: self.pam4_channel_menu, self.nrz_config, self.pam4_config)
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -156,7 +159,7 @@ class PCIeTxEqSimulator(
         self.undo_history.record()
         for hint in self.auto_hints:
             hint.schedule_check()
-        for search in (self.nrz_eq_search, self.pam4_eq_search):
+        for search in (self.nrz_eq_search, self.pam4_eq_search, self.nrz_rates, self.pam4_rates):
             search.follow_settings()
 
     def on_density_eye_toggled(self, checked):
@@ -183,6 +186,10 @@ class PCIeTxEqSimulator(
     def on_parameter_sweep(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab
         (self.pam4_sweep if on_pam4 else self.nrz_sweep).show_window()
+
+    def on_compare_rates(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_rates if on_pam4 else self.nrz_rates).show_window()
 
     def on_tap_map(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab

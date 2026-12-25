@@ -78,8 +78,9 @@ was switched on. At `r` times this symbol rate, `x` in the formula above is `r` 
 Nyquist frequency is `loss * (0.5 * sqrt(r) + 0.5 * r)`: 15 dB at 16 GT/s are 25.6 dB at 32 GT/s. The dielectric then has a
 larger share. A reflection keeps its time, so its delay in UI is `r` times as large.
 
-Best setting of **Find Best Equalization** for the same line at four data rates, with the noise, the jitter and the DFE of
-the table above:
+**View > Compare Data Rates** finds the best preset and the best Adc of the reference CTLE for the line of the current tab
+at 8, 16, 32 and 64 GT/s, and shows whether the eye is open. It works with and without Keep Line, and needs about half a
+minute. These are the eye heights with the noise, the jitter and the DFE of the table above:
 
 | Loss at 16 GT/s | 8 GT/s | 16 GT/s | 32 GT/s | 64 GT/s (PAM4) |
 |---:|---:|---:|---:|---:|
@@ -88,8 +89,10 @@ the table above:
 | 20 dB | 0.494 V | 0.289 V | 0.127 V | 0.036 V |
 
 - 64 GT/s PAM4 has the same symbol rate as 32 GT/s NRZ, and therefore the same loss.
-- The NRZ and PAM4 tabs have separate channels. For the same line in both, set the loss at 32 GT/s and at 64 GT/s to the
-  same value.
+- The NRZ and PAM4 tabs have separate channels. Compare Data Rates uses one of them for all rates. For the same line in
+  both tabs, set the loss at 32 GT/s and at 64 GT/s to the same value.
+- Compare Data Rates takes the noise, the jitter, the crosstalk and the number of DFE taps from the NRZ tab for NRZ, and
+  from the PAM4 tab for 64 GT/s. The window lists them.
 - The jitter stays the same in UI and the noise in volts. In a real receiver, the jitter in seconds matters, and a larger
   bandwidth lets more noise through.
 - After 256 UI the response is cut off. Above about 70 dB this removes more than a tenth of the gain for a constant level,

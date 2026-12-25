@@ -107,6 +107,12 @@ def build_view_menu(window):
     sweep.triggered.connect(window.on_parameter_sweep)
     window.action_parameter_sweep = sweep
 
+    rates = menu.addAction("Compare D&ata Rates...")
+    rates.setShortcut("Ctrl+L")
+    rates.setToolTip("Find the best equalization of the lossy line of the shown tab at 8, 16, 32 and 64 GT/s.")
+    rates.triggered.connect(window.on_compare_rates)
+    window.action_compare_rates = rates
+
     tap_map = menu.addAction("TX Tap &Map...")
     tap_map.setShortcut("Ctrl+M")
     tap_map.setToolTip("Show the statistical eye height of the shown tab for every combination of C-1 and C+1.")
