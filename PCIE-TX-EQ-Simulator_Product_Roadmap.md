@@ -171,7 +171,7 @@ Implementation 24／Issue #58／PR #59 已完成：
 | 範圍 | 內容 | PR |
 |---|---|---|
 | Pattern Configuration | pure core、NRZ 圖樣選單 | #72、#107 |
-| Channel | ChannelConfig、convolution、impulse source、模型選單、CSV、頻率響應 | #77、#81、#85、#94、#96、#108～#111 |
+| Channel | ChannelConfig、convolution、impulse source、模型選單、CSV、頻率響應、損耗線路 | #77、#81、#85、#94、#96、#108～#111、#146 |
 | Touchstone | `.s2p`、`.s4p` | #122、#123 |
 | Sampling | 統一相位、手動與 Auto 相位、DFE 後選相位 | #101、#102、#113、#137～#139 |
 | Cursor／DFE | cursor 分析、NRZ Auto DFE | #112 |
@@ -622,5 +622,6 @@ Packaging、EXE、Installer 與防毒誤判仍需另立產品決策。
 
 目前沒有已核准但未完成的工作。候選項目：
 
-- 最佳等化搜尋加上 Preset 之間的 TX 係數。
 - 以真實量測的 `.s2p`／`.s4p` 檔案驗證 Touchstone 通道；目前沒有可用的檔案。
+
+已量測但不採用：最佳等化搜尋加上 Preset 之間的 TX 係數。190 組隨機設定中，眼高改善的中位數只有 NRZ 0.002～0.005 V、PAM4 0～0.001 V，計算時間卻增加 25～85%。

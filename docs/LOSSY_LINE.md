@@ -1,0 +1,86 @@
+# Lossy line
+
+This note describes `pcie_eq/lossy_line.py`: the model, where its parts come from, and what it leaves out. It is a
+teaching model of a uniform line, and does not represent a specific board or cable. The PCI-SIG specification is
+available to members only and was not used. Sources were read on 2026-12-25.
+
+## Model
+
+The only setting is the loss at the Nyquist frequency, from 3 to 40 dB in steps of 0.5 dB. With `x` as the frequency
+divided by the Nyquist frequency and `A` as the loss in nepers (dB / 8.686), the gain of the line is:
+
+```text
+gain(x) = exp(-A * (0.5 * (1 + j) * sqrt(x)  +  0.5 * (x - j * (2 / pi) * x * ln(x))))
+                          conductor                       dielectric
+```
+
+| Part | Model | Source |
+|---|---|---|
+| Conductor loss | Grows with the square root of the frequency (skin effect) | [1] |
+| Dielectric loss | Grows with the frequency (constant loss tangent) | [1] |
+| Phase of the dielectric | The logarithm belongs to a constant loss tangent. The wideband Debye model in [1] has the same logarithm between its two corner frequencies | [1], and the check below |
+| Share of the two parts | Half of the loss at the Nyquist frequency each | A choice of this program |
+| Range of the setting | Contains the PCIe loss budgets: about 22 dB at 8 GT/s, 28 dB at 16 GT/s, 36 dB at 32 GT/s, and 32 dB at 64 GT/s | [2], [3] |
+
+- The setting is relative to the Nyquist frequency, so the data rate does not change this channel. It only changes the
+  PCIe reference CTLE. A real line loses more at a higher data rate.
+- The phases are necessary. With the loss alone, a part of the signal would arrive before it was sent.
+- The delay of the line is left out. Time zero is the largest sample of the impulse response, as for the other channels.
+- The response is calculated by an inverse Fourier transform over 4096 UI, and cut off where 0.1% of its size is left or
+  after 256 UI. This removes a part of its slow end, so the gain for a constant level is up to 0.65 dB too low.
+
+## Checks
+
+The tests in `tests/test_lossy_line.py` compare the response with separate calculations:
+
+| Check | Largest difference |
+|---|---|
+| Loss of the finished response from 0.02 to 1 times the Nyquist frequency | 0.05 dB |
+| Step response with only conductor loss, against its known solution `erfc(k / (2 * sqrt(t)))` | 0.004 |
+| Phase of the dielectric part, against the integral that links loss and phase (Kramers-Kronig) | 0.002 |
+| Pulse, against the same line loaded as S-parameters | 0.0006 |
+
+## Effect on the equalization
+
+The low-pass and reflection channels have almost no inter-symbol interference before the main cursor, so preshoot
+hardly helps there. A lossy line spreads the pulse to both sides. This is the pulse of one symbol without TX
+equalization, at its largest point:
+
+| Loss | One before | Main | 1 after | 2 after | 3 after |
+|---:|---:|---:|---:|---:|---:|
+| 5 dB | 0.004 | 0.777 | 0.087 | 0.032 | 0.017 |
+| 10 dB | 0.018 | 0.555 | 0.159 | 0.063 | 0.035 |
+| 20 dB | 0.054 | 0.287 | 0.174 | 0.095 | 0.059 |
+| 30 dB | 0.080 | 0.171 | 0.134 | 0.092 | 0.065 |
+
+The presets therefore matter. This is the best preset of **Find Best Equalization** with the statistical eye height
+after the DFE. NRZ: 16 GT/s reference CTLE, 3 DFE taps, noise 0.005, jitter 0.005 UI, error rate 1e-12. PAM4: 64 GT/s
+reference CTLE, 16 DFE taps, noise 0.001, jitter 0.005 UI, error rate 1e-6.
+
+| Loss | NRZ | Without TX EQ (Preset 4) | PAM4 | Without TX EQ (Q0) |
+|---:|---|---:|---|---:|
+| 5 dB | Preset 4: 1.137 V | 1.137 V | Q0: 0.543 V | 0.543 V |
+| 10 dB | Preset 5: 0.755 V | 0.751 V | Q0: 0.366 V | 0.366 V |
+| 20 dB | Preset 5: 0.289 V | 0.279 V | Q1: 0.156 V | 0.145 V |
+| 30 dB | Preset 5: 0.098 V | 0.094 V | Q1: 0.058 V | 0.050 V |
+
+Both best presets with TX equalization have only preshoot. The DFE and the CTLE already remove what comes after the main
+cursor, but the DFE cannot remove what comes before it.
+
+## What is left out
+
+- Reflections from connectors, vias and packages. The line is uniform and ends without a reflection.
+- The conductor loss at very low frequencies, where the current fills the whole conductor.
+- Surface roughness, which adds loss at high frequencies.
+- The corner frequencies of a real dielectric. The logarithm above has none.
+
+Use **S-parameters** for a measured or simulated channel.
+
+## Sources
+
+1. scikit-rf, transmission line with skin effect and wideband Debye dielectric (Djordjevic-Svensson), source code:
+   <https://raw.githubusercontent.com/scikit-rf/scikit-rf/master/skrf/media/definedAEpTandZ0.py>
+2. Astera Labs, PCI Express 5.0 Architecture Channel Insertion Loss Budget:
+   <https://www.asteralabs.com/insights/pci-express-5-0-architecture-channel-insertion-loss-budget/>
+3. Signal Integrity Journal, How to Choose an Interconnect for PCIe 6.0 High-Speed Systems:
+   <https://www.signalintegrityjournal.com/articles/2964-how-to-choose-an-interconnect-for-pcie-60-high-speed-systems>

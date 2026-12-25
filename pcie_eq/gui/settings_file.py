@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from pcie_eq.crosstalk import MAX_STRENGTH
 from pcie_eq.gui.channel_menu import (
-    CUSTOM, LOSSLESS, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
+    CUSTOM, DEFAULT_LOSS_DB, LOSSLESS, LOSSY_LINE, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION, TOUCHSTONE, stored_s21
 )
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.crosstalk_menu import CROSSTALK_KINDS, DEFAULT_STRENGTH, NO_CROSSTALK
@@ -23,6 +23,7 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
+from pcie_eq.lossy_line import LOSS_LIMITS_DB
 from pcie_eq.pcie6_dfe import PCIE6_TAPS
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, ReferenceCtle
 from pcie_eq.sampling import sampling_phase_count
@@ -34,7 +35,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 9
+VERSION = 10
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -167,10 +168,11 @@ def _s_parameters(value, name):
 
 def _channel(rates):
     section = _section({
-        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, CUSTOM, TOUCHSTONE),
+        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, CUSTOM, TOUCHSTONE),
         "lowpass_alpha": _number(0.001, 0.3),
         "reflection": _number(-0.5, 0.5),
         "reflection_delay_ui": _number(1.0, 16.0),
+        "line_loss_db": _number(*LOSS_LIMITS_DB),
         "custom_impulse": _impulse,
         "data_rate": _choice(*rates),
         "s_parameters": _s_parameters,
@@ -254,7 +256,7 @@ def check_settings(data, window):
     if data["version"] < 4 and type(data.get("pam4")) is dict:
         receiver = {"rx_view": RX_VIEWS[0], "ctle_boost": 0.0, "dfe_taps": [0.0, 0.0, 0.0]}
         data = {**data, "pam4": {**data["pam4"], **receiver}}
-    # S-parameter channels were added in version 5, and four-port files in version 6.
+    # S-parameter channels were added in version 5, four-port files in version 6, and lossy lines in version 10.
     for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
         tab = data.get(section)
         if type(tab) is dict and type(tab.get("channel")) is dict:
@@ -263,6 +265,8 @@ def check_settings(data, window):
                 channel.update(data_rate=rate, s_parameters=None)
             if data["version"] == 5:
                 _upgrade_version_5(channel)
+            if data["version"] < 10:
+                channel["line_loss_db"] = DEFAULT_LOSS_DB
             data = {**data, section: {**tab, "channel": channel}}
     # The PCIe reference CTLE was added in version 7, and crosstalk in version 8.
     for since, new in (

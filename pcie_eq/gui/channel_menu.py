@@ -1,7 +1,7 @@
 """
 Channel menu shared by the NRZ and PAM4 tabs.
 
-The widget owns the channel model choice and the reflection settings. The
+The widget owns the channel model choice, the reflection settings and the line loss. The
 low-pass alpha stays with each tab's own slider and is passed in when needed.
 """
 
@@ -19,16 +19,18 @@ from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
 from pcie_eq.impulse_csv import load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
+from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line
 from pcie_eq.touchstone import FULL_STOP, PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 __all__ = [
-    "LOWPASS", "LOSSLESS", "REFLECTION", "CUSTOM", "TOUCHSTONE", "NRZ_RATES", "PAM4_RATES",
-    "ChannelMenu", "build_reflection_channel", "stored_s21",
+    "LOWPASS", "LOSSLESS", "REFLECTION", "LOSSY_LINE", "CUSTOM", "TOUCHSTONE", "NRZ_RATES", "PAM4_RATES",
+    "DEFAULT_LOSS_DB", "ChannelMenu", "build_reflection_channel", "stored_s21",
 ]
 
 LOWPASS = "Low-pass"
 LOSSLESS = "Lossless"
 REFLECTION = "Low-pass + Reflection"
+LOSSY_LINE = "Lossy Line"
 CUSTOM = "Custom Impulse (CSV)"
 TOUCHSTONE = "S-parameters (.s2p, .s4p)"
 
@@ -40,6 +42,8 @@ DEFAULT_RATES = ("16 GT/s", "64 GT/s")
 DEFAULT_STRENGTH = 0.2
 DEFAULT_DELAY_UI = 3.0
 _DELAY_STEPS_PER_UI = 4
+DEFAULT_LOSS_DB = 15.0
+_LOSS_STEPS_PER_DB = 2
 # The low-pass response is cut where the remaining tail sums to less than this.
 _TAIL = 1e-6
 # np.convolve becomes about 50 times slower beyond roughly 10000 points, which freezes the
@@ -65,7 +69,7 @@ def stored_s21(stored):
 
 
 class ChannelMenu(QWidget):
-    """Channel model selector with reflection settings, and loading of CSV and S-parameter files."""
+    """Channel model selector with reflection and line loss settings, and loading of CSV and S-parameter files."""
 
     changed = pyqtSignal()
     released = pyqtSignal()
@@ -83,7 +87,7 @@ class ChannelMenu(QWidget):
         self._title = title
 
         self.combo = QComboBox()
-        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, CUSTOM, TOUCHSTONE])
+        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, CUSTOM, TOUCHSTONE])
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
@@ -119,6 +123,18 @@ class ChannelMenu(QWidget):
         rows.addLayout(self.strength_row["layout"])
         rows.addLayout(self.delay_row["layout"])
 
+        self.loss_row = owner.make_slider(
+            "Loss (dB)", *(round(limit * _LOSS_STEPS_PER_DB) for limit in (*LOSS_LIMITS_DB, DEFAULT_LOSS_DB))
+        )
+        self.loss_row["edit"].set_range(*LOSS_LIMITS_DB, 1)
+        self.loss_row["slider"].setToolTip(
+            "Loss of the line at the Nyquist frequency, which is half of the symbol rate.\n"
+            "Half of it comes from the conductor, and half from the dielectric."
+        )
+        self.line_row = QWidget()
+        self.loss_row["layout"].setContentsMargins(0, 0, 0, 0)
+        self.line_row.setLayout(self.loss_row["layout"])
+
         self.load_button = QPushButton("Load CSV...")
         self.load_button.setFixedWidth(120)
         self.load_button.setToolTip(
@@ -140,6 +156,7 @@ class ChannelMenu(QWidget):
         layout.setSpacing(4)
         layout.addLayout(combo_row)
         layout.addWidget(self.reflection_rows)
+        layout.addWidget(self.line_row)
         layout.addWidget(self.custom_row)
         layout.addWidget(self._build_s21_row())
 
@@ -147,10 +164,16 @@ class ChannelMenu(QWidget):
         self._set_s21(None, "", "")
         self._sync()
         self.combo.currentIndexChanged.connect(self._on_changed)
-        for row, scale in ((self.strength_row, 1000), (self.delay_row, _DELAY_STEPS_PER_UI)):
+        for row, scale in self._slider_rows():
             row["slider"].valueChanged.connect(self._on_changed)
             row["slider"].sliderReleased.connect(self.released)
             row["edit"].committed.connect(lambda row=row, scale=scale: self._on_edit(row, scale))
+
+    def _slider_rows(self):
+        """Every slider row with its steps per unit."""
+        return (
+            (self.strength_row, 1000), (self.delay_row, _DELAY_STEPS_PER_UI), (self.loss_row, _LOSS_STEPS_PER_DB),
+        )
 
     def _build_s21_row(self):
         self.s21_button = QPushButton("Load S-params...")
@@ -203,14 +226,19 @@ class ChannelMenu(QWidget):
     def delay_ui(self):
         return self.delay_row["slider"].value() / _DELAY_STEPS_PER_UI
 
+    @property
+    def loss_db(self):
+        return self.loss_row["slider"].value() / _LOSS_STEPS_PER_DB
+
     def is_slider_down(self):
-        return self.strength_row["slider"].isSliderDown() or self.delay_row["slider"].isSliderDown()
+        return any(row["slider"].isSliderDown() for row, _ in self._slider_rows())
 
     def reset(self):
-        """Return to the low-pass model and the default reflection settings. A loaded file is kept."""
+        """Return to the low-pass model and the default reflection and loss settings. A loaded file is kept."""
         self.combo.setCurrentText(LOWPASS)
         self.strength_row["slider"].setValue(round(DEFAULT_STRENGTH * 1000))
         self.delay_row["slider"].setValue(round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI))
+        self.loss_row["slider"].setValue(round(DEFAULT_LOSS_DB * _LOSS_STEPS_PER_DB))
 
     def channel_config(self, alpha):
         """Return the channel for the pipeline. None means the default low-pass model."""
@@ -218,6 +246,8 @@ class ChannelMenu(QWidget):
             return ChannelConfig(mode="none")
         if self.model == REFLECTION:
             return build_reflection_channel(alpha, self.strength, round(self.delay_ui * SPB))
+        if self.model == LOSSY_LINE:
+            return build_lossy_line(self.loss_db, SPB)
         if self.model == CUSTOM:
             return self._custom_channel
         if self.model == TOUCHSTONE:
@@ -229,6 +259,8 @@ class ChannelMenu(QWidget):
             return LOSSLESS
         if self.model == REFLECTION:
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
+        if self.model == LOSSY_LINE:
+            return f"Line, {self.loss_db:.1f} dB"
         if self.model == CUSTOM and self._custom_channel is not None:
             return "Custom CSV"
         if self.model == TOUCHSTONE and self._s21_channel is not None:
@@ -242,6 +274,8 @@ class ChannelMenu(QWidget):
             return LOSSLESS
         if self.model == REFLECTION:
             return f"{REFLECTION}, {lowpass}, strength {self.strength:+.3f}, delay {self.delay_ui:.3f} UI"
+        if self.model == LOSSY_LINE:
+            return f"{LOSSY_LINE}, {self.loss_db:.1f} dB at the Nyquist frequency"
         if self.model in (CUSTOM, TOUCHSTONE):
             if self.channel_config(alpha) is None:
                 return f"{self.model} without a file, so {LOWPASS}, {lowpass}"
@@ -366,17 +400,17 @@ class ChannelMenu(QWidget):
         """Return everything that restore_state() needs. The loaded files are not copied."""
         source = self._custom_channel.impulse_source if self._custom_channel is not None else None
         return (
-            self.model, self.strength_row["slider"].value(), self.delay_row["slider"].value(), self.rate,
+            self.model, tuple(row["slider"].value() for row, _ in self._slider_rows()), self.rate,
             (source, self._custom_name, self._custom_origin), (self._s21, self._s21_name, self._s21_origin),
         )
 
     def restore_state(self, state):
-        model, strength, delay, rate, custom, s21 = state
+        model, values, rate, custom, s21 = state
         self._set_custom(*custom)
         self._select_silently(self.rate_combo, rate)
         self._set_s21(*s21)
-        self.strength_row["slider"].setValue(strength)
-        self.delay_row["slider"].setValue(delay)
+        for (row, _), value in zip(self._slider_rows(), values):
+            row["slider"].setValue(value)
         self.combo.setCurrentText(model)
         self._sync()
 
@@ -402,6 +436,7 @@ class ChannelMenu(QWidget):
             "model": self.model,
             "reflection": self.strength,
             "reflection_delay_ui": self.delay_ui,
+            "line_loss_db": self.loss_db,
             "custom_impulse": impulse,
             "data_rate": self.rate,
             "s_parameters": s_parameters,
@@ -426,6 +461,7 @@ class ChannelMenu(QWidget):
             self._set_s21(stored_s21(stored), stored["file_name"], f"{stored['file_name']} (from a settings file)")
         self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
         self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
+        self.loss_row["slider"].setValue(round(settings["line_loss_db"] * _LOSS_STEPS_PER_DB))
         self.combo.setCurrentText(settings["model"])
         self._sync()
 
@@ -447,14 +483,16 @@ class ChannelMenu(QWidget):
     def _sync(self):
         self.strength_row["edit"].show_value(f"{self.strength:.3f}")
         self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
+        self.loss_row["edit"].show_value(f"{self.loss_db:.1f}")
         self.reflection_rows.setVisible(self.model == REFLECTION)
+        self.line_row.setVisible(self.model == LOSSY_LINE)
         self.custom_row.setVisible(self.model == CUSTOM)
         self.s21_row.setVisible(self.model == TOUCHSTONE)
         # A file model without a file still uses the low-pass channel.
         has_file = (self.model == CUSTOM and self._custom_channel is not None) or (
             self.model == TOUCHSTONE and self._s21_channel is not None
         )
-        uses_alpha = self.model != LOSSLESS and not has_file
+        uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE) and not has_file
         for name in ("slider", "edit"):
             self._alpha_row[name].setEnabled(uses_alpha)
 

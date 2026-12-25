@@ -10,7 +10,7 @@ import pytest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, NRZ_RATES, REFLECTION, TOUCHSTONE
+from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOSSY_LINE, NRZ_RATES, REFLECTION, TOUCHSTONE
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.impulse_csv import MAX_SAMPLES
@@ -56,9 +56,9 @@ def _shown(win):
               win.pam4_rx_view_combo, win.ctle_menu.combo, win.pam4_ctle_menu.combo]
     controls = [win.tabs.currentIndex(), win.btn_new_wave.isEnabled()]
     for menu in (win.channel_menu, win.pam4_channel_menu):
-        rows += [menu.strength_row, menu.delay_row]
+        rows += [menu.strength_row, menu.delay_row, menu.loss_row]
         combos += [menu.combo, menu.rate_combo]
-        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.custom_row.isHidden(),
+        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.line_row.isHidden(), menu.custom_row.isHidden(),
                      menu.s21_label.text(), menu.s21_row.isHidden(), menu.pairs_row.isHidden(),
                      menu.pairs_row.isHidden() or menu.pairs_combo.currentText()]
     controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
@@ -108,6 +108,7 @@ def _change_everything(win, tmp_path):
     win.channel_menu.combo.setCurrentText(REFLECTION)
     win.channel_menu.strength_row["slider"].setValue(-150)
     win.channel_menu.delay_row["slider"].setValue(21)
+    win.channel_menu.loss_row["slider"].setValue(43)
     win.slider_noise["slider"].setValue(29)
     win.slider_jitter["slider"].setValue(17)
     win.crosstalk_menu.combo.setCurrentIndex(1)
@@ -169,6 +170,17 @@ def test_loading_defaults_undoes_every_change(make_window, tmp_path):
     assert win.channel_menu._custom_channel is None and win.channel_menu._s21_channel is None
 
 
+def test_a_lossy_line_can_be_saved_and_loaded(make_window, tmp_path):
+    source, target = make_window(), make_window()
+    for menu, steps in ((source.channel_menu, 21), (source.pam4_channel_menu, 57)):
+        menu.combo.setCurrentText(LOSSY_LINE)
+        menu.loss_row["slider"].setValue(steps)
+    source.save_settings(str(tmp_path / "line.json"))
+    target.load_settings(str(tmp_path / "line.json"))
+    _assert_same(_shown(source), _shown(target))
+    assert (target.channel_menu.loss_db, target.pam4_channel_menu.loss_db) == (10.5, 28.5)
+
+
 @pytest.mark.parametrize("combo, control", [
     ("preset_combo", "NRZ"), ("gen6_preset_combo", "PAM4"), ("pattern_combo", "pattern"), ("rx_view_combo", "view"),
     ("pam4_rx_view_combo", "PAM4 view"),
@@ -196,7 +208,7 @@ def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
         for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle, win.slider_dfe1,
                     win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
                     win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe,
-                    win.channel_menu.strength_row, win.channel_menu.delay_row):
+                    win.channel_menu.strength_row, win.channel_menu.delay_row, win.channel_menu.loss_row):
             row["slider"].setValue(getattr(row["slider"], value)())
         saved = collect_settings(win)
         win.save_settings(path)
@@ -252,6 +264,16 @@ def test_version_8_file_has_three_pam4_taps(win, tmp_path):
     assert win.pam4_dfe_taps_current == [-0.09, 0.04, -0.001] and win.pam4_tap_count_combo.currentIndex() == 0
     assert win.pam4_crosstalk_menu.state() == ("far_end", 0.02) and win.pam4_t_center_phase == 29
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3767187207974314, abs=1e-9)
+
+
+def test_version_9_file_has_no_line_loss(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v9.json"))
+    assert (win.channel_menu.model, win.channel_menu.strength, win.channel_menu.loss_db) == (REFLECTION, -0.12, 15.0)
+    assert len(win.pam4_dfe_taps_current) == 16
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.6809549168290007, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.4946507387702559, abs=1e-9)
 
 
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
@@ -380,7 +402,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=10), "newer version"),
+    "newer version": (_set("version", value=11), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -406,6 +428,7 @@ BAD_CHANGES = {
     "PAM4 view": (_set("pam4", "rx_view", value="FFE"), "pam4.rx_view"),
     "PAM4 CTLE": (_set("pam4", "ctle_boost", value=-0.1), "pam4.ctle_boost"),
     "PAM4 DFE": (_set("pam4", "dfe_taps", value=[0, -0.6, 0]), r"pam4.dfe_taps\[1\]"),
+    "line loss": (_set("pam4", "channel", "line_loss_db", value=41), "pam4.channel.line_loss_db"),
     "crosstalk": (_set("nrz", "crosstalk", value="FEXT"), "nrz.crosstalk must be one of"),
     "crosstalk strength": (_set("pam4", "crosstalk_strength", value=0.11), "pam4.crosstalk_strength"),
     "PAM4 missing": (lambda data: data["pam4"].pop("dfe_taps"), "pam4.dfe_taps is missing"),
