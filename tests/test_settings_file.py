@@ -10,7 +10,7 @@ import pytest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOSSY_LINE, NRZ_RATES, REFLECTION, TOUCHSTONE
+from pcie_eq.gui.channel_menu import CUSTOM, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, NRZ_RATES, REFLECTION, TOUCHSTONE
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.impulse_csv import MAX_SAMPLES
@@ -172,13 +172,17 @@ def test_loading_defaults_undoes_every_change(make_window, tmp_path):
 
 def test_a_lossy_line_can_be_saved_and_loaded(make_window, tmp_path):
     source, target = make_window(), make_window()
-    for menu, steps in ((source.channel_menu, 21), (source.pam4_channel_menu, 57)):
-        menu.combo.setCurrentText(LOSSY_LINE)
+    for menu, model, steps in (
+        (source.channel_menu, LOSSY_LINE, 21), (source.pam4_channel_menu, LINE_REFLECTION, 57),
+    ):
+        menu.combo.setCurrentText(model)
         menu.loss_row["slider"].setValue(steps)
+        menu.delay_row["slider"].setValue(steps)
     source.save_settings(str(tmp_path / "line.json"))
     target.load_settings(str(tmp_path / "line.json"))
     _assert_same(_shown(source), _shown(target))
     assert (target.channel_menu.loss_db, target.pam4_channel_menu.loss_db) == (10.5, 28.5)
+    assert (target.channel_menu.model, target.pam4_channel_menu.model) == (LOSSY_LINE, LINE_REFLECTION)
 
 
 @pytest.mark.parametrize("combo, control", [
@@ -274,6 +278,16 @@ def test_version_9_file_has_no_line_loss(win, tmp_path):
     assert len(win.pam4_dfe_taps_current) == 16
     assert win.eye_metrics["eye_height"] == pytest.approx(0.6809549168290007, abs=1e-9)
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.4946507387702559, abs=1e-9)
+
+
+def test_version_10_file_has_the_same_settings(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v10.json"))
+    assert (win.channel_menu.model, win.channel_menu.loss_db) == (LOSSY_LINE, 12.5)
+    assert (win.pam4_channel_menu.model, win.pam4_channel_menu.loss_db) == (REFLECTION, 20.5)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.049252282170183084, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.48819241378655, abs=1e-9)
 
 
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
@@ -402,7 +416,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=11), "newer version"),
+    "newer version": (_set("version", value=12), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),

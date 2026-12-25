@@ -14,7 +14,9 @@ from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.crosstalk import NEAR_END, Crosstalk
 from pcie_eq.eq_search import ctle_choices
 from pcie_eq.gui import sweep_window
-from pcie_eq.gui.channel_menu import LOSSLESS, LOSSY_LINE, REFLECTION, build_reflection_channel
+from pcie_eq.gui.channel_menu import (
+    LINE_REFLECTION, LOSSLESS, LOSSY_LINE, REFLECTION, build_line_reflection_channel, build_reflection_channel,
+)
 from pcie_eq.lossy_line import build_lossy_line
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
@@ -374,6 +376,16 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
     assert window.summary.text().endswith("Current value: 28.5 dB")
     _wait(window)
     assert len(calls) == count + 1
+    # The reflection stays the same at every loss.
+    menu.combo.setCurrentText(LINE_REFLECTION)
+    menu.strength_row["slider"].setValue(-100)
+    menu.delay_row["slider"].setValue(20)
+    _wait(window)
+    sweep = calls[-1][0]
+    assert [config.channel for config in sweep.configs] == [
+        build_line_reflection_channel(loss, -0.1, 160) for loss in sweep.values
+    ]
+    assert window.summary.text().endswith("Current value: 28.5 dB")
     menu.combo.setCurrentText(LOSSLESS)
     _wait(window)
     assert "The channel is not a lossy line." in window.summary.text()

@@ -9,7 +9,8 @@ from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 from main import PCIeTxEqSimulator
 from pcie_eq.channel_config import apply_channel
 from pcie_eq.gui.channel_menu import (
-    CUSTOM, LOSSLESS, LOSSY_LINE, LOWPASS, REFLECTION, TOUCHSTONE, build_reflection_channel,
+    CUSTOM, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, LOWPASS, REFLECTION, TOUCHSTONE, build_line_reflection_channel,
+    build_reflection_channel,
 )
 from pcie_eq.gui.constants import PLOT_BITS, SPB
 from pcie_eq.lossy_line import build_lossy_line
@@ -118,6 +119,41 @@ def test_lossy_line_uses_its_loss_and_disables_alpha(tab):
     assert (tab.menu.model, tab.menu.loss_db) == (LOWPASS, 15.0)
 
 
+def test_line_with_reflection_adds_a_delayed_copy(tab):
+    tab.menu.combo.setCurrentText(LOSSY_LINE)
+    line, eye = tab.wave(tab.ch), tab.eye()
+    tab.menu.combo.setCurrentText(LINE_REFLECTION)
+    assert not tab.menu.line_row.isHidden() and not tab.menu.reflection_rows.isHidden()
+    assert not tab.alpha["slider"].isEnabled()
+    assert tab.status[1].text() == "15.0 dB, +0.200 @ 3.00 UI"
+    assert tab.menu.full_description(0.08) == (
+        "Lossy Line + Reflection, 15.0 dB at the Nyquist frequency, strength +0.200, delay 3.000 UI"
+    )
+    assert tab.eye() < eye
+    tab.menu.strength_row["slider"].setValue(-300)
+    tab.menu.delay_row["slider"].setValue(22)
+    delay, shown = round(5.5 * SPB), slice(WARMUP, VIEW - 2 * SPB)
+    direct = apply_channel(tab.wave(tab.tx), build_lossy_line(15.0)).values
+    np.testing.assert_allclose(direct[shown], line[shown], rtol=0, atol=1e-12)
+    echo = direct[WARMUP - delay:VIEW - 2 * SPB - delay]
+    np.testing.assert_allclose(tab.wave(tab.ch)[shown], direct[shown] - 0.3 * echo, rtol=0, atol=1e-12)
+    # Without a reflection, it is the line alone.
+    tab.menu.strength_row["slider"].setValue(0)
+    np.testing.assert_allclose(tab.wave(tab.ch), line, rtol=0, atol=1e-12)
+    tab.reset.click()
+    assert (tab.menu.model, tab.menu.strength, tab.menu.delay_ui) == (LOWPASS, 0.2, 3.0)
+
+
+def test_line_reflection_keeps_the_time_zero_and_fits_the_limits():
+    line = build_lossy_line(40.0).impulse_source
+    source = build_line_reflection_channel(40.0, 0.5, 16 * SPB).impulse_source
+    assert source.impulse_zero_index == line.impulse_zero_index
+    assert len(source.values) == len(line.values) + 16 * SPB <= 8192
+    # The echo of the shortest delay can be larger than the direct signal, which still is time zero.
+    near = build_line_reflection_channel(40.0, 0.5, SPB).impulse_source
+    assert np.argmax(near.values) > near.impulse_zero_index == line.impulse_zero_index
+
+
 def test_edit_boxes_update_the_sliders(tab):
     tab.menu.combo.setCurrentText(REFLECTION)
     for row, text, shown in ((tab.menu.strength_row, "-0.35", "-0.350"), (tab.menu.delay_row, "5.3", "5.25")):
@@ -154,7 +190,8 @@ def test_tabs_have_separate_channels(win):
     np.testing.assert_array_equal(win.pam4_ch_curve.getOriginalDataset()[1], before)
 
 
-@pytest.mark.parametrize("model, row, value", [(REFLECTION, "strength_row", 450), (LOSSY_LINE, "loss_row", 50)])
+@pytest.mark.parametrize("model, row, value", [(REFLECTION, "strength_row", 450), (LOSSY_LINE, "loss_row", 50),
+                                               (LINE_REFLECTION, "delay_row", 30)])
 def test_dragging_updates_nrz_in_real_time(win, model, row, value):
     win.channel_menu.combo.setCurrentText(model)
     slider = getattr(win.channel_menu, row)["slider"]

@@ -68,11 +68,34 @@ Both best presets with TX equalization have only preshoot. The DFE and the CTLE 
 cursor, but the DFE cannot remove what comes before it.
 
 **View > Parameter Sweep** has the setting **Line Loss**. It shows the eye from 3 to 40 dB with the present settings, and
-between which losses it closes. With **Auto CTLE**, the CTLE adapts to each loss.
+between which losses it closes. With **Auto CTLE**, the CTLE adapts to each loss. A reflection stays the same at every
+loss.
+
+## Line with a reflection
+
+The channel **Lossy Line + Reflection** adds one weaker and later copy of the received signal:
+`h[k] + strength * h[k - delay]`, with the response `h` of the line. This is the same simple echo as in the low-pass
+channel with a reflection. The echo has the loss of the line, but no extra loss for its longer way.
+
+The setting is the loss of the line alone. The echo makes the gain rise and fall with the frequency, so **View Channel**
+shows another loss at the Nyquist frequency. The echo is added without weakening the direct signal, so the gain for a
+constant level can be above 1, which a real passive channel cannot have.
+
+The DFE can cancel an echo only as far as its taps reach. This is the smallest PAM4 eye height after the DFE, with Q1,
+Auto CTLE and Auto DFE at 64 GT/s, noise 0.001, jitter 0.005 UI and an error rate of 1e-6:
+
+| Reflection | 10 dB, 3 taps | 10 dB, 16 taps | 20 dB, 3 taps | 20 dB, 16 taps |
+|---|---:|---:|---:|---:|
+| None | 0.302 | 0.316 | 0.134 | 0.156 |
+| 0.1 after 2 UI | 0.299 | 0.310 | 0.132 | 0.155 |
+| 0.1 after 5 UI | 0.180 | 0.311 | 0.080 | 0.154 |
+| 0.2 after 2 UI | 0.295 | 0.307 | 0.130 | 0.153 |
+| 0.2 after 5 UI | 0.051 | 0.307 | 0.022 | 0.154 |
+| 0.2 after 14 UI | 0.051 | 0.294 | 0.022 | 0.149 |
 
 ## What is left out
 
-- Reflections from connectors, vias and packages. The line is uniform and ends without a reflection.
+- The many reflections of real connectors, vias and packages. There is at most one, and it is the same at every frequency.
 - The conductor loss at very low frequencies, where the current fills the whole conductor.
 - Surface roughness, which adds loss at high frequencies.
 - The corner frequencies of a real dielectric. The logarithm above has none.

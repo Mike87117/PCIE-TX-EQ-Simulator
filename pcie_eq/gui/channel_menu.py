@@ -23,14 +23,16 @@ from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line
 from pcie_eq.touchstone import FULL_STOP, PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 __all__ = [
-    "LOWPASS", "LOSSLESS", "REFLECTION", "LOSSY_LINE", "CUSTOM", "TOUCHSTONE", "NRZ_RATES", "PAM4_RATES",
-    "DEFAULT_LOSS_DB", "ChannelMenu", "build_reflection_channel", "stored_s21",
+    "LOWPASS", "LOSSLESS", "REFLECTION", "LOSSY_LINE", "LINE_REFLECTION", "CUSTOM", "TOUCHSTONE", "NRZ_RATES",
+    "PAM4_RATES", "DEFAULT_LOSS_DB", "ChannelMenu", "build_line_reflection_channel", "build_reflection_channel",
+    "stored_s21",
 ]
 
 LOWPASS = "Low-pass"
 LOSSLESS = "Lossless"
 REFLECTION = "Low-pass + Reflection"
 LOSSY_LINE = "Lossy Line"
+LINE_REFLECTION = "Lossy Line + Reflection"
 CUSTOM = "Custom Impulse (CSV)"
 TOUCHSTONE = "S-parameters (.s2p, .s4p)"
 
@@ -51,15 +53,27 @@ _TAIL = 1e-6
 _MAX_LOWPASS_LENGTH = 8192
 
 
+def _with_reflection(values, strength, delay_samples, zero_index=0):
+    """Return the channel with these impulse response values, plus a copy that is weaker and arrives later."""
+    direct = np.concatenate([values, np.zeros(delay_samples)])
+    echo = np.concatenate([np.zeros(delay_samples), values])
+    source = ImpulseSourceConfig(
+        source_type="user_defined", length=None, amplitude=None, impulse_zero_index=zero_index,
+        values=tuple((direct + strength * echo).tolist()),
+    )
+    return ChannelConfig(mode="impulse_response", impulse_source=source)
+
+
 def build_reflection_channel(alpha, strength, delay_samples):
     """Low-pass response h[k] = alpha * (1 - alpha)^k plus strength * h[k - delay_samples]."""
     length = min(math.ceil(math.log(_TAIL) / math.log1p(-alpha)), _MAX_LOWPASS_LENGTH)
-    lowpass = [alpha * (1.0 - alpha) ** k for k in range(length)]
-    values = lowpass + [0.0] * delay_samples
-    for k, value in enumerate(lowpass):
-        values[k + delay_samples] += strength * value
-    source = ImpulseSourceConfig(source_type="user_defined", length=None, amplitude=None, values=tuple(values))
-    return ChannelConfig(mode="impulse_response", impulse_source=source)
+    return _with_reflection([alpha * (1.0 - alpha) ** k for k in range(length)], strength, delay_samples)
+
+
+def build_line_reflection_channel(loss_db, strength, delay_samples):
+    """Lossy line response h[k] plus strength * h[k - delay_samples]."""
+    line = build_lossy_line(loss_db, SPB).impulse_source
+    return _with_reflection(line.values, strength, delay_samples, line.impulse_zero_index)
 
 
 def stored_s21(stored):
@@ -87,7 +101,7 @@ class ChannelMenu(QWidget):
         self._title = title
 
         self.combo = QComboBox()
-        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, CUSTOM, TOUCHSTONE])
+        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE])
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
@@ -155,8 +169,8 @@ class ChannelMenu(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         layout.addLayout(combo_row)
-        layout.addWidget(self.reflection_rows)
         layout.addWidget(self.line_row)
+        layout.addWidget(self.reflection_rows)
         layout.addWidget(self.custom_row)
         layout.addWidget(self._build_s21_row())
 
@@ -233,7 +247,13 @@ class ChannelMenu(QWidget):
     @property
     def line_loss_db(self):
         """Loss of the lossy line, or None for any other channel model."""
-        return self.loss_db if self.model == LOSSY_LINE else None
+        return self.loss_db if self.model in (LOSSY_LINE, LINE_REFLECTION) else None
+
+    def line_channel(self, loss_db):
+        """Return the channel with a lossy line of this loss, and with the reflection if the model has one."""
+        if self.model == LINE_REFLECTION:
+            return build_line_reflection_channel(loss_db, self.strength, round(self.delay_ui * SPB))
+        return build_lossy_line(loss_db, SPB)
 
     def is_slider_down(self):
         return any(row["slider"].isSliderDown() for row, _ in self._slider_rows())
@@ -251,8 +271,8 @@ class ChannelMenu(QWidget):
             return ChannelConfig(mode="none")
         if self.model == REFLECTION:
             return build_reflection_channel(alpha, self.strength, round(self.delay_ui * SPB))
-        if self.model == LOSSY_LINE:
-            return build_lossy_line(self.loss_db, SPB)
+        if self.model in (LOSSY_LINE, LINE_REFLECTION):
+            return self.line_channel(self.loss_db)
         if self.model == CUSTOM:
             return self._custom_channel
         if self.model == TOUCHSTONE:
@@ -264,6 +284,8 @@ class ChannelMenu(QWidget):
             return LOSSLESS
         if self.model == REFLECTION:
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
+        if self.model == LINE_REFLECTION:
+            return f"{self.loss_db:.1f} dB, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
         if self.model == LOSSY_LINE:
             return f"Line, {self.loss_db:.1f} dB"
         if self.model == CUSTOM and self._custom_channel is not None:
@@ -274,13 +296,16 @@ class ChannelMenu(QWidget):
 
     def full_description(self, alpha):
         """Everything that decides the channel, for a report. A file is given by its name, without its folder."""
-        lowpass = f"alpha {alpha:.3f}"
+        lowpass, line = f"alpha {alpha:.3f}", f"{self.loss_db:.1f} dB at the Nyquist frequency"
+        reflection = f"strength {self.strength:+.3f}, delay {self.delay_ui:.3f} UI"
         if self.model == LOSSLESS:
             return LOSSLESS
         if self.model == REFLECTION:
-            return f"{REFLECTION}, {lowpass}, strength {self.strength:+.3f}, delay {self.delay_ui:.3f} UI"
+            return f"{REFLECTION}, {lowpass}, {reflection}"
         if self.model == LOSSY_LINE:
-            return f"{LOSSY_LINE}, {self.loss_db:.1f} dB at the Nyquist frequency"
+            return f"{LOSSY_LINE}, {line}"
+        if self.model == LINE_REFLECTION:
+            return f"{LINE_REFLECTION}, {line}, {reflection}"
         if self.model in (CUSTOM, TOUCHSTONE):
             if self.channel_config(alpha) is None:
                 return f"{self.model} without a file, so {LOWPASS}, {lowpass}"
@@ -489,15 +514,15 @@ class ChannelMenu(QWidget):
         self.strength_row["edit"].show_value(f"{self.strength:.3f}")
         self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
         self.loss_row["edit"].show_value(f"{self.loss_db:.1f}")
-        self.reflection_rows.setVisible(self.model == REFLECTION)
-        self.line_row.setVisible(self.model == LOSSY_LINE)
+        self.reflection_rows.setVisible(self.model in (REFLECTION, LINE_REFLECTION))
+        self.line_row.setVisible(self.line_loss_db is not None)
         self.custom_row.setVisible(self.model == CUSTOM)
         self.s21_row.setVisible(self.model == TOUCHSTONE)
         # A file model without a file still uses the low-pass channel.
         has_file = (self.model == CUSTOM and self._custom_channel is not None) or (
             self.model == TOUCHSTONE and self._s21_channel is not None
         )
-        uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE) and not has_file
+        uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE, LINE_REFLECTION) and not has_file
         for name in ("slider", "edit"):
             self._alpha_row[name].setEnabled(uses_alpha)
 
