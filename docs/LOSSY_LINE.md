@@ -93,11 +93,32 @@ minute. These are the eye heights with the noise, the jitter and the DFE of the 
   both tabs, set the loss at 32 GT/s and at 64 GT/s to the same value.
 - Compare Data Rates takes the noise, the jitter, the crosstalk and the number of DFE taps from the NRZ tab for NRZ, and
   from the PAM4 tab for 64 GT/s. The window lists them.
-- The noise stays the same in volts. In a real receiver, the larger bandwidth of a higher data rate lets more noise
-  through, so the high rates look better here than they are.
-- The jitter stays the same in UI, unless **Keep Jitter in Time** is on, see below.
+- The noise stays the same in volts and the jitter in UI, unless **Keep Noise Density** and **Keep Jitter in Time** are on,
+  see below. Without them, the higher rates look better than they are.
+- The crosstalk stays the same at every rate. Between real lines it grows with the frequency.
 - After 256 UI the response is cut off. Above about 70 dB this removes more than a tenth of the gain for a constant level,
   but the eye is closed long before.
+
+### Noise density
+
+The noise of this program is white: it is spread evenly up to half of the sample rate, which is 32 samples per UI. A
+receiver for twice the symbol rate therefore has twice the bandwidth, and at the same density `sqrt(2)` times the noise.
+With **Keep Noise Density** in Compare Data Rates, the setting of a tab belongs to the data rate that is selected in this
+tab, and the noise at another rate is `noise * sqrt(symbol rate / symbol rate of the tab)`. A test checks that the
+simulated noise then has the same density in each part of the spectrum. The window also shows the density, with the full
+transmitter level as 1 V: noise of 0.005 at 16 GT/s is 9.9 nV/sqrt(Hz).
+
+These are the NRZ eye heights with a jitter of 0.005 UI at every rate, for the line with 15 dB at 16 GT/s:
+
+| Noise at 16 GT/s | 8 GT/s, same noise | 8 GT/s, same density | 16 GT/s | 32 GT/s, same noise | 32 GT/s, same density |
+|---:|---:|---:|---:|---:|---:|
+| 0.005 | 0.678 V | 0.681 V | 0.483 V | 0.246 V | 0.244 V |
+| 0.010 | 0.672 V | 0.676 V | 0.476 V | 0.239 V | 0.229 V |
+| 0.020 | 0.649 V | 0.664 V | 0.454 V | 0.215 V | 0.192 V |
+| 0.040 | 0.590 V | 0.625 V | 0.393 V | 0.159 V | 0.105 V |
+
+Little noise hardly matters here. The loss of the line and the jitter in time change the eye much more. A real receiver
+can have another noise density at every rate, because it is another design.
 
 ### Jitter in time
 

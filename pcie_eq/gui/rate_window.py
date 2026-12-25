@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from math import sqrt
 
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor
@@ -14,6 +15,7 @@ from pcie_eq.crosstalk import NEAR_END
 from pcie_eq.eq_search import search_equalization, search_key
 from pcie_eq.gui.background_job import BackgroundJob
 from pcie_eq.gui.channel_menu import NRZ_RATES, PAM4_RATES
+from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB
 from pcie_eq.gui.preset_table import BEST_COLOR, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
@@ -28,13 +30,15 @@ __all__ = ["RateWindow"]
 # A search needs seconds. It must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="data-rates")
 CLOSED_COLOR = QColor(250, 218, 218)
-HEADERS = ["Data Rate", "Line Loss (dB)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye"]
+HEADERS = [
+    "Data Rate", "Line Loss (dB)", "Noise (RMS)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye",
+]
 NOTE = (
     "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the best Adc "
     "of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after the DFE. "
     "Other data rates have no reference CTLE here.\n"
     "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do not change "
-    "with the data rate, except the jitter with Keep Jitter in Time.\n"
+    "with the data rate, except the noise with Keep Noise Density and the jitter with Keep Jitter in Time.\n"
     "Calculated for endless random data. This is a teaching model and not a compliance result."
 )
 
@@ -59,14 +63,20 @@ def _picoseconds(jitter_rms, symbol_rate):
     return f"{jitter_rms / symbol_rate * 1e12:.3f} ps"
 
 
-def _describe_tab(config, menu):
+def _noise_density(noise_rms, symbol_rate):
+    """The noise is spread evenly up to half of the sample rate. The full transmitter level counts as 1 V."""
+    return f"{noise_rms / sqrt(symbol_rate * SPB / 2) * 1e9:.1f} nV/sqrt(Hz)"
+
+
+def _describe_tab(name, config, menu):
     crosstalk = "no crosstalk"
     if config.crosstalk is not None:
         kind = "near-end" if config.crosstalk.kind == NEAR_END else "far-end"
         crosstalk = f"{kind} crosstalk {config.crosstalk.strength:.3f}"
     return (
-        f"noise {config.noise_rms:.3f}, jitter {config.jitter_rms:.3f} UI "
-        f"({_picoseconds(config.jitter_rms, menu.symbol_rate)} at {menu.rate}), {crosstalk}, {len(config.dfe_taps)} DFE taps"
+        f"{name} tab at {menu.rate}: noise {config.noise_rms:.3f} ({_noise_density(config.noise_rms, menu.symbol_rate)}), "
+        f"jitter {config.jitter_rms:.3f} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {crosstalk}, "
+        f"{len(config.dfe_taps)} DFE taps"
     )
 
 
@@ -87,7 +97,7 @@ class RateWindow(QDialog):
         self._tab_name, self._is_pam4, self._channel_menus = tab_name, is_pam4, channel_menus
         self._nrz_config, self._pam4_config = nrz_config, pam4_config
         self._cases = []
-        # The key of the settings and the result, for each data rate with and without the jitter kept in time.
+        # The key of the settings and the result, for each data rate with each choice of the two options.
         self._found = {}
         self._waiting, self._started = [], 0
         self._search = self._searched = None
@@ -99,6 +109,14 @@ class RateWindow(QDialog):
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
         top.addWidget(self.start_button, 0, Qt.AlignTop)
+        self.noise_box = QCheckBox("Keep Noise Density")
+        self.noise_box.setToolTip(
+            "On: the noise of each tab keeps its density, so a receiver with a higher data rate and a larger\n"
+            "bandwidth gets more of it: 1.41 times the noise at twice the rate.\n"
+            "The setting of a tab belongs to the data rate that is selected there.\n"
+            "Off: the noise is the same at every rate."
+        )
+        self.noise_box.toggled.connect(self.start)
         self.jitter_box = QCheckBox("Keep Jitter in Time")
         self.jitter_box.setToolTip(
             "On: the jitter of each tab keeps its time in ps, so it is a larger part of a UI at a higher rate.\n"
@@ -106,6 +124,10 @@ class RateWindow(QDialog):
             "Off: the jitter is the same part of a UI at every rate."
         )
         self.jitter_box.toggled.connect(self.start)
+        options = QHBoxLayout()
+        options.addWidget(self.noise_box)
+        options.addWidget(self.jitter_box)
+        options.addStretch()
         self.progress = QProgressBar()
         policy = self.progress.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
@@ -125,7 +147,7 @@ class RateWindow(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(top)
-        layout.addWidget(self.jitter_box)
+        layout.addLayout(options)
         layout.addWidget(self.progress)
         layout.addWidget(self.table)
         layout.addWidget(self.settings_label)
@@ -183,10 +205,11 @@ class RateWindow(QDialog):
                 if rate not in REFERENCE_CTLE_RATES:
                     continue
                 loss_db, channel = line.line_at(symbol_rate)
-                ratio = symbol_rate / menu.symbol_rate if self.jitter_box.isChecked() else 1.0
+                ratio = symbol_rate / menu.symbol_rate
                 at_rate = replace(
                     config, channel=channel, reference_ctle=ReferenceCtle(rate, DEFAULT_ADC_DB),
-                    jitter_rms=config.jitter_rms * ratio,
+                    noise_rms=config.noise_rms * (sqrt(ratio) if self.noise_box.isChecked() else 1.0),
+                    jitter_rms=config.jitter_rms * (ratio if self.jitter_box.isChecked() else 1.0),
                 )
                 target = DEFAULT_TARGET[name]
                 cases.append(_Case(rate, loss_db, at_rate, symbol_rate, target, search_key(at_rate, target)))
@@ -198,11 +221,8 @@ class RateWindow(QDialog):
 
     def _result(self, case):
         """Return the best setting, or None if there is none for the present settings."""
-        for in_time in (False, True):
-            key, found = self._found.get((case.rate, in_time), (None, None))
-            if key == case.key:
-                return found
-        return None
+        results = (stored for (rate, *_), stored in self._found.items() if rate == case.rate)
+        return next((found for key, found in results if key == case.key), None)
 
     def _is_missing(self, case):
         return not case.is_too_much_jitter and self._result(case) is None
@@ -244,7 +264,7 @@ class RateWindow(QDialog):
             self._draw()
             self.summary.setText(f"{self._searched.rate}: {type(error).__name__}: {error}")
             return
-        slot = self._searched.rate, self.jitter_box.isChecked()
+        slot = self._searched.rate, self.noise_box.isChecked(), self.jitter_box.isChecked()
         self._found[slot] = self._searched.key, search.future.result()
         self._start_next()
         self._draw()
@@ -255,8 +275,9 @@ class RateWindow(QDialog):
         self.table.setRowCount(len(self._cases))
         for row, case in enumerate(self._cases):
             found = self._result(case)
-            jitter = case.config.jitter_rms
+            noise, jitter = case.config.noise_rms, case.config.jitter_rms
             texts, tip, color = [case.rate, f"{case.loss_db:.1f}"], "", None
+            texts.append(f"{noise:.4f}" if noise > 0.0 else "none")
             texts.append(f"{jitter:.4f} UI = {_picoseconds(jitter, case.symbol_rate)}" if jitter > 0.0 else "none")
             if case.is_too_much_jitter:
                 texts += ["-", "-", "closed", "closed", f"Closed at {_target_name(case.target)}"]
@@ -282,9 +303,7 @@ class RateWindow(QDialog):
         self.start_button.setEnabled(bool(self._cases) and not self.is_busy())
         self.summary.setText("\n".join(self._describe()))
         tabs = self._tabs() if self._cases else ()
-        self.settings_label.setText("\n".join(
-            f"{name} tab: {_describe_tab(config, menu)}" for name, config, menu in tabs
-        ))
+        self.settings_label.setText("\n".join(_describe_tab(*tab) for tab in tabs))
 
     def _describe(self):
         if not self._cases:
