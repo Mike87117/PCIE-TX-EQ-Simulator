@@ -42,8 +42,12 @@ the short simulation, because rare noise and jitter count here.
   the receiver settings of the main window are used for all values. They fit one value best and make the others look worse.
 - The curve can have small steps, because the sampling phase has steps of 1/32 UI.
 - The sweep of the CTLE is measured after the CTLE at the earliest.
-- The line loss is available with the Lossy Line channel. The preset and the CTLE stay the same at every loss, so the
-  curve shows how much loss the present settings can stand, not the most that is possible.
+- With **Auto CTLE**, every value also gets the CTLE setting with the largest height at the target error rate, from the
+  same settings that **Find Best Equalization** tries. This differs from the **Auto** button of the reference CTLE,
+  which uses one short simulation. In 36 cases with lossy lines, the choice by the statistical eye was never worse, and
+  at a loss of 30 dB it was better by up to 0.022 V.
+- The line loss is available with the Lossy Line channel. The preset stays the same at every loss, and so does the CTLE
+  without Auto CTLE. The curve then shows how much loss the present settings can stand, not the most that is possible.
 - The noise reaches to 0.1 and not to the 0.2 of the main window, because the eye is almost always closed before that.
 
 **View > TX Tap Map** calculates the height for C-1 and C+1 in steps of 0.02, up to the limits of the sliders:

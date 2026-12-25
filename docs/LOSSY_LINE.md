@@ -68,7 +68,7 @@ Both best presets with TX equalization have only preshoot. The DFE and the CTLE 
 cursor, but the DFE cannot remove what comes before it.
 
 **View > Parameter Sweep** has the setting **Line Loss**. It shows the eye from 3 to 40 dB with the present settings, and
-between which losses it closes.
+between which losses it closes. With **Auto CTLE**, the CTLE adapts to each loss.
 
 ## What is left out
 

@@ -52,6 +52,11 @@ class SmallestOpening:
     width_ui: float
     error_rate: float
 
+    @property
+    def rank(self):
+        """Lower is better. Closed eyes all have no height, so their error rates decide."""
+        return -self.height, self.error_rate
+
 
 def statistical_config(tuned, stage, phase):
     """

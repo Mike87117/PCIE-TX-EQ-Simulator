@@ -43,8 +43,7 @@ def search_key(config, target):
 
 
 def _rank(found):
-    # Closed eyes all have no height, so their error rates decide.
-    return -found.opening.height, found.opening.error_rate
+    return found.opening.rank
 
 
 def search_equalization(config, target, report=lambda done, total: None):

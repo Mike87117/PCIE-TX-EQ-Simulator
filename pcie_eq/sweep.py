@@ -5,17 +5,19 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from pcie_eq.auto_tune import auto_receiver
+from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.crosstalk import MAX_STRENGTH
+from pcie_eq.eq_search import ctle_choices
 from pcie_eq.impairments import MAX_JITTER_RMS_UI
 from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line
 from pcie_eq.models import NrzSimulationConfig
-from pcie_eq.preset_compare import smallest_opening
+from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.reference_ctle import adc_steps
 from pcie_eq.statistical_eye import calculate_statistical_eye
 
 __all__ = [
-    "ALPHA", "CROSSTALK", "CTLE", "JITTER", "LINE_LOSS", "NOISE", "SWEEPS", "Sweep", "calculate_sweep", "make_sweep",
-    "sweep_key",
+    "ALPHA", "CROSSTALK", "CTLE", "JITTER", "LINE_LOSS", "NOISE", "SWEEPS", "Sweep", "SweepPoint", "calculate_sweep",
+    "make_sweep", "sweep_key",
 ]
 
 CTLE, ALPHA, LINE_LOSS, NOISE, JITTER, CROSSTALK = SWEEPS = (
@@ -40,6 +42,13 @@ class Sweep:
     values: tuple[float, ...]
     current: float
     configs: tuple
+
+
+@dataclass(frozen=True)
+class SweepPoint:
+    """The smallest eye at one value. ctle is the automatically chosen Adc or boost, or None if it was not chosen."""
+    opening: SmallestOpening
+    ctle: float | None = None
 
 
 def make_sweep(setting, config, channel_at, line_loss_db=None):
@@ -82,7 +91,7 @@ def make_sweep(setting, config, channel_at, line_loss_db=None):
     return Sweep(values, current, tuple(replace(config, **change) for change in changes))
 
 
-def sweep_key(sweep, stage, is_automatic):
+def sweep_key(sweep, stage, is_automatic, is_auto_ctle=False):
     """Return a value that is equal for all sweeps with the same results. The current value does not count."""
     config = sweep.configs[0]
     unused = {}
@@ -91,23 +100,47 @@ def sweep_key(sweep, stage, is_automatic):
         unused["dfe_taps"] = (0.0,) * len(config.dfe_taps) if stage == "DFE" else ()
     if is_automatic and isinstance(config, NrzSimulationConfig):
         unused["sampling_phase"] = 0
-    return replace(config, symbols=tuple(config.symbols), **unused), sweep.values, stage, is_automatic
+    if is_auto_ctle:
+        config = ctle_choices(config)[0]
+    return replace(config, symbols=tuple(config.symbols), **unused), sweep.values, stage, is_automatic, is_auto_ctle
 
 
-def calculate_sweep(sweep, stage, is_automatic, targets, report=lambda done, total: None):
+def _ctle_setting(config):
+    return config.ctle_gain if config.reference_ctle is None else config.reference_ctle.adc_db
+
+
+def calculate_sweep(sweep, stage, is_automatic, targets, report=lambda done, total: None, is_auto_ctle=False):
     """
-    Return the smallest eye at each target error rate, as {target: [opening for each value]}.
+    Return the smallest eye at each target error rate, as {target: [SweepPoint for each value]}.
 
     With is_automatic, every value gets its own automatic sampling phase, and its own DFE taps in the DFE stage.
-    PAM4 always has its own sampling phase. report(done, total) is called between the values. An exception from
-    it ends the calculation.
+    PAM4 always has its own sampling phase. With is_auto_ctle, every value and target also gets the CTLE setting
+    with the largest statistical eye height after the CTLE or the DFE.
+
+    report(done, total) is called between the steps. An exception from it ends the calculation.
     """
-    openings = {target: [] for target in targets}
-    for done, config in enumerate(sweep.configs):
-        report(done, len(sweep.configs))
-        if is_automatic:
-            config = auto_receiver(config, stage)
-        eye = calculate_statistical_eye(config, stage)
-        for target, found in openings.items():
-            found.append(smallest_opening(eye, target))
-    return openings
+    points = {target: [] for target in targets}
+    choices = [ctle_choices(config) if is_auto_ctle else [config] for config in sweep.configs]
+    done, total = 0, sum(map(len, choices))
+    for tried in choices:
+        # The channel is the same for every CTLE setting.
+        response = measure_config_channel(tried[0]) if is_automatic and stage == "DFE" else None
+        found = []
+        for config in tried:
+            report(done, total)
+            done += 1
+            if is_automatic:
+                config = auto_receiver(config, stage, response)
+            # The height decides, and needs only the sampling point.
+            found.append((config, calculate_statistical_eye(config, stage, only_sampling_point=is_auto_ctle)))
+        eyes = {}
+        for target, target_points in points.items():
+            best, eye = min(found, key=lambda item: smallest_opening(item[1], target).rank)
+            ctle = None
+            if is_auto_ctle:
+                ctle = _ctle_setting(best)
+                if ctle not in eyes:
+                    eyes[ctle] = calculate_statistical_eye(best, stage)
+                eye = eyes[ctle]
+            target_points.append(SweepPoint(smallest_opening(eye, target), ctle))
+    return points
