@@ -12,6 +12,19 @@ from pcie_eq.gui import settings_file
 _APPLICATION = QApplication.instance() or QApplication(sys.argv[:1])
 
 
+def pytest_collection_modifyitems(items):
+    """
+    Start the slow tests of the guide early. With pytest-xdist, the other processes would wait for them at the end.
+
+    They are far apart, because every process begins with a block of neighboring tests.
+    """
+    slow = [item for item in items if item.path.name == "test_user_guide.py" and "steps" in item.name]
+    if len(items) > 1000:
+        items[:] = [item for item in items if item not in slow]
+        for index, item in enumerate(reversed(slow)):
+            items.insert(400 * index, item)
+
+
 @pytest.fixture(autouse=True)
 def discard_unsaved_changes(monkeypatch):
     """Closing a changed window asks a question, which nobody would answer here."""
