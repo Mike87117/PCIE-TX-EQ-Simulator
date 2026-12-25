@@ -5,6 +5,7 @@ import time
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from PyQt5.QtWidgets import QApplication
 
@@ -15,7 +16,7 @@ from pcie_eq.eq_search import search_equalization
 from pcie_eq.gui import rate_window
 from pcie_eq.gui.channel_menu import LINE_REFLECTION, LOSSY_LINE, LOWPASS, build_line_reflection_channel
 from pcie_eq.gui.constants import SPB
-from pcie_eq.impairments import MAX_JITTER_RMS_UI
+from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise
 from pcie_eq.lossy_line import build_lossy_line
 from pcie_eq.preset_compare import SmallestOpening
 from pcie_eq.reference_ctle import ReferenceCtle
@@ -76,7 +77,7 @@ def test_rows_equal_a_search_at_each_rate(win, monkeypatch, tab):
     menu.combo.setCurrentText(LOSSY_LINE)
     window = _open(win, tab)
     _wait(window)
-    results = {rate: found for (rate, _), (_, found) in window._found.items()}
+    results = {rate: found for (rate, *_), (_, found) in window._found.items()}
     losses = ["9.1", "15.0", "25.6", "25.6"] if tab == 0 else ["5.6", "9.1", "15.0", "15.0"]
     assert _column(window, 0) == RATES == list(results) and _column(window, 1) == losses
 
@@ -90,7 +91,7 @@ def test_rows_equal_a_search_at_each_rate(win, monkeypatch, tab):
         win.pam4_ctle_menu.combo.setCurrentIndex(1)
         assert results["64 GT/s"] == search_equalization(win.pam4_config(), 1e-6)[0]
     row = RATES.index("64 GT/s")
-    assert _column(window, 5)[row] == f"{results['64 GT/s'].opening.height:.4f}"
+    assert _column(window, 6)[row] == f"{results['64 GT/s'].opening.height:.4f}"
 
 
 def test_the_line_is_the_same_at_every_rate(win, searched):
@@ -111,11 +112,11 @@ def test_the_line_is_the_same_at_every_rate(win, searched):
         "Line of the NRZ tab: 15.0 dB at 8 GT/s, reflection +0.200 after 3.00 UI\n"
         "The eye is open at 8 GT/s, 16 GT/s, 32 GT/s, and closed at 64 GT/s."
     )
-    assert _column(window, 2) == ["none"] * 4
-    assert _column(window, 3) == ["Preset 5"] * 3 + ["Q1"]
-    assert _column(window, 5) == ["0.2500"] * 3 + ["closed"]
-    assert _column(window, 7) == ["Open at 1e-12"] * 3 + ["Closed at 1e-6"]
-    assert window.table.item(3, 7).toolTip() == "Error rate at the sampling phase: 2.0e-03"
+    assert _column(window, 3) == ["none"] * 4
+    assert _column(window, 4) == ["Preset 5"] * 3 + ["Q1"]
+    assert _column(window, 6) == ["0.2500"] * 3 + ["closed"]
+    assert _column(window, 8) == ["Open at 1e-12"] * 3 + ["Closed at 1e-6"]
+    assert window.table.item(3, 8).toolTip() == "Error rate at the sampling phase: 2.0e-03"
 
 
 def test_each_tab_has_its_own_line(win, searched):
@@ -142,10 +143,10 @@ def test_another_channel_shows_what_to_select(win, searched):
     _wait(window)
     assert searched == [] and window.start_button.isEnabled()
     assert window.summary.text().endswith("The settings have changed. Press Calculate.")
-    assert _column(window, 1) == ["9.1", "15.0", "25.6", "25.6"] and _column(window, 5) == [""] * 4
+    assert _column(window, 1) == ["9.1", "15.0", "25.6", "25.6"] and _column(window, 6) == [""] * 4
     window.start_button.click()
     _wait(window)
-    assert len(searched) == 4 and "" not in _column(window, 5)
+    assert len(searched) == 4 and "" not in _column(window, 6)
     win.channel_menu.combo.setCurrentText(LOWPASS)
     _wait(window)
     assert window.table.rowCount() == 0 and "not a lossy line" in window.summary.text()
@@ -160,12 +161,12 @@ def test_only_changed_rows_are_calculated_again(win, searched):
     win.preset_combo.setCurrentIndex(win.preset_combo.count() - 2)
     win.on_auto_dfe()
     _wait(window)
-    assert "" not in _column(window, 5)
+    assert "" not in _column(window, 6)
     win.pam4_slider_noise["slider"].setValue(3)
     _wait(window)
-    assert [text == "" for text in _column(window, 5)] == [False, False, False, True]
+    assert [text == "" for text in _column(window, 6)] == [False, False, False, True]
     assert "Press Calculate" in window.summary.text()
-    assert "PAM4 tab: noise 0.003, jitter 0.000 UI (0.000 ps at 64 GT/s), no crosstalk, 3 DFE taps" in window.settings_label.text()
+    assert "PAM4 tab at 64 GT/s: noise 0.003 (4.2 nV/sqrt(Hz)), jitter 0.000 UI (0.000 ps), no crosstalk, 3 DFE taps" in window.settings_label.text()
     window.start_button.click()
     _wait(window)
     assert [config.noise_rms for config, _ in searched] == [0.003]
@@ -183,12 +184,12 @@ def test_jitter_can_keep_its_time(win, searched):
     window = _open(win)
     _wait(window)
     assert [config.jitter_rms for config, _ in searched] == [0.012, 0.012, 0.012, 0.008]
-    assert _column(window, 2) == [
+    assert _column(window, 3) == [
         "0.0120 UI = 1.500 ps", "0.0120 UI = 0.750 ps", "0.0120 UI = 0.375 ps", "0.0080 UI = 0.250 ps",
     ]
-    assert window.table.columnWidth(2) >= window.table.sizeHintForColumn(2) > window.table.columnWidth(3)
-    assert "NRZ tab: noise 0.000, jitter 0.012 UI (0.750 ps at 16 GT/s), no" in window.settings_label.text()
-    assert "PAM4 tab: noise 0.000, jitter 0.008 UI (0.125 ps at 128 GT/s), no" in window.settings_label.text()
+    assert window.table.columnWidth(3) >= window.table.sizeHintForColumn(3) > window.table.columnWidth(4)
+    assert "NRZ tab at 16 GT/s: noise 0.000 (0.0 nV/sqrt(Hz)), jitter 0.012 UI (0.750 ps), no" in window.settings_label.text()
+    assert "PAM4 tab at 128 GT/s: noise 0.000 (0.0 nV/sqrt(Hz)), jitter 0.008 UI (0.125 ps), no" in window.settings_label.text()
 
     searched.clear()
     window.jitter_box.click()
@@ -197,24 +198,69 @@ def test_jitter_can_keep_its_time(win, searched):
     assert [(config.reference_ctle.data_rate, config.jitter_rms) for config, _ in searched] == [
         ("8 GT/s", 0.006), ("32 GT/s", 0.024), ("64 GT/s", 0.004),
     ]
-    assert _column(window, 2) == [
+    assert _column(window, 3) == [
         "0.0060 UI = 0.750 ps", "0.0120 UI = 0.750 ps", "0.0240 UI = 0.750 ps", "0.0040 UI = 0.125 ps",
     ]
-    assert "" not in _column(window, 5)
+    assert "" not in _column(window, 6)
 
     # Both sets of results stay, so the two can be compared without waiting.
     searched.clear()
     for _ in range(2):
         window.jitter_box.click()
-        assert not window.is_busy() and searched == [] and "" not in _column(window, 5)
+        assert not window.is_busy() and searched == [] and "" not in _column(window, 6)
 
     # The same setting is another time at another data rate of the tab. The line stays the same here.
     # 32 GT/s then has the jitter that it had without the option, so its result is known already.
     win.channel_menu.keep_box.click()
     win.channel_menu.rate_combo.setCurrentText("32 GT/s")
     _wait(window)
-    assert [text == "" for text in _column(window, 5)] == [True, True, False, False]
-    assert _column(window, 2)[0] == "0.0030 UI = 0.375 ps"
+    assert [text == "" for text in _column(window, 6)] == [True, True, False, False]
+    assert _column(window, 3)[0] == "0.0030 UI = 0.375 ps"
+
+
+def test_noise_can_keep_its_density(win, searched):
+    """The setting of each tab belongs to the data rate that is selected in this tab."""
+    win.channel_menu.combo.setCurrentText(LOSSY_LINE)
+    win.slider_noise["slider"].setValue(10)
+    win.pam4_slider_noise["slider"].setValue(4)
+    win.pam4_channel_menu.rate_combo.setCurrentText("128 GT/s")
+    window = _open(win)
+    _wait(window)
+    assert _column(window, 2) == ["0.0100", "0.0100", "0.0100", "0.0040"]
+
+    searched.clear()
+    window.noise_box.click()
+    _wait(window)
+    assert [config.reference_ctle.data_rate for config, _ in searched] == ["8 GT/s", "32 GT/s", "64 GT/s"]
+    noise = [config.noise_rms for config, _ in searched]
+    assert noise == pytest.approx([0.01 * 0.5 ** 0.5, 0.01 * 2 ** 0.5, 0.004 * 0.5 ** 0.5])
+    assert _column(window, 2) == ["0.0071", "0.0100", "0.0141", "0.0028"]
+    assert "NRZ tab at 16 GT/s: noise 0.010 (19.8 nV/sqrt(Hz)), " in window.settings_label.text()
+
+    # The two options are separate, and the results of each choice stay.
+    win.slider_jitter["slider"].setValue(10)
+    for box in (window.jitter_box, window.noise_box, window.jitter_box, window.noise_box):
+        box.click()
+        _wait(window)
+    searched.clear()
+    for box in (window.jitter_box, window.noise_box, window.jitter_box, window.noise_box):
+        box.click()
+        assert not window.is_busy() and searched == [] and "" not in _column(window, 6)
+
+
+def test_noise_density_is_that_of_the_simulated_noise():
+    """In every band of the spectrum, the noise with a kept density is equally strong at two symbol rates."""
+    def density(symbol_rate, noise_rms, low, high):
+        noise = add_receiver_noise(np.zeros(2 ** 18), noise_rms)
+        sample_rate = symbol_rate * SPB
+        frequency = np.fft.rfftfreq(noise.size, 1 / sample_rate)
+        power = 2 * np.abs(np.fft.rfft(noise)) ** 2 / (sample_rate * noise.size)
+        return np.sqrt(power[(frequency > low) & (frequency < high)].mean())
+
+    for low, high in ((0, 16e9), (16e9, 64e9), (64e9, 250e9)):
+        slow, fast = density(16e9, 0.01, low, high), density(32e9, 0.01 * 2 ** 0.5, low, high)
+        assert slow == pytest.approx(fast, rel=0.03)
+        assert slow == pytest.approx(19.76e-9, rel=0.03)
 
 
 def test_too_much_jitter_is_closed_without_a_search(win, searched):
@@ -226,10 +272,10 @@ def test_too_much_jitter_is_closed_without_a_search(win, searched):
     window.jitter_box.click()
     _wait(window)
     assert [config.reference_ctle.data_rate for config, _ in searched] == ["8 GT/s"]
-    assert [window.table.item(2, column).text() for column in range(2, 8)] == [
+    assert [window.table.item(2, column).text() for column in range(3, 9)] == [
         "0.1200 UI = 3.750 ps", "-", "-", "closed", "closed", "Closed at 1e-12",
     ]
-    assert "0.1 UI" in window.table.item(2, 7).toolTip()
+    assert "0.1 UI" in window.table.item(2, 8).toolTip()
     assert window.summary.text().endswith("The eye is open at 8 GT/s, 16 GT/s, and closed at 32 GT/s, 64 GT/s.")
     # The limit itself can still be calculated.
     searched.clear()
