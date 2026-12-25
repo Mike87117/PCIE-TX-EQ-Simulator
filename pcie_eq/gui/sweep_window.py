@@ -39,6 +39,7 @@ class _Inputs:
     sweep: Sweep | None
     stage: str
     is_automatic: bool
+    is_auto_ctle: bool
     key: tuple | None
 
 
@@ -72,12 +73,19 @@ class SweepWindow(KeyedWindow):
             "Off: every value uses the phase and the taps of the main window."
         )
         self.automatic_box.toggled.connect(self.update_now)
+        self.auto_ctle_box = QCheckBox("Auto CTLE")
+        self.auto_ctle_box.setToolTip(
+            "On: every value gets its own CTLE setting, the one with the largest statistical eye height at the\n"
+            "target error rate. The eye is then measured after the CTLE or the DFE. This takes longer.\n"
+            "Off: every value uses the CTLE setting of the main window."
+        )
+        self.auto_ctle_box.toggled.connect(self.update_now)
         self.target_combo = make_target_combo(self._is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()
-        for widget in (QLabel("Setting"), self.setting_combo, self.automatic_box, QLabel("Target Error Rate"),
-                       self.target_combo, self.status):
+        for widget in (QLabel("Setting"), self.setting_combo, self.automatic_box, self.auto_ctle_box,
+                       QLabel("Target Error Rate"), self.target_combo, self.status):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
@@ -120,21 +128,26 @@ class SweepWindow(KeyedWindow):
     def _take_inputs(self):
         config, stage = self._config()
         setting, is_automatic = self.setting_combo.currentData(), self.automatic_box.isChecked()
-        if setting == CTLE and stage == "Channel":
-            stage = "CTLE"  # Before the CTLE, all values would be equal.
+        is_auto_ctle = setting != CTLE and self.auto_ctle_box.isChecked()
+        if stage == "Channel" and (setting == CTLE or is_auto_ctle):
+            stage = "CTLE"  # Before the CTLE, all its settings would be equal.
         sweep = make_sweep(setting, config, self._channel_at, self._line_loss_db())
-        key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic))
-        return _Inputs(setting, sweep, stage, is_automatic, key)
+        key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic, is_auto_ctle))
+        return _Inputs(setting, sweep, stage, is_automatic, is_auto_ctle, key)
 
     @staticmethod
     def _calculate(inputs, report):
         if inputs.sweep is None:
             return None
-        return calculate_sweep(inputs.sweep, inputs.stage, inputs.is_automatic, TARGETS.values(), report)
+        return calculate_sweep(
+            inputs.sweep, inputs.stage, inputs.is_automatic, TARGETS.values(), report, inputs.is_auto_ctle
+        )
 
     # ---------- Drawing ----------
 
     def _draw(self):
+        # The sweep of the CTLE sets it to every value.
+        self.auto_ctle_box.setEnabled(self.setting_combo.currentData() != CTLE)
         has_result = self.result is not None
         for item in (*self.lines, *self.points, *self.markers):
             item.setVisible(has_result)
@@ -146,18 +159,19 @@ class SweepWindow(KeyedWindow):
         # While other settings are being calculated, the old result keeps its own value.
         latest = self._take_inputs()
         current = (latest if latest.key == self.inputs.key else self.inputs).sweep.current
-        openings = self.result[TARGETS[self.target_combo.currentText()]]
+        found = self.result[TARGETS[self.target_combo.currentText()]]
+        openings, chosen = [point.opening for point in found], [point.ctle for point in found]
         for plot, line, points, marker, values in zip(
             self.plots, self.lines, self.points, self.markers,
             ([opening.height for opening in openings], [opening.width_ui for opening in openings]),
         ):
             line.setData(sweep.values, values)
-            points.setData(sweep.values, values)
+            points.setData(sweep.values, values, data=chosen)
             marker.setValue(current)
             plot.setLabel("bottom", self._axis())
             plot.setXRange(sweep.values[0], sweep.values[-1], padding=0.02)
             plot.setYRange(0.0, max(*values, 0.1) * 1.1, padding=0)
-        self.summary.setText(self._describe(sweep, openings, current))
+        self.summary.setText(self._describe(sweep, openings, chosen, current))
 
     def _axis(self):
         if self.inputs.setting != CTLE:
@@ -168,11 +182,14 @@ class SweepWindow(KeyedWindow):
         return self.inputs.sweep.configs[0].reference_ctle is None
 
     def _format(self, value):
-        if self.inputs.setting == LINE_LOSS:
-            return f"{value:.1f} dB"
-        return f"{value:.3f}" if self.inputs.setting != CTLE or self._is_boost() else f"{value:.0f} dB"
+        if self.inputs.setting == CTLE:
+            return self._format_ctle(value)
+        return f"{value:.1f} dB" if self.inputs.setting == LINE_LOSS else f"{value:.3f}"
 
-    def _describe(self, sweep, openings, current):
+    def _format_ctle(self, value):
+        return f"{value:.3f}" if self._is_boost() else f"{value:.0f} dB"
+
+    def _describe(self, sweep, openings, chosen, current):
         target = self.target_combo.currentText()
         lines = [f"Measured after: {self.inputs.stage}, at an error rate of {target}"]
         heights = np.array([opening.height for opening in openings])
@@ -188,9 +205,18 @@ class SweepWindow(KeyedWindow):
             verb = "closes" if heights[index] > 0.0 else "opens"
             first, second = (self._format(sweep.values[index + step]) for step in (0, 1))
             lines.append(f"The eye {verb} between {first} and {second}.")
+        used = [setting for setting, height in zip(chosen, heights) if setting is not None and height > 0.0]
+        if used:
+            name = "boost" if self._is_boost() else "Adc"
+            lowest, highest = (self._format_ctle(limit(used)) for limit in (min, max))
+            settings = highest if lowest == highest else f"{lowest} to {highest}"
+            lines.append(f"Auto CTLE: {name} {settings} where the eye is open. Point at a value to see its setting.")
         is_outside = not sweep.values[0] <= current <= sweep.values[-1]
         lines.append(f"Current value: {self._format(current)}" + (", outside the plot" if is_outside else ""))
         return "\n".join(lines)
 
     def _point_tip(self, x, y, data):
-        return f"{self._format(x)}: {y:.4f}"
+        text = f"{self._format(x)}: {y:.4f}"
+        if data is None:
+            return text
+        return f"{text}\nCTLE {'Boost' if self._is_boost() else 'Adc'}: {self._format_ctle(data)}"

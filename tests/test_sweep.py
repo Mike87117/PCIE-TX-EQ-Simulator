@@ -12,6 +12,7 @@ from pcie_eq import sweep as sweep_module
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.crosstalk import NEAR_END, Crosstalk
+from pcie_eq.eq_search import ctle_choices
 from pcie_eq.gui import sweep_window
 from pcie_eq.gui.channel_menu import LOSSLESS, LOSSY_LINE, REFLECTION, build_reflection_channel
 from pcie_eq.lossy_line import build_lossy_line
@@ -20,7 +21,7 @@ from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.reference_ctle import ReferenceCtle
 from pcie_eq.statistical_eye import calculate_statistical_eye
 from pcie_eq.sweep import (
-    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
+    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, SweepPoint, calculate_sweep, make_sweep, sweep_key,
 )
 
 RNG = np.random.RandomState(3)
@@ -104,7 +105,39 @@ def test_every_value_has_the_statistical_eye_of_its_settings(config, stage, is_a
             tuned = replace(tuned, dfe_taps=(auto_dfe_taps if config is NRZ else auto_pam4_dfe_taps)(tuned))
         eye = calculate_statistical_eye(tuned, stage)
         for target in openings:
-            assert openings[target][index] == smallest_opening(eye, target)
+            assert openings[target][index] == SweepPoint(smallest_opening(eye, target))
+
+
+@pytest.mark.parametrize("config, stage, reference, is_automatic", [
+    (NRZ, "CTLE", None, False), (NRZ, "DFE", ReferenceCtle("16 GT/s", -6), True),
+    (PAM4, "DFE", ReferenceCtle("64 GT/s", -6), True), (PAM4, "CTLE", ReferenceCtle("64 GT/s", -6), False),
+])
+def test_auto_ctle_finds_the_best_setting_for_every_value(monkeypatch, config, stage, reference, is_automatic):
+    # Every third setting is enough, and saves time.
+    monkeypatch.setattr(sweep_module, "ctle_choices", lambda config: ctle_choices(config)[::3])
+    config, reports = replace(config, reference_ctle=reference, crosstalk=None, noise_rms=0.003), []
+    sweep = _short(make_sweep(LINE_LOSS, config, _lowpass, 15.0), [2, 16])
+    targets = (1e-4, 1e-12)
+    points = calculate_sweep(sweep, stage, is_automatic, targets, lambda *step: reports.append(step), True)
+    # A separate sweep for each setting of the CTLE.
+    choices = [ctle_choices(item)[::3] for item in sweep.configs]
+    single = [
+        calculate_sweep(replace(sweep, configs=configs), stage, is_automatic, targets) for configs in zip(*choices)
+    ]
+    assert reports == [(step, 2 * len(single)) for step in range(2 * len(single))]
+    names = [item.ctle_gain if reference is None else item.reference_ctle.adc_db for item in choices[0]]
+    for target in targets:
+        for index, point in enumerate(points[target]):
+            openings = [found[target][index].opening for found in single]
+            assert point.opening == openings[names.index(point.ctle)]
+            # The choice uses only the sampling point, which rounds a little differently.
+            assert point.opening.height >= max(opening.height for opening in openings) - 2e-4
+            if point.opening.height == 0.0:
+                assert point.opening.error_rate <= 1.02 * min(opening.error_rate for opening in openings)
+    assert points[1e-4][0].opening.height > 0.0
+    if reference is not None and is_automatic:
+        # More loss needs a stronger boost.
+        assert points[1e-4][0].ctle > points[1e-4][1].ctle
 
 
 def test_key_ignores_what_has_no_influence():
@@ -116,6 +149,15 @@ def test_key_ignores_what_has_no_influence():
     assert key(NRZ) != key(replace(NRZ, symbols=-NRZ.symbols))
     assert key(NRZ) != key(NRZ, "DFE") and key(NRZ) != key(NRZ, is_automatic=False)
     assert key(NRZ, is_automatic=False) != key(replace(NRZ, sampling_phase=9), is_automatic=False)
+    # Auto CTLE replaces the setting, but not the type or the data rate.
+    boost, line = replace(NRZ, ctle_gain=0.7), make_sweep(NOISE, NRZ, _lowpass)
+    assert key(NRZ) != key(boost) and sweep_key(line, "CTLE", True, True) != sweep_key(line, "CTLE", True, False)
+    first, second, other = (
+        sweep_key(make_sweep(NOISE, replace(NRZ, reference_ctle=ReferenceCtle(*ctle)), _lowpass), "CTLE", True, True)
+        for ctle in (("16 GT/s", -6), ("16 GT/s", -9), ("32 GT/s", -6))
+    )
+    assert sweep_key(line, "CTLE", True, True) == sweep_key(make_sweep(NOISE, boost, _lowpass), "CTLE", True, True)
+    assert first == second and first != other and first != sweep_key(line, "CTLE", True, True)
     taps = replace(NRZ, dfe_taps=[0.2, 0.0, 0.0])
     assert key(NRZ, is_automatic=False) == key(taps, is_automatic=False)
     assert key(NRZ, "DFE", False) != key(taps, "DFE", False)
@@ -124,10 +166,12 @@ def test_key_ignores_what_has_no_influence():
 
 # ---------- Window ----------
 
-def _fake_openings(sweep):
+def _fake_openings(sweep, is_auto_ctle=False):
     """Height 1 at the first value, falling to 0 at the middle of the plot."""
     middle = (sweep.values[0] + sweep.values[-1]) / 2
-    return [SmallestOpening(max(0.0, (middle - value) / (middle - sweep.values[0])), 0.5, 1e-9) for value in sweep.values]
+    heights = [max(0.0, (middle - value) / (middle - sweep.values[0])) for value in sweep.values]
+    ctle = [-6 - index // 4 for index in range(len(heights))] if is_auto_ctle else [None] * len(heights)
+    return [SweepPoint(SmallestOpening(height, 0.5, 1e-9), chosen) for height, chosen in zip(heights, ctle)]
 
 
 @pytest.fixture
@@ -135,10 +179,10 @@ def calls(monkeypatch):
     """Replace the slow calculation, and record what was calculated."""
     calls = []
 
-    def calculate(sweep, stage, is_automatic, targets, report):
-        calls.append((sweep, stage, is_automatic))
+    def calculate(sweep, stage, is_automatic, targets, report, is_auto_ctle):
+        calls.append((sweep, stage, is_automatic, is_auto_ctle))
         report(0, len(sweep.values))
-        return {target: _fake_openings(sweep) for target in targets}
+        return {target: _fake_openings(sweep, is_auto_ctle) for target in targets}
 
     monkeypatch.setattr(sweep_window, "calculate_sweep", calculate)
     return calls
@@ -254,6 +298,34 @@ def test_automatic_box(win, calls):
     assert len(calls) == count + 1 and calls[-1][0].configs[0].sampling_phase == 25
 
 
+def test_auto_ctle_box(win, calls):
+    window = _open(win)
+    # The sweep of the CTLE itself cannot choose it.
+    assert not window.auto_ctle_box.isEnabled() and not window.auto_ctle_box.isChecked()
+    _choose(window, NOISE)
+    assert window.auto_ctle_box.isEnabled() and calls[-1][1::2] == ("Channel", False)
+    assert "Auto CTLE" not in window.summary.text() and window._point_tip(0.01, 0.5, None) == "0.010: 0.5000"
+    window.auto_ctle_box.click()
+    _wait(window)
+    assert calls[-1][1::2] == ("CTLE", True)
+    assert "Auto CTLE: boost -8.000 to -6.000 where the eye is open." in window.summary.text()
+    count = len(calls)
+    win.slider_ctle["slider"].setValue(300)
+    assert not window.is_busy() and len(calls) == count
+    win.ctle_menu.combo.setCurrentIndex(1)
+    _wait(window)
+    assert len(calls) == count + 1
+    # Only the open eyes count: the first ten points.
+    assert "Auto CTLE: Adc -8 dB to -6 dB where the eye is open." in window.summary.text()
+    assert [point.data() for point in window.points[0].points()][:5] == [-6, -6, -6, -6, -7]
+    assert window._point_tip(0.01, 0.5, -7) == "0.010: 0.5000\nCTLE Adc: -7 dB"
+    _choose(window, CTLE)
+    assert not window.auto_ctle_box.isEnabled() and calls[-1][3] is False
+    assert "Auto CTLE" not in window.summary.text()
+    _choose(window, NOISE)
+    assert window.auto_ctle_box.isEnabled() and calls[-1][3] is True
+
+
 def test_settings_that_are_not_used(win, calls):
     window = _choose(_open(win), CROSSTALK)
     assert "Crosstalk is off" in window.summary.text() and not window.lines[0].isVisible()
@@ -310,7 +382,7 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
 def test_a_change_stops_the_old_calculation(win, monkeypatch):
     started, finished = [], []
 
-    def calculate(sweep, stage, is_automatic, targets, report):
+    def calculate(sweep, stage, is_automatic, targets, report, is_auto_ctle):
         started.append(sweep.configs[0].jitter_rms)
         for step in range(100 if len(started) == 1 else 1):
             report(step, 100)
