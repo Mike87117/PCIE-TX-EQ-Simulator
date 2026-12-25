@@ -100,6 +100,7 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.eq_search_window", "EqSearchWindow"),
         ("pcie_eq.gui.error_burst_window", "ErrorBurstWindow"),
         ("pcie_eq.gui.preset_table", "PresetTable"),
+        ("pcie_eq.gui.rate_window", "RateWindow"),
         ("pcie_eq.gui.settings_file", "SettingsFileMixin"),
         ("pcie_eq.gui.settings_file", "build_file_menu"),
         ("pcie_eq.gui.statistical_window", "StatisticalWindow"),
