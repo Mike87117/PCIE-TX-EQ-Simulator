@@ -17,7 +17,8 @@ from pcie_eq.tx_eq import (
     resolve_nrz_preset,
     calc_levels,
 )
-from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver, auto_reference_ctle
+from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver
+from pcie_eq.eq_search import auto_ctle
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
@@ -25,6 +26,7 @@ from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, select_ph
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_nrz_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
+from pcie_eq.statistical_eye import DEFAULT_TARGET
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.gui.constants import (
     BIT_COUNT,
@@ -481,7 +483,7 @@ class NrzControllerMixin:
             if not active:
                 return
             stage = "DFE" if self.nrz_rx_stage() == "DFE" else "CTLE"
-            tuned = auto_reference_ctle(self.nrz_config(), stage)
+            tuned = auto_ctle(self.nrz_config(), stage, DEFAULT_TARGET["NRZ"])
             self.ctle_menu.set_adc(tuned.reference_ctle.adc_db)
             self.sampling_phase_current = tuned.sampling_phase
             self.phase_hint.remember()

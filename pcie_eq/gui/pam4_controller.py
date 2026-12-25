@@ -15,7 +15,8 @@ from pcie_eq.tx_eq import (
     constrain_gen6_taps,
     calc_gen6_levels,
 )
-from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_reference_ctle, measure_config_channel
+from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
+from pcie_eq.eq_search import auto_ctle
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
@@ -27,6 +28,7 @@ from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
 from pcie_eq.pcie6_dfe import FIRST_TAP_LIMIT, PCIE6_TAPS, WEIGHTED_SUM_LIMIT, pcie6_tap_ratios
 from pcie_eq.preset_compare import compare_pam4_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
+from pcie_eq.statistical_eye import DEFAULT_TARGET
 from pcie_eq.gui.constants import (
     SPB,
     PLOT_BITS,
@@ -316,7 +318,7 @@ class Pam4ControllerMixin:
             if not active:
                 return
             stage = "DFE" if self.pam4_rx_stage() == "DFE" else "CTLE"
-            tuned = auto_reference_ctle(self.pam4_config(), stage)
+            tuned = auto_ctle(self.pam4_config(), stage, DEFAULT_TARGET["PAM4"])
             self.pam4_ctle_menu.set_adc(tuned.reference_ctle.adc_db)
             if stage == "DFE":
                 self.pam4_dfe_taps_current = tuned.dfe_taps

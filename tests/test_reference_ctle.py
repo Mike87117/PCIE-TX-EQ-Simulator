@@ -5,15 +5,18 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from pcie_eq import auto_tune
-from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_reference_ctle, auto_sampling_phase
+from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
 from pcie_eq.auto_tune import measure_config_channel
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.cursors import measure_cursors, pam4_tx_taps
-from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig, Pam4SimulationResult, Pam4StageResult
+from pcie_eq.eq_search import auto_ctle
+from pcie_eq.lossy_line import build_lossy_line
+from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
-from pcie_eq.preset_compare import compare_nrz_presets, compare_pam4_presets
+from pcie_eq.preset_compare import compare_nrz_presets, compare_pam4_presets, smallest_opening
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle, adc_steps
+from pcie_eq.statistical_eye import calculate_statistical_eye
+from pcie_eq.sweep import LINE_LOSS, calculate_sweep, make_sweep
 
 SYMBOL_RATE = {"8 GT/s": 8, "16 GT/s": 16, "32 GT/s": 32, "64 GT/s": 32}
 RNG = np.random.RandomState(5)
@@ -148,19 +151,18 @@ def test_auto_dfe_uses_the_reference_ctle():
         assert auto(config) != auto(replace(config, reference_ctle=None))
 
 
-def _eye(config, stage):
-    result = run_simulation(config)
-    if isinstance(config, Pam4SimulationConfig):
-        return result.stages[stage].eye_metrics["minimum_eye"]
-    return (result.dfe_eye_metrics if stage == "DFE" else result.ctle_eye_metrics)["eye_height"]
+def _opening(config, stage, target):
+    return smallest_opening(calculate_statistical_eye(config, stage), target)
 
 
 @pytest.mark.parametrize("stage", ["CTLE", "DFE"])
-@pytest.mark.parametrize("rate, alpha", [("16 GT/s", 0.01), ("32 GT/s", 0.015), ("64 GT/s", 0.03)])
-def test_auto_adc_is_the_best_of_all_steps(rate, alpha, stage):
-    config = _config(rate, channel_alpha=alpha, noise_rms=0.004)
-    tuned = auto_reference_ctle(config, stage)
-    eyes = {}
+@pytest.mark.parametrize("rate, channel, target", [
+    ("16 GT/s", None, 1e-12), ("32 GT/s", build_lossy_line(26.0), 1e-9), ("64 GT/s", build_lossy_line(28.0), 1e-6),
+])
+def test_auto_adc_is_the_best_of_all_steps(rate, channel, target, stage):
+    config = _config(rate, channel=channel, channel_alpha=0.01, noise_rms=0.003)
+    tuned = auto_ctle(config, stage, target)
+    openings = {}
     for adc in adc_steps(rate):
         other = replace(config, reference_ctle=ReferenceCtle(rate, adc))
         if rate != "64 GT/s":
@@ -169,31 +171,44 @@ def test_auto_adc_is_the_best_of_all_steps(rate, alpha, stage):
             other = replace(other, phase_stage=stage)
         if stage == "DFE":
             other = replace(other, dfe_taps=(auto_pam4_dfe_taps if rate == "64 GT/s" else auto_dfe_taps)(other))
-        eyes[adc] = _eye(other, stage)
-    assert _eye(tuned, stage) == max(eyes.values()) == eyes[tuned.reference_ctle.adc_db]
+        openings[adc] = _opening(other, stage, target)
+    found = _opening(tuned, stage, target)
+    assert found == openings[tuned.reference_ctle.adc_db]
+    # The choice uses only the sampling point, which rounds a little differently.
+    assert found.height >= max(opening.height for opening in openings.values()) - 2e-4
+    if found.height == 0.0:
+        assert found.error_rate <= 1.02 * min(opening.error_rate for opening in openings.values())
     # What was not tuned stays.
-    assert (tuned.channel_alpha, tuned.noise_rms, tuned.reference_ctle.data_rate) == (alpha, 0.004, rate)
+    assert (tuned.channel, tuned.noise_rms, tuned.reference_ctle.data_rate) == (channel, 0.003, rate)
     if stage == "CTLE":
         assert tuned.dfe_taps == config.dfe_taps
 
 
 def test_more_loss_needs_a_lower_adc():
     chosen = [
-        auto_reference_ctle(_config("32 GT/s", channel_alpha=alpha), "CTLE").reference_ctle.adc_db
-        for alpha in (0.08, 0.02, 0.008)
+        auto_ctle(_config("32 GT/s", channel=build_lossy_line(loss)), "DFE", 1e-12).reference_ctle.adc_db
+        for loss in (6.0, 20.0, 34.0)
     ]
     assert chosen[0] == -5 and chosen == sorted(chosen, reverse=True) and chosen[2] < -8
 
 
-def test_auto_adc_prefers_a_closed_eye_over_one_that_cannot_be_measured(monkeypatch):
-    """An eye that cannot be measured is reported as 0, which is more than the value of a closed eye."""
-    def simulate(config):
-        adc = config.reference_ctle.adc_db
-        stage = Pam4StageResult({"minimum_eye": 0.0}) if adc > -8 else Pam4StageResult({"minimum_eye": adc / 100}, (0, 0, 0))
-        return Pam4SimulationResult(stages={"CTLE": stage})
+def test_auto_adc_does_not_depend_on_the_shown_symbols():
+    """A short sequence can favor a boost that is too weak."""
+    base = _config("16 GT/s", channel=build_lossy_line(30.0), noise_rms=0.005, jitter_rms=0.005, pre_db=1.9, de_db=0.0)
+    chosen = {
+        auto_ctle(replace(base, symbols=2.0 * np.random.RandomState(seed).randint(0, 2, 512) - 1), "DFE", 1e-12)
+        .reference_ctle.adc_db for seed in range(3)
+    }
+    assert chosen == {-10}
 
-    monkeypatch.setattr(auto_tune, "run_simulation", simulate)
-    assert auto_reference_ctle(_config("64 GT/s"), "CTLE").reference_ctle.adc_db == -8
+
+def test_auto_adc_agrees_with_the_sweep():
+    config = _config("16 GT/s", channel=build_lossy_line(24.0), noise_rms=0.005, pre_db=1.9, de_db=0.0)
+    chosen = auto_ctle(config, "DFE", 1e-12).reference_ctle.adc_db
+    sweep = make_sweep(LINE_LOSS, config, lambda alpha: None, 24.0)
+    index = sweep.values.index(24.0)
+    one = replace(sweep, values=(24.0,), configs=sweep.configs[index:index + 1])
+    assert calculate_sweep(one, "DFE", True, (1e-12,), is_auto_ctle=True)[1e-12][0].ctle == chosen
 
 
 def test_preset_comparison_uses_the_reference_ctle():

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 
+from pcie_eq.auto_tune import auto_receiver
+from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.preset_compare import (
     PresetResult, SmallestOpening, compare_nrz_presets, compare_pam4_presets, preset_statistical_eye, smallest_opening,
@@ -9,7 +11,9 @@ from pcie_eq.preset_compare import (
 from pcie_eq.reference_ctle import adc_steps
 from pcie_eq.statistical_eye import calculate_statistical_eye
 
-__all__ = ["KEPT", "SIMPLIFIED_BOOSTS", "FoundSetting", "ctle_choices", "search_equalization", "search_key"]
+__all__ = [
+    "KEPT", "SIMPLIFIED_BOOSTS", "FoundSetting", "auto_ctle", "ctle_choices", "search_equalization", "search_key",
+]
 
 # Settings between these steps gain little: at most 0.01 of height in the cases that were tried.
 SIMPLIFIED_BOOSTS = tuple(step / 10 for step in range(11))
@@ -29,6 +33,23 @@ def ctle_choices(config):
         return [replace(config, ctle_gain=boost) for boost in SIMPLIFIED_BOOSTS]
     steps = adc_steps(config.reference_ctle.data_rate)
     return [replace(config, reference_ctle=replace(config.reference_ctle, adc_db=adc_db)) for adc_db in steps]
+
+
+def auto_ctle(config, stage, target):
+    """
+    Return the config with the CTLE setting that gives the largest statistical eye height at the target error rate.
+
+    The stage is "CTLE" or "DFE". Every setting gets its own automatic sampling phase, and for the DFE stage its
+    own automatic taps, and these belong to the returned config.
+    """
+    # The channel is the same for every CTLE setting.
+    response = measure_config_channel(config) if stage == "DFE" else None
+
+    def rank(tuned):
+        eye = calculate_statistical_eye(tuned, stage, only_sampling_point=True)
+        return smallest_opening(eye, target).rank
+
+    return min((auto_receiver(choice, stage, response) for choice in ctle_choices(config)), key=rank)
 
 
 def search_key(config, target):

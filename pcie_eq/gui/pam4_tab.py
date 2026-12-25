@@ -226,7 +226,9 @@ def build_pam4_tab(owner):
         )
     owner.pam4_ctle_menu = CtleMenu(owner, owner.pam4_slider_ctle, owner.pam4_channel_menu)
     owner.pam4_ctle_menu.auto_button.setToolTip(
-        "Find the Adc with the largest smallest eye, after the DFE in the DFE view and after CTLE otherwise.\n"
+        "Find the Adc with the largest statistical eye height at an error rate of 1e-6,\n"
+        "after the DFE in the DFE view and after CTLE otherwise. The smallest of the three eyes counts.\n"
+        "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
         "In the DFE view it also sets the DFE taps, because they depend on Adc.\n"
         "Press again after changing other settings."
     )

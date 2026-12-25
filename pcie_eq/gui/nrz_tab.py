@@ -255,7 +255,9 @@ def build_nrz_tab(owner):
     rx_layout.addLayout(owner.slider_phase["layout"])
     owner.ctle_menu = CtleMenu(owner, owner.slider_ctle, owner.channel_menu)
     owner.ctle_menu.auto_button.setToolTip(
-        "Find the Adc with the largest eye height, after the DFE in the DFE view and after CTLE otherwise.\n"
+        "Find the Adc with the largest statistical eye height at an error rate of 1e-12,\n"
+        "after the DFE in the DFE view and after CTLE otherwise.\n"
+        "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
         "It also sets the sampling phase, and in the DFE view the DFE taps, because both depend on Adc.\n"
         "Press again after changing other settings."
     )
