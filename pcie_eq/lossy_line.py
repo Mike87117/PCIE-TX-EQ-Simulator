@@ -39,7 +39,8 @@ def line_gain(frequency, loss_db, conductor_share=CONDUCTOR_SHARE):
     return np.exp(-nepers * (conductor_share * conductor + (1 - conductor_share) * dielectric))
 
 
-@lru_cache(maxsize=8)
+# Enough for every step of the slider. A sweep asks for the same lines again after each change.
+@lru_cache(maxsize=128)
 def build_lossy_line(loss_db, spb=32):
     """Return the channel with this loss at the Nyquist frequency. Its largest sample is time zero."""
     # The highest frequency is spb / 2 times the symbol rate, which is spb times the Nyquist frequency.

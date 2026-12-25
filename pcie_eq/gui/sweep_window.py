@@ -10,19 +10,23 @@ from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayo
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import NOTE, OPENING_TIP, TARGETS, make_target_combo
-from pcie_eq.sweep import ALPHA, CROSSTALK, CTLE, JITTER, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key
+from pcie_eq.sweep import (
+    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
+)
 
 __all__ = ["SweepWindow"]
 
 _NAMES = {
-    CTLE: "CTLE", ALPHA: "Low-pass Alpha", NOISE: "Noise", JITTER: "Jitter", CROSSTALK: "Crosstalk Strength",
+    CTLE: "CTLE", ALPHA: "Low-pass Alpha", LINE_LOSS: "Line Loss", NOISE: "Noise", JITTER: "Jitter",
+    CROSSTALK: "Crosstalk Strength",
 }
 _AXES = {
-    ALPHA: "Low-pass Alpha (smaller means more loss)", NOISE: "Noise (RMS)", JITTER: "Jitter (UI RMS)",
-    CROSSTALK: "Crosstalk Strength",
+    ALPHA: "Low-pass Alpha (smaller means more loss)", LINE_LOSS: "Line Loss at Nyquist (dB)", NOISE: "Noise (RMS)",
+    JITTER: "Jitter (UI RMS)", CROSSTALK: "Crosstalk Strength",
 }
 _MISSING = {
     ALPHA: "The selected channel model does not use Low-pass Alpha.",
+    LINE_LOSS: "The channel is not a lossy line. Choose Lossy Line as the channel model in the main window.",
     CROSSTALK: "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.",
 }
 _COLOR = (80, 170, 255)
@@ -42,12 +46,14 @@ class SweepWindow(KeyedWindow):
     """
     Follows the settings while it is open. Only the swept setting itself needs no new calculation.
 
-    inputs() returns (simulation config, stage name), and channel_at(alpha) the channel with this alpha.
+    inputs() returns (simulation config, stage name), channel_at(alpha) the channel with this alpha, and line_loss_db()
+    the loss of the lossy line, or None for any other channel.
     """
 
-    def __init__(self, main_window, title, is_pam4, inputs, channel_at):
+    def __init__(self, main_window, title, is_pam4, inputs, channel_at, line_loss_db):
         super().__init__(main_window, title)
-        self._is_pam4, self._config, self._channel_at = is_pam4, inputs, channel_at
+        self._is_pam4, self._config = is_pam4, inputs
+        self._channel_at, self._line_loss_db = channel_at, line_loss_db
 
     def _build(self):
         self.setting_combo = QComboBox()
@@ -116,7 +122,7 @@ class SweepWindow(KeyedWindow):
         setting, is_automatic = self.setting_combo.currentData(), self.automatic_box.isChecked()
         if setting == CTLE and stage == "Channel":
             stage = "CTLE"  # Before the CTLE, all values would be equal.
-        sweep = make_sweep(setting, config, self._channel_at)
+        sweep = make_sweep(setting, config, self._channel_at, self._line_loss_db())
         key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic))
         return _Inputs(setting, sweep, stage, is_automatic, key)
 
@@ -162,6 +168,8 @@ class SweepWindow(KeyedWindow):
         return self.inputs.sweep.configs[0].reference_ctle is None
 
     def _format(self, value):
+        if self.inputs.setting == LINE_LOSS:
+            return f"{value:.1f} dB"
         return f"{value:.3f}" if self.inputs.setting != CTLE or self._is_boost() else f"{value:.0f} dB"
 
     def _describe(self, sweep, openings, current):

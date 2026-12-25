@@ -13,12 +13,15 @@ from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_p
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.crosstalk import NEAR_END, Crosstalk
 from pcie_eq.gui import sweep_window
-from pcie_eq.gui.channel_menu import LOSSLESS, REFLECTION, build_reflection_channel
+from pcie_eq.gui.channel_menu import LOSSLESS, LOSSY_LINE, REFLECTION, build_reflection_channel
+from pcie_eq.lossy_line import build_lossy_line
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.reference_ctle import ReferenceCtle
 from pcie_eq.statistical_eye import calculate_statistical_eye
-from pcie_eq.sweep import ALPHA, CROSSTALK, CTLE, JITTER, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key
+from pcie_eq.sweep import (
+    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
+)
 
 RNG = np.random.RandomState(3)
 NRZ = NrzSimulationConfig(
@@ -62,6 +65,21 @@ def test_alpha_changes_the_channel_only_if_the_channel_uses_it():
     assert make_sweep(CROSSTALK, replace(NRZ, crosstalk=None), _lowpass) is None
     with pytest.raises(ValueError):
         make_sweep("gain", NRZ, _lowpass)
+
+
+def test_line_loss_changes_only_the_channel_of_a_lossy_line():
+    assert make_sweep(LINE_LOSS, NRZ, _lowpass) is None
+    config = replace(NRZ, channel=build_lossy_line(12.5))
+    sweep = make_sweep(LINE_LOSS, config, lambda alpha: config.channel, 12.5)
+    assert sweep.values == (3.0, *range(4, 41, 2)) and sweep.current == 12.5
+    for loss, changed in zip(sweep.values, sweep.configs):
+        assert changed.channel == build_lossy_line(loss)
+        assert replace(changed, channel=config.channel, symbols=None) == replace(config, symbols=None)
+    # The same results for every loss of the main window, so moving its slider needs no new calculation.
+    other = make_sweep(LINE_LOSS, replace(NRZ, channel=build_lossy_line(30.0)), _lowpass, 30.0)
+    assert sweep_key(sweep, "DFE", True) == sweep_key(other, "DFE", True)
+    # Alpha has no influence on a line.
+    assert make_sweep(ALPHA, config, lambda alpha: config.channel, 12.5) is None
 
 
 # ---------- Calculation ----------
@@ -259,6 +277,34 @@ def test_settings_that_are_not_used(win, calls):
     assert "Current value: 0.080" in window.summary.text()
     channels = [config.channel for config in calls[-1][0].configs]
     assert channels[0] == win.channel_menu.channel_config(0.01) and channels[0] != channels[1]
+
+
+@pytest.mark.parametrize("tab", [0, 1])
+def test_line_loss_needs_a_lossy_line(win, calls, tab):
+    window = _choose(_open(win, tab), LINE_LOSS)
+    menu = win.pam4_channel_menu if tab else win.channel_menu
+    assert "The channel is not a lossy line." in window.summary.text() and not window.lines[0].isVisible()
+    (win.channel_menu if tab else win.pam4_channel_menu).combo.setCurrentText(LOSSY_LINE)
+    assert "The channel is not a lossy line." in window.summary.text()
+    count = len(calls)
+    menu.combo.setCurrentText(LOSSY_LINE)
+    _wait(window)
+    assert len(calls) == count + 1 and window.lines[0].isVisible()
+    assert window.plots[0].getAxis("bottom").labelText == "Line Loss at Nyquist (dB)"
+    lines = window.summary.text().split("\n")
+    assert lines[1].startswith("Largest height: 1.0000 at 3.0 dB")
+    assert lines[2:] == ["The eye closes between 20.0 dB and 22.0 dB.", "Current value: 15.0 dB"]
+    slider = menu.loss_row["slider"]
+    slider.setSliderDown(True)
+    slider.setValue(57)
+    assert [marker.value() for marker in window.markers] == [28.5, 28.5] and not window.is_busy()
+    slider.setSliderDown(False)
+    assert window.summary.text().endswith("Current value: 28.5 dB")
+    _wait(window)
+    assert len(calls) == count + 1
+    menu.combo.setCurrentText(LOSSLESS)
+    _wait(window)
+    assert "The channel is not a lossy line." in window.summary.text()
 
 
 def test_a_change_stops_the_old_calculation(win, monkeypatch):

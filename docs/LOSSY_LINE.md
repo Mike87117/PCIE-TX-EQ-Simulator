@@ -67,6 +67,9 @@ reference CTLE, 16 DFE taps, noise 0.001, jitter 0.005 UI, error rate 1e-6.
 Both best presets with TX equalization have only preshoot. The DFE and the CTLE already remove what comes after the main
 cursor, but the DFE cannot remove what comes before it.
 
+**View > Parameter Sweep** has the setting **Line Loss**. It shows the eye from 3 to 40 dB with the present settings, and
+between which losses it closes.
+
 ## What is left out
 
 - Reflections from connectors, vias and packages. The line is uniform and ends without a reflection.
