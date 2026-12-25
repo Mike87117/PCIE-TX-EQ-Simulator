@@ -113,13 +113,11 @@ class PCIeTxEqSimulator(
         )
         self.nrz_sweep = SweepWindow(
             self, "NRZ Parameter Sweep", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
-            lambda alpha: self.channel_menu.channel_config(alpha), lambda: self.channel_menu.line_loss_db,
-            lambda loss_db: self.channel_menu.line_channel(loss_db),
+            lambda: self.channel_menu,
         )
         self.pam4_sweep = SweepWindow(
             self, "PAM4 Parameter Sweep", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
-            lambda alpha: self.pam4_channel_menu.channel_config(alpha), lambda: self.pam4_channel_menu.line_loss_db,
-            lambda loss_db: self.pam4_channel_menu.line_channel(loss_db),
+            lambda: self.pam4_channel_menu,
         )
         self.nrz_tap_map = TapMapWindow(
             self, "NRZ TX Tap Map", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),

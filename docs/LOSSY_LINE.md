@@ -23,7 +23,7 @@ gain(x) = exp(-A * (0.5 * (1 + j) * sqrt(x)  +  0.5 * (x - j * (2 / pi) * x * ln
 | Range of the setting | Contains the PCIe loss budgets: about 22 dB at 8 GT/s, 28 dB at 16 GT/s, 36 dB at 32 GT/s, and 32 dB at 64 GT/s | [2], [3] |
 
 - The setting is relative to the Nyquist frequency, so the data rate does not change this channel. It only changes the
-  PCIe reference CTLE. A real line loses more at a higher data rate.
+  PCIe reference CTLE. A real line loses more at a higher data rate, see **Keep Line** below.
 - The phases are necessary. With the loss alone, a part of the signal would arrive before it was sent.
 - The delay of the line is left out. Time zero is the largest sample of the impulse response, as for the other channels.
 - The response is calculated by an inverse Fourier transform over 4096 UI, and cut off where 0.1% of its size is left or
@@ -70,6 +70,30 @@ cursor, but the DFE cannot remove what comes before it.
 **View > Parameter Sweep** has the setting **Line Loss**. It shows the eye from 3 to 40 dB with the present settings, and
 between which losses it closes. With **Auto CTLE**, the CTLE adapts to each loss. A reflection stays the same at every
 loss.
+
+## The same line at another data rate
+
+**Keep Line** keeps the line when the data rate changes. The loss setting then belongs to the data rate at which Keep Line
+was switched on. At `r` times this symbol rate, `x` in the formula above is `r` times as large, so the loss at the new
+Nyquist frequency is `loss * (0.5 * sqrt(r) + 0.5 * r)`: 15 dB at 16 GT/s are 25.6 dB at 32 GT/s. The dielectric then has a
+larger share. A reflection keeps its time, so its delay in UI is `r` times as large.
+
+Best setting of **Find Best Equalization** for the same line at four data rates, with the noise, the jitter and the DFE of
+the table above:
+
+| Loss at 16 GT/s | 8 GT/s | 16 GT/s | 32 GT/s | 64 GT/s (PAM4) |
+|---:|---:|---:|---:|---:|
+| 10 dB | 0.916 V | 0.755 V | 0.499 V | 0.199 V |
+| 15 dB | 0.678 V | 0.483 V | 0.246 V | 0.096 V |
+| 20 dB | 0.494 V | 0.289 V | 0.127 V | 0.036 V |
+
+- 64 GT/s PAM4 has the same symbol rate as 32 GT/s NRZ, and therefore the same loss.
+- The NRZ and PAM4 tabs have separate channels. For the same line in both, set the loss at 32 GT/s and at 64 GT/s to the
+  same value.
+- The jitter stays the same in UI and the noise in volts. In a real receiver, the jitter in seconds matters, and a larger
+  bandwidth lets more noise through.
+- After 256 UI the response is cut off. Above about 70 dB this removes more than a tenth of the gain for a constant level,
+  but the eye is closed long before.
 
 ## Line with a reflection
 

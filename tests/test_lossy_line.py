@@ -6,14 +6,14 @@ import numpy as np
 import pytest
 
 from pcie_eq import lossy_line
-from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line, line_gain
+from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line, line_gain, loss_at_ratio
 from pcie_eq.touchstone import check_s21, s21_to_impulse
 
 SPB = 32
 
 
-def _response(loss_db):
-    source = build_lossy_line(loss_db).impulse_source
+def _response(loss_db, ratio=1.0):
+    source = build_lossy_line(loss_db, SPB, ratio).impulse_source
     return np.array(source.values), source.impulse_zero_index
 
 
@@ -27,6 +27,30 @@ def test_loss_follows_the_formula(loss_db):
     np.testing.assert_allclose(loss, loss_db * (np.sqrt(frequency) + frequency) / 2, atol=0.06)
     # A line does not weaken a constant level. The part of the response after 256 UI is missing.
     assert 0.92 < values.sum() < 1.0
+
+
+@pytest.mark.parametrize("loss_db, ratio, expected", [
+    (3.0, 5 / 64, 0.54), (15.0, 0.5, 9.05), (15.0, 2.0, 25.61), (40.0, 5 / 64, 7.15), (28.0, 2.0, 47.80),
+])
+def test_same_line_at_another_rate(loss_db, ratio, expected):
+    """At the same frequency in GHz, the line has the same loss at every rate."""
+    assert loss_at_ratio(loss_db, ratio) == pytest.approx(expected, abs=0.01)
+    values, zero = _response(loss_db, ratio)
+    used = np.array([0.05, 0.25, 1.0])  # Multiples of the Nyquist frequency of the rate in use.
+    turns = np.exp(-1j * np.pi * np.outer(used, np.arange(values.size)) / SPB)
+    at_set_rate = used * ratio
+    np.testing.assert_allclose(
+        -20 * np.log10(np.abs(turns @ values)), loss_db * (np.sqrt(at_set_rate) + at_set_rate) / 2, atol=0.1
+    )
+    assert values.argmax() == zero and values.min() > -1e-3 * values.max()
+
+
+def test_extreme_rates_stay_within_the_limits():
+    for loss_db in LOSS_LIMITS_DB:
+        for ratio in (5 / 64, 12.8):
+            values, zero = _response(loss_db, ratio)
+            assert np.all(np.isfinite(values)) and 0 <= zero < values.size <= 8192
+            assert 0.7 < values.sum() < 1.0
 
 
 @pytest.mark.parametrize("loss_db", [5.0, 20.0, 36.0])
@@ -84,12 +108,13 @@ def test_same_pulse_as_from_s_parameters(loss_db):
     np.testing.assert_allclose(*pulses, atol=6e-4)
 
 
-def test_a_longer_transform_changes_little(monkeypatch):
-    before, zero = _response(36.0)
+@pytest.mark.parametrize("loss_db, ratio", [(36.0, 1.0), (40.0, 4.0)])
+def test_a_longer_transform_changes_little(monkeypatch, loss_db, ratio):
+    before, zero = _response(loss_db, ratio)
     monkeypatch.setattr(lossy_line, "_PERIOD", 4 * lossy_line._PERIOD)
     build_lossy_line.cache_clear()
     try:
-        after, new_zero = _response(36.0)
+        after, new_zero = _response(loss_db, ratio)
     finally:
         build_lossy_line.cache_clear()
     first = min(zero, new_zero)

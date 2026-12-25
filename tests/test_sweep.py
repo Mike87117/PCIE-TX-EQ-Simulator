@@ -364,7 +364,9 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
     menu.combo.setCurrentText(LOSSY_LINE)
     _wait(window)
     assert len(calls) == count + 1 and window.lines[0].isVisible()
-    assert window.plots[0].getAxis("bottom").labelText == "Line Loss at Nyquist (dB)"
+    assert window.plots[0].getAxis("bottom").labelText == (
+        f"Line Loss at the Nyquist Frequency of {menu.rate} (dB)"
+    )
     lines = window.summary.text().split("\n")
     assert lines[1].startswith("Largest height: 1.0000 at 3.0 dB")
     assert lines[2:] == ["The eye closes between 20.0 dB and 22.0 dB.", "Current value: 15.0 dB"]
@@ -386,6 +388,15 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
         build_line_reflection_channel(loss, -0.1, 160) for loss in sweep.values
     ]
     assert window.summary.text().endswith("Current value: 28.5 dB")
+    # A kept line is swept at the selected rate, but its loss belongs to the first rate.
+    first = menu.rate
+    menu.keep_box.click()
+    menu.rate_combo.setCurrentIndex(menu.rate_combo.currentIndex() + 1)
+    _wait(window)
+    assert [config.channel for config in calls[-1][0].configs] == [
+        build_line_reflection_channel(loss, -0.1, 320, 2.0) for loss in sweep.values
+    ]
+    assert window.plots[1].getAxis("bottom").labelText == f"Line Loss at the Nyquist Frequency of {first} (dB)"
     menu.combo.setCurrentText(LOSSLESS)
     _wait(window)
     assert "The channel is not a lossy line." in window.summary.text()
