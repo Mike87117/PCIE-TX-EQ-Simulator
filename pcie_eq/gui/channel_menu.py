@@ -230,6 +230,11 @@ class ChannelMenu(QWidget):
     def loss_db(self):
         return self.loss_row["slider"].value() / _LOSS_STEPS_PER_DB
 
+    @property
+    def line_loss_db(self):
+        """Loss of the lossy line, or None for any other channel model."""
+        return self.loss_db if self.model == LOSSY_LINE else None
+
     def is_slider_down(self):
         return any(row["slider"].isSliderDown() for row, _ in self._slider_rows())
 
