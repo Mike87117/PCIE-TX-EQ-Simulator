@@ -21,8 +21,8 @@ _NAMES = {
     CROSSTALK: "Crosstalk Strength",
 }
 _AXES = {
-    ALPHA: "Low-pass Alpha (smaller means more loss)", LINE_LOSS: "Line Loss at Nyquist (dB)", NOISE: "Noise (RMS)",
-    JITTER: "Jitter (UI RMS)", CROSSTALK: "Crosstalk Strength",
+    ALPHA: "Low-pass Alpha (smaller means more loss)", NOISE: "Noise (RMS)", JITTER: "Jitter (UI RMS)",
+    CROSSTALK: "Crosstalk Strength",
 }
 _MISSING = {
     ALPHA: "The selected channel model does not use Low-pass Alpha.",
@@ -41,21 +41,19 @@ class _Inputs:
     is_automatic: bool
     is_auto_ctle: bool
     key: tuple | None
+    line_rate: str
 
 
 class SweepWindow(KeyedWindow):
     """
     Follows the settings while it is open. Only the swept setting itself needs no new calculation.
 
-    inputs() returns (simulation config, stage name), and channel_at(alpha) the channel with this alpha.
-    line_loss_db() returns the loss of the lossy line, or None for any other channel, and line_at(loss_db) the channel
-    with this loss.
+    inputs() returns (simulation config, stage name), and channel_menu() the ChannelMenu of the tab.
     """
 
-    def __init__(self, main_window, title, is_pam4, inputs, channel_at, line_loss_db, line_at):
+    def __init__(self, main_window, title, is_pam4, inputs, channel_menu):
         super().__init__(main_window, title)
-        self._is_pam4, self._config = is_pam4, inputs
-        self._channel_at, self._line_loss_db, self._line_at = channel_at, line_loss_db, line_at
+        self._is_pam4, self._config, self._channel_menu = is_pam4, inputs, channel_menu
 
     def _build(self):
         self.setting_combo = QComboBox()
@@ -132,9 +130,10 @@ class SweepWindow(KeyedWindow):
         is_auto_ctle = setting != CTLE and self.auto_ctle_box.isChecked()
         if stage == "Channel" and (setting == CTLE or is_auto_ctle):
             stage = "CTLE"  # Before the CTLE, all its settings would be equal.
-        sweep = make_sweep(setting, config, self._channel_at, self._line_loss_db(), self._line_at)
+        menu = self._channel_menu()
+        sweep = make_sweep(setting, config, menu.channel_config, menu.line_loss_db, menu.line_channel)
         key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic, is_auto_ctle))
-        return _Inputs(setting, sweep, stage, is_automatic, is_auto_ctle, key)
+        return _Inputs(setting, sweep, stage, is_automatic, is_auto_ctle, key, menu.line_rate)
 
     @staticmethod
     def _calculate(inputs, report):
@@ -159,7 +158,8 @@ class SweepWindow(KeyedWindow):
             return
         # While other settings are being calculated, the old result keeps its own value.
         latest = self._take_inputs()
-        current = (latest if latest.key == self.inputs.key else self.inputs).sweep.current
+        shown = latest if latest.key == self.inputs.key else self.inputs
+        current = shown.sweep.current
         found = self.result[TARGETS[self.target_combo.currentText()]]
         openings, chosen = [point.opening for point in found], [point.ctle for point in found]
         for plot, line, points, marker, values in zip(
@@ -169,12 +169,14 @@ class SweepWindow(KeyedWindow):
             line.setData(sweep.values, values)
             points.setData(sweep.values, values, data=chosen)
             marker.setValue(current)
-            plot.setLabel("bottom", self._axis())
+            plot.setLabel("bottom", self._axis(shown.line_rate))
             plot.setXRange(sweep.values[0], sweep.values[-1], padding=0.02)
             plot.setYRange(0.0, max(*values, 0.1) * 1.1, padding=0)
         self.summary.setText(self._describe(sweep, openings, chosen, current))
 
-    def _axis(self):
+    def _axis(self, line_rate):
+        if self.inputs.setting == LINE_LOSS:
+            return f"Line Loss at the Nyquist Frequency of {line_rate} (dB)"
         if self.inputs.setting != CTLE:
             return _AXES[self.inputs.setting]
         return "CTLE Boost" if self._is_boost() else "CTLE Adc (dB)"

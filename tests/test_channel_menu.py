@@ -13,7 +13,7 @@ from pcie_eq.gui.channel_menu import (
     build_reflection_channel,
 )
 from pcie_eq.gui.constants import PLOT_BITS, SPB
-from pcie_eq.lossy_line import build_lossy_line
+from pcie_eq.lossy_line import build_lossy_line, loss_at_ratio
 
 VIEW = PLOT_BITS * SPB
 WARMUP = 20 * SPB
@@ -38,6 +38,7 @@ class Tab:
     def __init__(self, win, kind):
         nrz = kind == "nrz"
         self.menu = win.channel_menu if nrz else win.pam4_channel_menu
+        self.other = win.pam4_channel_menu
         self.alpha = win.slider_alpha if nrz else win.pam4_slider_alpha
         self.tx = win.tx_curve if nrz else win.pam4_tx_curve
         self.ch = win.ch_curve if nrz else win.pam4_ch_curve
@@ -142,6 +143,77 @@ def test_line_with_reflection_adds_a_delayed_copy(tab):
     np.testing.assert_allclose(tab.wave(tab.ch), line, rtol=0, atol=1e-12)
     tab.reset.click()
     assert (tab.menu.model, tab.menu.strength, tab.menu.delay_ui) == (LOWPASS, 0.2, 3.0)
+
+
+def test_kept_line_has_more_loss_at_a_higher_rate(tab):
+    menu = tab.menu
+    low, high = ("16 GT/s", "32 GT/s") if menu is not tab.other else ("64 GT/s", "128 GT/s")
+    menu.combo.setCurrentText(LINE_REFLECTION)
+    original = tab.wave(tab.ch)
+    menu.rate_combo.setCurrentText(high)
+    # Without Keep Line, the settings belong to every rate.
+    np.testing.assert_array_equal(tab.wave(tab.ch), original)
+    assert menu.keep_label.text() == "" and menu.line_rate == high
+    menu.rate_combo.setCurrentText(low)
+    menu.keep_box.click()
+    np.testing.assert_array_equal(tab.wave(tab.ch), original)
+    assert menu.keep_label.text() == f"Set at {low}. At {low}: 15.0 dB, 3.00 UI"
+    eye = tab.eye()
+    menu.rate_combo.setCurrentText(high)
+    assert menu.keep_label.text() == f"Set at {low}. At {high}: 25.6 dB, 6.00 UI" and menu.line_rate == low
+    assert tab.status[1].text() == "25.6 dB, +0.200 @ 6.00 UI" and tab.eye() < eye
+    assert menu.full_description(0.08) == (
+        f"Lossy Line + Reflection, 25.6 dB at the Nyquist frequency of {high} (set to 15.0 dB at {low}), "
+        "strength +0.200, delay 6.000 UI"
+    )
+    assert menu.channel_config(0.08) == build_line_reflection_channel(15.0, 0.2, 6 * SPB, 2.0)
+    # The slider still sets the loss at the first rate.
+    menu.loss_row["slider"].setValue(20)
+    assert menu.channel_config(0.08) == build_line_reflection_channel(10.0, 0.2, 6 * SPB, 2.0)
+    menu.combo.setCurrentText(LOSSY_LINE)
+    assert menu.channel_config(0.08) == build_lossy_line(10.0, SPB, 2.0)
+    assert tab.status[1].text() == f"Line, {loss_at_ratio(10.0, 2.0):.1f} dB" and "UI" not in menu.keep_label.text()
+    menu.keep_box.click()
+    assert menu.channel_config(0.08) == build_lossy_line(10.0, SPB) and menu.keep_label.text() == ""
+    menu.keep_box.click()
+    assert menu.line_rate == high
+    tab.reset.click()
+    assert not menu.keep_box.isChecked() and menu.keep_label.text() == "" and menu.rate == high
+
+
+def test_undo_restores_the_kept_line(tab, win):
+    tab.menu.combo.setCurrentText(LOSSY_LINE)
+    win.undo_history._last_names.clear()
+    rates = [tab.menu.rate_combo.itemText(index) for index in range(tab.menu.rate_combo.count())]
+    tab.menu.rate_combo.setCurrentText(rates[0])
+    win.undo_history._last_names.clear()
+    tab.menu.keep_box.click()
+    win.undo_history._last_names.clear()
+    tab.menu.rate_combo.setCurrentText(rates[-1])
+    wave = tab.wave(tab.ch)
+    win.action_undo.trigger()
+    assert (tab.menu.rate, tab.menu.line_rate, tab.menu.keep_box.isChecked()) == (rates[0], rates[0], True)
+    win.action_undo.trigger()
+    assert not tab.menu.keep_box.isChecked()
+    win.action_redo.trigger()
+    win.action_redo.trigger()
+    assert (tab.menu.rate, tab.menu.line_rate) == (rates[-1], rates[0])
+    np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+
+
+def test_kept_line_works_between_all_rates(win):
+    menu = win.channel_menu
+    menu.combo.setCurrentText(LINE_REFLECTION)
+    menu.delay_row["slider"].setValue(64)
+    for first, last in (("2.5 GT/s", "32 GT/s"), ("32 GT/s", "2.5 GT/s")):
+        for loss in (6, 80):
+            menu.rate_combo.setCurrentText(first)
+            menu.loss_row["slider"].setValue(loss)
+            menu.keep_box.setChecked(True)
+            menu.rate_combo.setCurrentText(last)
+            source = menu.channel_config(0.08).impulse_source
+            assert len(source.values) <= 8192 and np.all(np.isfinite(win.ch_curve.getOriginalDataset()[1]))
+            menu.keep_box.setChecked(False)
 
 
 def test_line_reflection_keeps_the_time_zero_and_fits_the_limits():

@@ -58,7 +58,8 @@ def _shown(win):
     for menu in (win.channel_menu, win.pam4_channel_menu):
         rows += [menu.strength_row, menu.delay_row, menu.loss_row]
         combos += [menu.combo, menu.rate_combo]
-        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.line_row.isHidden(), menu.custom_row.isHidden(),
+        controls += [menu.file_label.text(), menu.reflection_rows.isHidden(), menu.line_row.isHidden(), menu.line_rate,
+                     menu.keep_box.isChecked(), menu.keep_label.text(), menu.custom_row.isHidden(),
                      menu.s21_label.text(), menu.s21_row.isHidden(), menu.pairs_row.isHidden(),
                      menu.pairs_row.isHidden() or menu.pairs_combo.currentText()]
     controls += [(row["slider"].value(), row["edit"].text(), row["edit"].isEnabled()) for row in rows]
@@ -109,6 +110,7 @@ def _change_everything(win, tmp_path):
     win.channel_menu.strength_row["slider"].setValue(-150)
     win.channel_menu.delay_row["slider"].setValue(21)
     win.channel_menu.loss_row["slider"].setValue(43)
+    win.channel_menu.keep_box.setChecked(True)
     win.slider_noise["slider"].setValue(29)
     win.slider_jitter["slider"].setValue(17)
     win.crosstalk_menu.combo.setCurrentIndex(1)
@@ -178,6 +180,8 @@ def test_a_lossy_line_can_be_saved_and_loaded(make_window, tmp_path):
         menu.combo.setCurrentText(model)
         menu.loss_row["slider"].setValue(steps)
         menu.delay_row["slider"].setValue(steps)
+        menu.keep_box.setChecked(True)
+        menu.rate_combo.setCurrentIndex(0 if menu.rate_combo.currentIndex() else 1)
     source.save_settings(str(tmp_path / "line.json"))
     target.load_settings(str(tmp_path / "line.json"))
     _assert_same(_shown(source), _shown(target))
@@ -288,6 +292,16 @@ def test_version_10_file_has_the_same_settings(win, tmp_path):
     assert (win.pam4_channel_menu.model, win.pam4_channel_menu.loss_db) == (REFLECTION, 20.5)
     assert win.eye_metrics["eye_height"] == pytest.approx(0.049252282170183084, abs=1e-9)
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.48819241378655, abs=1e-9)
+
+
+def test_version_11_file_does_not_keep_the_line(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v11.json"))
+    menu = win.channel_menu
+    assert (menu.model, menu.loss_db, menu.rate, menu.keep_box.isChecked()) == (LINE_REFLECTION, 8.5, "32 GT/s", False)
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.5386409528280502, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3724007010279257, abs=1e-9)
 
 
 def test_port_pairs_can_change_after_loading(make_window, tmp_path):
@@ -416,7 +430,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=12), "newer version"),
+    "newer version": (_set("version", value=13), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -442,6 +456,7 @@ BAD_CHANGES = {
     "PAM4 view": (_set("pam4", "rx_view", value="FFE"), "pam4.rx_view"),
     "PAM4 CTLE": (_set("pam4", "ctle_boost", value=-0.1), "pam4.ctle_boost"),
     "PAM4 DFE": (_set("pam4", "dfe_taps", value=[0, -0.6, 0]), r"pam4.dfe_taps\[1\]"),
+    "line rate": (_set("nrz", "channel", "line_rate", value="64 GT/s"), "nrz.channel.line_rate"),
     "line loss": (_set("pam4", "channel", "line_loss_db", value=41), "pam4.channel.line_loss_db"),
     "crosstalk": (_set("nrz", "crosstalk", value="FEXT"), "nrz.crosstalk must be one of"),
     "crosstalk strength": (_set("pam4", "crosstalk_strength", value=0.11), "pam4.crosstalk_strength"),

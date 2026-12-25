@@ -36,7 +36,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 11
+VERSION = 12
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -80,6 +80,10 @@ def _choice(*options):
             raise ValueError(f"{name} must be one of: {', '.join(options)}.")
         return value
     return check
+
+
+def _optional(check):
+    return lambda value, name: None if value is None else check(value, name)
 
 
 def _digits(count, allowed):
@@ -174,6 +178,7 @@ def _channel(rates):
         "reflection": _number(-0.5, 0.5),
         "reflection_delay_ui": _number(1.0, 16.0),
         "line_loss_db": _number(*LOSS_LIMITS_DB),
+        "line_rate": _optional(_choice(*rates)),
         "custom_impulse": _impulse,
         "data_rate": _choice(*rates),
         "s_parameters": _s_parameters,
@@ -259,6 +264,7 @@ def check_settings(data, window):
         data = {**data, "pam4": {**data["pam4"], **receiver}}
     # S-parameter channels were added in version 5, four-port files in version 6, and lossy lines in version 10.
     # Version 11 added only the lossy line with a reflection, so older files need no change for it.
+    # A line that is kept at other data rates was added in version 12.
     for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
         tab = data.get(section)
         if type(tab) is dict and type(tab.get("channel")) is dict:
@@ -269,6 +275,8 @@ def check_settings(data, window):
                 _upgrade_version_5(channel)
             if data["version"] < 10:
                 channel["line_loss_db"] = DEFAULT_LOSS_DB
+            if data["version"] < 12:
+                channel["line_rate"] = None
             data = {**data, section: {**tab, "channel": channel}}
     # The PCIe reference CTLE was added in version 7, and crosstalk in version 8.
     for since, new in (

@@ -11,15 +11,15 @@ import os
 import numpy as np
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
+    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 )
 
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
-from pcie_eq.impulse_csv import load_impulse_csv
+from pcie_eq.impulse_csv import MAX_SAMPLES, load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
-from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line
+from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line, loss_at_ratio
 from pcie_eq.touchstone import FULL_STOP, PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 __all__ = [
@@ -59,7 +59,7 @@ def _with_reflection(values, strength, delay_samples, zero_index=0):
     echo = np.concatenate([np.zeros(delay_samples), values])
     source = ImpulseSourceConfig(
         source_type="user_defined", length=None, amplitude=None, impulse_zero_index=zero_index,
-        values=tuple((direct + strength * echo).tolist()),
+        values=tuple((direct + strength * echo)[:MAX_SAMPLES].tolist()),
     )
     return ChannelConfig(mode="impulse_response", impulse_source=source)
 
@@ -70,9 +70,9 @@ def build_reflection_channel(alpha, strength, delay_samples):
     return _with_reflection([alpha * (1.0 - alpha) ** k for k in range(length)], strength, delay_samples)
 
 
-def build_line_reflection_channel(loss_db, strength, delay_samples):
+def build_line_reflection_channel(loss_db, strength, delay_samples, rate_ratio=1.0):
     """Lossy line response h[k] plus strength * h[k - delay_samples]."""
-    line = build_lossy_line(loss_db, SPB).impulse_source
+    line = build_lossy_line(loss_db, SPB, rate_ratio).impulse_source
     return _with_reflection(line.values, strength, delay_samples, line.impulse_zero_index)
 
 
@@ -97,6 +97,7 @@ class ChannelMenu(QWidget):
         self._s21 = None
         self._s21_name = self._s21_origin = ""
         self._s21_channel = None
+        self._line_rate = None
         self._chart = None
         self._title = title
 
@@ -113,7 +114,7 @@ class ChannelMenu(QWidget):
         self.rate_combo.setToolTip(
             "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
             "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
-            "are defined per UI, so the data rate does not change them."
+            "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on."
         )
         self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
         combo_row.addWidget(self.rate_combo)
@@ -143,11 +144,27 @@ class ChannelMenu(QWidget):
         self.loss_row["edit"].set_range(*LOSS_LIMITS_DB, 1)
         self.loss_row["slider"].setToolTip(
             "Loss of the line at the Nyquist frequency, which is half of the symbol rate.\n"
+            "With Keep Line, this is the loss at the data rate at which it was switched on.\n"
             "Half of it comes from the conductor, and half from the dielectric."
         )
+        self.keep_box = QCheckBox("Keep Line")
+        self.keep_box.setFixedWidth(120)
+        self.keep_box.setToolTip(
+            "On: the same line is used at every data rate, so a higher rate has more loss.\n"
+            "A reflection keeps its time, so it is more UI later at a higher rate.\n"
+            "Off: the loss and the delay belong to the selected data rate."
+        )
+        self.keep_box.toggled.connect(self._on_keep_line)
+        self.keep_label = QLabel()
+        keep_row = QHBoxLayout()
+        keep_row.addWidget(self.keep_box)
+        keep_row.addWidget(self.keep_label, stretch=1)
         self.line_row = QWidget()
-        self.loss_row["layout"].setContentsMargins(0, 0, 0, 0)
-        self.line_row.setLayout(self.loss_row["layout"])
+        rows = QVBoxLayout(self.line_row)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(4)
+        rows.addLayout(self.loss_row["layout"])
+        rows.addLayout(keep_row)
 
         self.load_button = QPushButton("Load CSV...")
         self.load_button.setFixedWidth(120)
@@ -246,14 +263,40 @@ class ChannelMenu(QWidget):
 
     @property
     def line_loss_db(self):
-        """Loss of the lossy line, or None for any other channel model."""
+        """Loss setting of the lossy line, or None for any other channel model."""
         return self.loss_db if self.model in (LOSSY_LINE, LINE_REFLECTION) else None
 
+    @property
+    def line_rate(self):
+        """The data rate that the loss setting belongs to."""
+        return self._line_rate or self.rate
+
+    @property
+    def _rate_ratio(self):
+        return self._rates[self.rate] / self._rates[self.line_rate]
+
+    def _line_now(self):
+        """Return the loss and the reflection delay at the selected data rate."""
+        return loss_at_ratio(self.loss_db, self._rate_ratio), self.delay_ui * self._rate_ratio
+
     def line_channel(self, loss_db):
-        """Return the channel with a lossy line of this loss, and with the reflection if the model has one."""
+        """Return the channel with another loss setting, and with the reflection if the model has one."""
+        ratio = self._rate_ratio
         if self.model == LINE_REFLECTION:
-            return build_line_reflection_channel(loss_db, self.strength, round(self.delay_ui * SPB))
-        return build_lossy_line(loss_db, SPB)
+            delay = max(1, round(self.delay_ui * ratio * SPB))
+            return build_line_reflection_channel(loss_db, self.strength, delay, ratio)
+        return build_lossy_line(loss_db, SPB, ratio)
+
+    def _set_line_rate(self, rate):
+        """Keep the line of this data rate, or None to use the settings at every rate."""
+        self._line_rate = rate
+        self.keep_box.blockSignals(True)
+        self.keep_box.setChecked(rate is not None)
+        self.keep_box.blockSignals(False)
+
+    def _on_keep_line(self, is_kept):
+        self._set_line_rate(self.rate if is_kept else None)
+        self._on_changed()
 
     def is_slider_down(self):
         return any(row["slider"].isSliderDown() for row, _ in self._slider_rows())
@@ -264,6 +307,8 @@ class ChannelMenu(QWidget):
         self.strength_row["slider"].setValue(round(DEFAULT_STRENGTH * 1000))
         self.delay_row["slider"].setValue(round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI))
         self.loss_row["slider"].setValue(round(DEFAULT_LOSS_DB * _LOSS_STEPS_PER_DB))
+        self._set_line_rate(None)
+        self._sync()
 
     def channel_config(self, alpha):
         """Return the channel for the pipeline. None means the default low-pass model."""
@@ -285,9 +330,10 @@ class ChannelMenu(QWidget):
         if self.model == REFLECTION:
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
         if self.model == LINE_REFLECTION:
-            return f"{self.loss_db:.1f} dB, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
+            loss, delay = self._line_now()
+            return f"{loss:.1f} dB, {self.strength:+.3f} @ {delay:.2f} UI"
         if self.model == LOSSY_LINE:
-            return f"Line, {self.loss_db:.1f} dB"
+            return f"Line, {self._line_now()[0]:.1f} dB"
         if self.model == CUSTOM and self._custom_channel is not None:
             return "Custom CSV"
         if self.model == TOUCHSTONE and self._s21_channel is not None:
@@ -296,8 +342,13 @@ class ChannelMenu(QWidget):
 
     def full_description(self, alpha):
         """Everything that decides the channel, for a report. A file is given by its name, without its folder."""
-        lowpass, line = f"alpha {alpha:.3f}", f"{self.loss_db:.1f} dB at the Nyquist frequency"
-        reflection = f"strength {self.strength:+.3f}, delay {self.delay_ui:.3f} UI"
+        lowpass, (loss, delay) = f"alpha {alpha:.3f}", self._line_now()
+        line = f"{loss:.1f} dB at the Nyquist frequency"
+        if self._line_rate is not None:
+            line += f" of {self.rate} (set to {self.loss_db:.1f} dB at {self._line_rate})"
+        if self.model != LINE_REFLECTION:
+            delay = self.delay_ui
+        reflection = f"strength {self.strength:+.3f}, delay {delay:.3f} UI"
         if self.model == LOSSLESS:
             return LOSSLESS
         if self.model == REFLECTION:
@@ -430,14 +481,15 @@ class ChannelMenu(QWidget):
         """Return everything that restore_state() needs. The loaded files are not copied."""
         source = self._custom_channel.impulse_source if self._custom_channel is not None else None
         return (
-            self.model, tuple(row["slider"].value() for row, _ in self._slider_rows()), self.rate,
+            self.model, tuple(row["slider"].value() for row, _ in self._slider_rows()), self.rate, self._line_rate,
             (source, self._custom_name, self._custom_origin), (self._s21, self._s21_name, self._s21_origin),
         )
 
     def restore_state(self, state):
-        model, values, rate, custom, s21 = state
+        model, values, rate, line_rate, custom, s21 = state
         self._set_custom(*custom)
         self._select_silently(self.rate_combo, rate)
+        self._set_line_rate(line_rate)
         self._set_s21(*s21)
         for (row, _), value in zip(self._slider_rows(), values):
             row["slider"].setValue(value)
@@ -467,6 +519,7 @@ class ChannelMenu(QWidget):
             "reflection": self.strength,
             "reflection_delay_ui": self.delay_ui,
             "line_loss_db": self.loss_db,
+            "line_rate": self._line_rate,
             "custom_impulse": impulse,
             "data_rate": self.rate,
             "s_parameters": s_parameters,
@@ -484,6 +537,7 @@ class ChannelMenu(QWidget):
             )
             self._set_custom(source, impulse["file_name"], f"{impulse['file_name']} (from a settings file)")
         self._select_silently(self.rate_combo, settings["data_rate"])
+        self._set_line_rate(settings["line_rate"])
         stored = settings["s_parameters"]
         if stored is None:
             self._set_s21(None, "", "")
@@ -514,6 +568,12 @@ class ChannelMenu(QWidget):
         self.strength_row["edit"].show_value(f"{self.strength:.3f}")
         self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
         self.loss_row["edit"].show_value(f"{self.loss_db:.1f}")
+        text = ""
+        if self._line_rate is not None:
+            loss, delay = self._line_now()
+            now = f"{loss:.1f} dB" + (f", {delay:.2f} UI" if self.model == LINE_REFLECTION else "")
+            text = f"Set at {self._line_rate}. At {self.rate}: {now}"
+        self.keep_label.setText(text)
         self.reflection_rows.setVisible(self.model in (REFLECTION, LINE_REFLECTION))
         self.line_row.setVisible(self.line_loss_db is not None)
         self.custom_row.setVisible(self.model == CUSTOM)
