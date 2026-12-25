@@ -99,12 +99,17 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 
 ## Recommended Teaching Flow
 
-1. **No EQ Baseline**: Observe un-equalized NRZ pulse sequence through lossy channel.
-2. **De-emphasis & Preshoot**: Observe how De-emphasis lowers repeated bits and Preshoot raises pre-transition bits.
-3. **CTLE High-Frequency Boost**: Apply CTLE to restore high-frequency signal energy before sampling.
-4. **Manual 3-Tap DFE**: Adjust DFE taps to cancel post-cursor ISI at symbol sampling points.
-5. **PAM4 Levels & Presets**: Switch to Gen6 PAM4 tab, compare Q0~Q9 4-tap FIR settings.
-6. **PAM4 Eye Diagrams**: Compare Raw 2 UI eye against Common `t_center` aligned eye.
+The [teaching guide in Traditional Chinese (教學指南)](docs/USER_GUIDE_zh-TW.md) goes through these steps with pictures, the expected numbers, and the reasons behind them. It uses one line with 20 dB of loss from the first step to the last.
+
+1. **No EQ Baseline**: Choose Preset 4 and a Lossy Line with 20 dB at 16 GT/s. The eye is closed.
+2. **De-emphasis & Preshoot**: Compare the presets, and see how the best one opens the eye by sending repeated bits smaller.
+3. **CTLE**: Choose the PCIe reference CTLE with its Auto button, and watch the Statistical Eye.
+4. **DFE**: Use Auto DFE to cancel post-cursor ISI, then choose the CTLE again.
+5. **Error Rate**: Add noise and jitter, and read the bathtub curve. No errors in a short simulation do not prove a low error rate.
+6. **Best Combination**: Search all presets and CTLE settings. With a good receiver, a different preset is the best.
+7. **Limits of the Line**: Sweep the line loss to see where the eye closes.
+8. **Data Rates**: Compare the same line at 8, 16, 32 and 64 GT/s, with the same noise density and jitter in time.
+9. **PAM4**: Click the 64 GT/s row to see its three eyes, then compare 3 and 16 DFE taps.
 
 ---
 
