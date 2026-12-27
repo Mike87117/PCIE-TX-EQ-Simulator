@@ -13,10 +13,12 @@ import pyqtgraph as pg
 
 from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
 from pcie_eq.gui.crosstalk_menu import CrosstalkMenu
-from pcie_eq.gui.ctle_menu import CtleMenu
+from pcie_eq.gui.ctle_menu import CTLE_BOOST_TIP, CtleMenu
 from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
-from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.dfe_plot import DfePlot
+from pcie_eq.gui.help_language import link_label, set_tip
+from pcie_eq.gui.nrz_patterns import MENU_PATTERNS
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
@@ -56,6 +58,7 @@ def build_nrz_tab(owner):
     # The eye is drawn around the sampling point, so it is always at 1 UI.
     owner.eye_sample_line = pg.InfiniteLine(pos=1.0, pen=pg.mkPen("y", style=Qt.DashLine))
     owner.eye_plot.addItem(owner.eye_sample_line)
+    owner.dfe_plot = DfePlot(owner.eye_plot, owner.eye_zoom, threshold_count=1)
 
     owner.tx_curve.setDownsampling(auto=True)
     owner.ch_curve.setDownsampling(auto=True)
@@ -82,32 +85,59 @@ def build_nrz_tab(owner):
     for p in range(11):
         owner.preset_combo.addItem(f"Preset {p}")
     owner.preset_combo.currentIndexChanged.connect(owner.on_preset_change)
-    control_layout.addWidget(preset_label, 0, 0)
+    set_tip(
+        owner.preset_combo,
+        "Ready-made transmitter settings of PCIe Gen1 to Gen5, each with its own C-1 and C+1.\n"
+        "Preset 4 has no equalization. Changing C-1 or C+1 by hand switches to Custom."
+    )
+    control_layout.addWidget(link_label(preset_label, owner.preset_combo), 0, 0)
     control_layout.addWidget(owner.preset_combo, 0, 1, 1, 2)
 
     owner.pattern_combo = QComboBox()
-    owner.pattern_combo.addItems([RANDOM_PATTERN, *NRZ_PATTERNS])
-    owner.pattern_combo.setToolTip(
-        "Bit pattern sent by the transmitter.\n"
-        "Single Bit Pulse and Single Transition are for viewing the waveform:\n"
-        "their eye values rest on one event and look better than the worst case."
+    owner.pattern_combo.addItems(MENU_PATTERNS)
+    set_tip(
+        owner.pattern_combo,
+        "Bits sent by the transmitter. The channel stays the same, so another pattern only shows another side of it.\n"
+        "To judge the eye:\n"
+        "Random: all kinds of bit sequences. The usual choice.\n"
+        "PRBS7: like Random, but always the same bits, which repeat after 127. Good for comparing settings.\n"
+        "To see why the eye closes:\n"
+        "Alternating: the fastest changes. Shows how much of the high frequencies the channel leaves.\n"
+        "Long Run: 8 equal bits in a row. The voltage builds up, so the next change has a longer way to go.\n"
+        "Single Bit Pulse: one bit alone. The tail behind it is the interference that the DFE removes.\n"
+        "Single Transition: one change. Shows how slowly the channel reacts.\n"
+        "The eye of the last four looks better than the worst case, so do not judge a setting by it."
     )
     owner.pattern_combo.currentIndexChanged.connect(owner.on_nrz_pattern_change)
-    control_layout.addWidget(QLabel("Test Pattern"), 1, 0)
+    control_layout.addWidget(link_label(QLabel("Test Pattern"), owner.pattern_combo), 1, 0)
     control_layout.addWidget(owner.pattern_combo, 1, 1)
     control_layout.setColumnStretch(1, 1)
 
     owner.btn_new_wave = QPushButton("Generate New Waveform")
-    owner.btn_new_wave.setToolTip("Draws new random bits. Available for the Random pattern only.")
+    set_tip(owner.btn_new_wave, "Draws new random bits. Available for the Random pattern only.")
     owner.btn_new_wave.clicked.connect(owner.on_generate_new_waveform)
     owner.btn_reset_no_eq = QPushButton("Reset to TX EQ")
     owner.btn_reset_no_eq.clicked.connect(owner.on_reset_no_eq)
+    set_tip(
+        owner.btn_reset_no_eq,
+        "Switch the transmitter equalization off, which is Preset 4. The channel and RX EQ stay as they are."
+    )
     owner.btn_reset_channel = QPushButton("Reset Channel")
     owner.btn_reset_channel.clicked.connect(owner.on_reset_channel)
+    set_tip(
+        owner.btn_reset_channel,
+        "Return to the Low-pass channel with an alpha of 0.08, without noise, jitter and crosstalk."
+    )
     owner.btn_reset_all = QPushButton("Reset All")
     owner.btn_reset_all.clicked.connect(owner.on_reset_all)
+    set_tip(
+        owner.btn_reset_all,
+        "Switch TX EQ and RX EQ off, and return to the Low-pass channel and the Random pattern.\n"
+        "The PAM4 tab is not changed."
+    )
     owner.btn_nrz_detail = QPushButton("Detail")
     owner.btn_nrz_detail.clicked.connect(owner.on_toggle_nrz_detail)
+    set_tip(owner.btn_nrz_detail, "Show what this tab simulates, and where the model is simplified.")
 
     owner.btn_new_wave.setFixedHeight(24)
     control_layout.addWidget(owner.btn_new_wave, 1, 2)
@@ -139,15 +169,32 @@ def build_nrz_tab(owner):
         "Low-pass Alpha", 1, 300, int(owner.channel_alpha_current * 1000)
     )
 
-    for row in (owner.slider_cm1, owner.slider_cp1):
-        row["slider"].setToolTip(
-            "The sizes of C-1 and C+1 add up to at most 0.49.\n"
+    for row, effect in (
+        (owner.slider_cm1, (
+            "Pre-cursor tap. It raises the last bit before a change (preshoot),\n"
+            "against interference from the next bit.\n"
+        )),
+        (owner.slider_cp1, (
+            "Post-cursor tap. It lowers repeated bits (de-emphasis),\n"
+            "against interference from the bit before.\n"
+        )),
+    ):
+        set_tip(
+            row["slider"],
+            effect
+            + "The sizes of C-1 and C+1 add up to at most 0.49.\n"
             "Going past this limit with one of them also reduces the other."
         )
     owner.slider_cm1["edit"].set_range(
         round(NRZ_LOWEST_CM1, 4), 0.0, 4, "The lowest value gives a preshoot of 6 dB, the most that this simulator applies."
     )
     owner.slider_cp1["edit"].set_range(-0.3, 0.0, 4)
+    set_tip(
+        owner.slider_alpha["slider"],
+        "Strength of the simple low-pass channel.\n"
+        "A smaller value means more loss, and more interference between symbols.\n"
+        "Only the Low-pass and Low-pass + Reflection models use it."
+    )
     owner.slider_alpha["edit"].set_range(0.001, 0.3, 3)
 
     tx_layout.addLayout(owner.slider_cm1["layout"])
@@ -160,13 +207,15 @@ def build_nrz_tab(owner):
 
     owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.noise_rms_current * 1000))
     owner.slider_noise["edit"].set_range(0.0, 0.2, 4)
-    owner.slider_noise["slider"].setToolTip(
+    set_tip(
+        owner.slider_noise["slider"],
         "Random noise at the receiver input, before CTLE. The full transmitter level is 1.\n"
         "CTLE amplifies this noise too."
     )
     owner.slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.jitter_rms_current * 1000))
     owner.slider_jitter["edit"].set_range(0.0, 0.1, 4)
-    owner.slider_jitter["slider"].setToolTip(
+    set_tip(
+        owner.slider_jitter["slider"],
         "Random timing error of each transmitted edge, limited to 3 times this value.\n"
         "Equal settings always give the same noise and jitter."
     )
@@ -202,10 +251,11 @@ def build_nrz_tab(owner):
     owner.rx_view_combo = QComboBox()
     owner.rx_view_combo.addItems(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"])
     owner.rx_view_combo.currentIndexChanged.connect(owner.on_rx_view_change)
-    rx_control_layout.addWidget(rx_view_label)
+    rx_control_layout.addWidget(link_label(rx_view_label, owner.rx_view_combo))
     rx_control_layout.addWidget(owner.rx_view_combo, stretch=1)
     rx_layout.addLayout(rx_control_layout)
-    owner.rx_view_combo.setToolTip(
+    set_tip(
+        owner.rx_view_combo,
         "The eye and its values are measured after this stage.\n"
         "Changing the CTLE or a DFE tap switches to a view that shows its effect."
     )
@@ -214,10 +264,15 @@ def build_nrz_tab(owner):
     owner.btn_reset_rx = QPushButton("Reset RX EQ")
     owner.btn_reset_rx.setFixedHeight(24)
     owner.btn_reset_rx.clicked.connect(owner.on_reset_rx)
+    set_tip(
+        owner.btn_reset_rx,
+        "Switch CTLE and DFE off, and sample in the middle of the bit. TX EQ and the channel stay as they are."
+    )
     rx_button_layout.addWidget(owner.btn_reset_rx)
     owner.btn_auto_dfe = QPushButton("Auto DFE")
     owner.btn_auto_dfe.setFixedHeight(24)
-    owner.btn_auto_dfe.setToolTip(
+    set_tip(
+        owner.btn_auto_dfe,
         "Set the three DFE taps from the first three post-cursors, fine-tune them for eye height,\n"
         "and show the DFE view. Press again after changing TX EQ, the channel, or CTLE."
     )
@@ -226,13 +281,15 @@ def build_nrz_tab(owner):
     rx_layout.addLayout(rx_button_layout)
 
     owner.slider_phase = owner.make_slider("Sample Phase (UI)", 0, sampling_phase_count(SPB) - 1, owner.sampling_phase_current)
-    owner.slider_phase["slider"].setToolTip(
+    set_tip(
+        owner.slider_phase["slider"],
         "When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.\n"
         "A slow channel delays the bit, so the best time can be above 1, after the next bit has started."
     )
     owner.btn_auto_phase = QPushButton("Auto")
     owner.btn_auto_phase.setFixedSize(60, 24)
-    owner.btn_auto_phase.setToolTip(
+    set_tip(
+        owner.btn_auto_phase,
         "Channel and CTLE view: find the phase with the largest eye height after CTLE for the current waveform.\n"
         "Phases with more wrong bits than others are ruled out first.\n"
         "DFE view: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
@@ -252,9 +309,19 @@ def build_nrz_tab(owner):
     owner.slider_dfe2["edit"].set_range(-0.5, 0.5, 3)
     owner.slider_dfe3["edit"].set_range(-0.5, 0.5, 3)
 
+    set_tip(owner.slider_ctle["slider"], CTLE_BOOST_TIP)
+    for index, row in enumerate((owner.slider_dfe1, owner.slider_dfe2, owner.slider_dfe3), start=1):
+        set_tip(
+            row["slider"],
+            f"Subtracts what the bit sent {index} UI earlier leaves behind in the present bit.\n"
+            "Unlike CTLE, this does not amplify noise.\n"
+            "The tap has the same sign as the interference that it removes."
+        )
+
     rx_layout.addLayout(owner.slider_phase["layout"])
     owner.ctle_menu = CtleMenu(owner, owner.slider_ctle, owner.channel_menu)
-    owner.ctle_menu.auto_button.setToolTip(
+    set_tip(
+        owner.ctle_menu.auto_button,
         "Find the Adc with the largest statistical eye height at an error rate of 1e-12,\n"
         "after the DFE in the DFE view and after CTLE otherwise.\n"
         "The eye in this window is a short simulation, so it can be larger at another Adc.\n"

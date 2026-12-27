@@ -7,9 +7,11 @@ import pyqtgraph as pg
 from PyQt5.QtCore import QPointF, Qt
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.help_language import english_tip, explanation_label, link_label, set_explanation, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import NOTE, TARGETS, make_target_combo
+from pcie_eq.gui.statistical_window import TARGETS, make_target_combo
 from pcie_eq.gui.value_edit import no_negative_zero
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.tap_map import MAP_STEP, calculate_tap_map, tap_map_key
@@ -50,11 +52,11 @@ class TapMapWindow(KeyedWindow):
 
     def _build(self):
         self.target_combo = make_target_combo(self._is_pam4)
-        self.target_combo.setToolTip(self.target_combo.toolTip().replace("Height and width are", "The height is"))
+        set_tip(self.target_combo, english_tip(self.target_combo).replace("Height and width are", "The height is"))
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()
-        for widget in (QLabel("Target Error Rate"), self.target_combo, self.status):
+        for widget in (link_label(QLabel("Target Error Rate"), self.target_combo), self.target_combo, self.status):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
@@ -83,20 +85,14 @@ class TapMapWindow(KeyedWindow):
         self.plot.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self.plot.scene().sigMouseClicked.connect(self._on_mouse_clicked)
 
-        self.pointed = QLabel()
+        self.pointed = explanation_label("")
         self.legend = QLabel(_LEGEND + ("" if self._is_pam4 else " &nbsp; Black: beyond the tap limits"))
         self.summary = QLabel()
-        note = QLabel(
-            "Click a cell or a preset to use its taps, together with the "
-            + ("" if self._is_pam4 else "Auto sampling phase and the ")
-            + "Auto DFE taps it was measured with. The DFE taps are used only if the eye is measured after the DFE.\n"
-            + NOTE
-        )
-        note.setWordWrap(True)
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["TX Tap Map"]))
         layout.addLayout(top)
         layout.addWidget(self.plot, stretch=1)
-        for label in (self.legend, self.pointed, self.summary, note):
+        for label in (self.legend, self.pointed, self.summary):
             layout.addWidget(label)
         self._show_range(16, 13)
         self._point_at(None)
@@ -212,10 +208,11 @@ class TapMapWindow(KeyedWindow):
 
     def _point_at(self, measured):
         if measured is None:
-            self.pointed.setText("Move the mouse over the map to read a value.")
+            set_explanation(self.pointed, "Move the mouse over the map to read a value.")
             return
         name = "" if measured.preset is None else f"{self._preset_name(measured)}: "
-        self.pointed.setText(
+        set_explanation(
+            self.pointed,
             f"{name}{_format_taps(measured.cm1, measured.cp1)}, height {self._height(measured):.4f}"
         )
 

@@ -10,6 +10,8 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.error_bursts import burst_key, calculate_error_bursts
+from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import format_rate
@@ -32,11 +34,6 @@ _ROW_TIPS = (
 )
 _HEADERS = ("Receiver", "Symbol Error Rate", "Bit Error Rate", "Bursts", "Errors per Burst", "Longest (Symbols)")
 _FEW = 100
-_NOTE = (
-    "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the DFE view. "
-    "A burst ends after as many correct symbols as the DFE has taps, so it can contain correct symbols. "
-    "There is no error correction. This is a teaching model and not a compliance result."
-)
 
 
 @dataclass(frozen=True)
@@ -66,13 +63,14 @@ class ErrorBurstWindow(KeyedWindow):
         for name, count in _COUNTS.items():
             self.count_combo.addItem(name, count)
         self.count_combo.setCurrentIndex(1)
-        self.count_combo.setToolTip(
+        set_tip(
+            self.count_combo,
             "More symbols show rarer errors, but take longer.\nThe simulation ends sooner when it has seen many errors."
         )
         self.count_combo.currentIndexChanged.connect(self.update_now)
         self.status = QLabel()
         top = QHBoxLayout()
-        for widget in (QLabel("Symbols"), self.count_combo, self.status):
+        for widget in (link_label(QLabel("Symbols"), self.count_combo), self.count_combo, self.status):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
@@ -110,14 +108,12 @@ class ErrorBurstWindow(KeyedWindow):
 
         self.summary = QLabel()
         self.summary.setWordWrap(True)
-        note = QLabel(_NOTE)
-        note.setWordWrap(True)
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["PAM4 Error Bursts"]))
         layout.addLayout(top)
         layout.addWidget(self.table)
         layout.addLayout(charts, stretch=1)
         layout.addWidget(self.summary)
-        layout.addWidget(note)
         self._fill_table([[""] * (len(_HEADERS) - 1)] * len(_RECEIVERS))
         self.table.resizeRowsToContents()
         self.table.setFixedHeight(
@@ -139,7 +135,7 @@ class ErrorBurstWindow(KeyedWindow):
         for row, ((_, name, *_), tip, texts) in enumerate(zip(_RECEIVERS, _ROW_TIPS, rows)):
             for column, text in enumerate([name, *texts]):
                 item = QTableWidgetItem(text)
-                item.setToolTip(tip)
+                set_tip(item, tip)
                 if column:
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(row, column, item)

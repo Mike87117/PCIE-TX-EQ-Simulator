@@ -8,7 +8,8 @@ from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
 from pcie_eq.gui.constants import BIT_COUNT
-from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
+from pcie_eq.gui.nrz_patterns import MENU_PATTERNS, NRZ_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
+from pcie_eq.gui.settings_file import apply_settings, check_settings, collect_settings
 from pcie_eq.patterns import generate_prbs_bits
 
 
@@ -33,7 +34,9 @@ def _drawn(win):
 
 def test_menu_lists_random_first_and_by_default(win):
     items = [win.pattern_combo.itemText(i) for i in range(win.pattern_combo.count())]
-    assert items == [RANDOM_PATTERN, *NRZ_PATTERNS]
+    assert items == [
+        "Random", "PRBS7", "Alternating (0101)", "Long Run (8 bits)", "Single Bit Pulse", "Single Transition",
+    ]
     assert win.pattern_combo.currentText() == RANDOM_PATTERN
     assert win.btn_new_wave.isEnabled()
 
@@ -51,7 +54,7 @@ def test_deterministic_entries_have_the_described_shape():
     assert edges["Single Transition"].tolist() == [43]
 
 
-@pytest.mark.parametrize("name", NRZ_PATTERNS)
+@pytest.mark.parametrize("name", MENU_PATTERNS[1:])
 def test_selecting_a_pattern_redraws_every_view(win, name):
     dtype = win.bits.dtype
     before = _drawn(win)
@@ -66,12 +69,10 @@ def test_selecting_a_pattern_redraws_every_view(win, name):
         assert all(np.isfinite(value) for value in win.eye_metrics.values())
 
 
-@pytest.mark.parametrize("max_points", [200, 60])
-def test_single_bit_pulse_is_visible_in_the_dfe_view(win, max_points):
+def test_single_bit_pulse_is_visible_in_the_dfe_view(win):
     win.pattern_combo.setCurrentText("Single Bit Pulse")
-    samples = np.where(win.bits == 1, 1.0, -1.0)
-    win.update_dfe_sample_plot({"dfe_corrected_samples": samples}, max_symbols=max_points)
-    assert np.count_nonzero(win.eye_curve.getOriginalDataset()[1] > 0) == 1
+    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
+    assert np.count_nonzero(win.dfe_plot.after.getOriginalDataset()[1] > 0) == 1
 
 
 def test_returning_to_random_restores_the_same_waveform(win):
@@ -87,7 +88,7 @@ def test_returning_to_random_restores_the_same_waveform(win):
 def test_patterns_do_not_change_the_random_sequence(qapp):
     plain, switched = PCIeTxEqSimulator(), PCIeTxEqSimulator()
     try:
-        for name in NRZ_PATTERNS:
+        for name in MENU_PATTERNS:
             switched.pattern_combo.setCurrentText(name)
         switched.pattern_combo.setCurrentText(RANDOM_PATTERN)
         plain.btn_new_wave.click()
@@ -100,12 +101,44 @@ def test_patterns_do_not_change_the_random_sequence(qapp):
 
 def test_reset_all_returns_to_random_and_other_resets_keep_the_pattern(win):
     bits = win.bits.copy()
-    win.pattern_combo.setCurrentText("PRBS9")
+    win.pattern_combo.setCurrentText("PRBS7")
     for button in (win.btn_reset_no_eq, win.btn_reset_channel, win.btn_reset_rx):
         button.click()
-        assert win.pattern_combo.currentText() == "PRBS9"
+        assert win.pattern_combo.currentText() == "PRBS7"
     win.preset_combo.setCurrentText("Preset 7")
-    assert np.array_equal(win.bits, generate_nrz_pattern_bits("PRBS9"))
+    assert np.array_equal(win.bits, generate_nrz_pattern_bits("PRBS7"))
     win.btn_reset_all.click()
     assert win.pattern_combo.currentText() == RANDOM_PATTERN
     assert np.array_equal(win.bits, bits)
+
+
+@pytest.mark.parametrize("order", [9, 15, 23, 31])
+def test_a_settings_file_can_still_use_a_longer_prbs(win, order):
+    """It is in the menu only as long as it is used, and undo can return to it."""
+    name = f"PRBS{order}"
+
+    def items():
+        return [win.pattern_combo.itemText(i) for i in range(win.pattern_combo.count())]
+
+    settings = collect_settings(win)
+    settings["nrz"]["pattern"] = name
+    apply_settings(win, check_settings(settings, win))
+    assert win.pattern_combo.currentText() == name and items() == [*MENU_PATTERNS, name]
+    assert np.array_equal(win.bits, generate_prbs_bits(order, BIT_COUNT))
+    assert collect_settings(win)["nrz"]["pattern"] == name
+
+    win.show()
+    win.undo_history.begin_step()  # Two quick changes of one setting would be one step.
+    win.pattern_combo.setCurrentText("PRBS7")
+    QApplication.processEvents()
+    assert items() == list(MENU_PATTERNS) and np.array_equal(win.bits, generate_prbs_bits(7, BIT_COUNT))
+    win.action_undo.trigger()
+    assert win.pattern_combo.currentText() == name and np.array_equal(win.bits, generate_prbs_bits(order, BIT_COUNT))
+    win.btn_reset_all.click()
+    assert win.pattern_combo.currentText() == RANDOM_PATTERN and items() == list(MENU_PATTERNS)
+
+
+def test_one_longer_prbs_replaces_another(win):
+    for name in ("PRBS15", "PRBS31"):
+        win.select_nrz_pattern(name)
+    assert win.pattern_combo.count() == len(MENU_PATTERNS) + 1 and win.pattern_combo.currentText() == "PRBS31"

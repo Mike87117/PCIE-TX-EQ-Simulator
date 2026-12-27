@@ -105,29 +105,6 @@ def test_update_eye_line_nan_separation_and_warmup(qapp):
         win.close()
 
 
-def test_update_dfe_sample_plot_zero_line_and_scatter(qapp):
-    """Verify update_dfe_sample_plot displays zero line, scatter plot symbols, and skips 20 warmup symbols."""
-    win = CorePCIeTxEqSimulator()
-    try:
-        rx_results = {
-            "dfe_corrected_samples": np.linspace(-1.0, 1.0, 100),
-            "dfe_decisions": np.ones(100),
-        }
-        win.update_dfe_sample_plot(rx_results, max_symbols=50)
-
-        assert hasattr(win, "eye_zero_line")
-        assert win.eye_zero_line.isVisible()
-        assert win.eye_curve.opts["symbol"] == 'o'
-        assert win.eye_curve.opts["symbolSize"] == 6
-
-        x_vals, y_vals = win.eye_curve.getData()
-        # Verify symbol index starts at 20 (warmup skip)
-        assert x_vals[0] == 20
-        assert y_vals[0] == pytest.approx(rx_results["dfe_corrected_samples"][20])
-    finally:
-        win.close()
-
-
 def test_nrz_controller_no_hidden_sampling_phase_defaults():
     """
     Verify update_eye, update_eye_line, and update_eye_metrics have no default value for sampling_phase.

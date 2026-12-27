@@ -10,6 +10,8 @@ from PyQt5.QtWidgets import (
 from pcie_eq.eq_search import search_equalization, search_key
 from pcie_eq.gui.background_job import BackgroundJob
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.preset_table import dfe_taps_text, format_numbers, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
@@ -18,15 +20,6 @@ __all__ = ["EqSearchWindow"]
 
 # A search needs seconds. It must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="eq-search")
-NOTE = (
-    "Tries every TX preset with every setting of the selected CTLE type. Each combination uses its own Auto "
-    "sampling phase and Auto DFE taps, and is measured after the DFE.\n"
-    "Click a row to apply it. The selected row is the setting in use.\n"
-    "Height and Width are calculated for endless random data, and the largest height is the best. "
-    "The simulated eye and the errors come from one short sequence.\n"
-    "This is a simplified model: small differences are not meaningful, "
-    "and these are not recommended settings for real hardware."
-)
 
 
 class EqSearchWindow(QDialog):
@@ -51,10 +44,11 @@ class EqSearchWindow(QDialog):
         self.target_combo.currentIndexChanged.connect(self.start_search)
         self.search_button = QPushButton("Search Again")
         self.search_button.setAutoDefault(False)
+        set_tip(self.search_button, "Search again with the present settings.")
         self.search_button.clicked.connect(self.start_search)
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
-        top.addWidget(QLabel("Target error rate:"), 0, Qt.AlignTop)
+        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo), 0, Qt.AlignTop)
         top.addWidget(self.target_combo, 0, Qt.AlignTop)
         top.addWidget(self.search_button, 0, Qt.AlignTop)
         self.progress = QProgressBar()
@@ -64,14 +58,12 @@ class EqSearchWindow(QDialog):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.cellClicked.connect(self._on_row_chosen)
         self.table.cellActivated.connect(self._on_row_chosen)
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Find Best Equalization"]))
         layout.addLayout(top)
         layout.addWidget(self.progress)
         layout.addWidget(self.table)
-        layout.addWidget(note)
         resize_within_screen(self, 1000, 580, main_window.screen())
 
         self._poll = QTimer(self)
@@ -158,7 +150,7 @@ class EqSearchWindow(QDialog):
             for column, text in enumerate(texts):
                 item = make_item(text, is_best=row == 0 and is_open)
                 if column in (3, 4):
-                    item.setToolTip(f"Error rate at the sampling phase: {format_rate(opening.error_rate)}")
+                    set_tip(item, f"Error rate at the sampling phase: {format_rate(opening.error_rate)}")
                 elif column == 8:
                     item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)

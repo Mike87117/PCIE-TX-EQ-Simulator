@@ -1,0 +1,203 @@
+"""Explanations of things that have no tooltip of their own, or whose meaning changes with the view."""
+
+__all__ = [
+    "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
+    "PAM4_TIME_TIP", "PLOT_TEXTS", "RATES_TIP", "SWEEP_TIP", "TABS_TIP", "WINDOW_SETUP",
+]
+
+INTRODUCTION = (
+    "Open a group on the left and choose a function to see its explanation here.\n"
+    "Keep the mouse over a control or its name in the main window to see the same explanation."
+)
+TABS_TIP = (
+    "NRZ (PCIe Gen1 to Gen5): two levels, so one bit with each symbol, and one eye.\n"
+    "PAM4 (PCIe Gen6): four levels, so two bits with each symbol, and three smaller eyes.\n"
+    "Each tab has its own settings."
+)
+# (name, text) of the plots.
+PLOT_TEXTS = (
+    ("Waveform", "White: what the transmitter sends. Blue: after the channel. Green: after CTLE."),
+    ("Eye Diagram", (
+        "Many symbols drawn over each other. The larger the gap in the middle, the easier the levels are told apart.\n"
+        "The title says in red when an eye is closed."
+    )),
+    ("DFE View", (
+        "Earlier symbols leave a part of their voltage behind. The DFE knows which symbols these were, and removes it.\n"
+        "Left: a part of the waveform. White circles are the samples before the DFE, blue dots after it.\n"
+        "An orange line shows how far the DFE moves a sample. The number below is the symbol that the receiver decides.\n"
+        "Right: all samples, before and after the DFE. The gap in the middle should become larger.\n"
+        "Move a DFE tap to see how the orange lines change. A red X is a wrong decision."
+    )),
+    ("Reset Zoom", (
+        "Turn the mouse wheel over a plot to zoom, and drag to move it. The range is then kept while settings change.\n"
+        "This button in the corner of the plot returns to the automatic range."
+    )),
+    ("Auto !", (
+        "A yellow Auto button means that other settings have changed, and that Auto would now choose something else.\n"
+        "Keep the mouse over it to see the reason."
+    )),
+)
+
+EYE_TIP = (
+    "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
+    "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+    "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
+)
+PAM4_TIME_TIP = (
+    "Common sampling time of all three eyes, from the start of the symbol.\n"
+    "Above 1 UI, the channel delays the symbol so much that the largest eye comes after its end."
+)
+PAM4_MIN_EYE_TIP = "The smallest of the upper, middle and lower eye. 0 or less means that it is closed."
+
+# The labels of the status panel. The NRZ panel shows other values in the DFE view.
+NRZ_STATUS_TIPS = {
+    "Preset:": "TX preset in use. Custom means that the taps were set by hand.",
+    "Mode:": "How TX EQ was set last: with a preset, or with the taps. db is the setting at the start.",
+    "Pre/De:": "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.",
+    "CH:": "Channel model in use, with its main setting.",
+    "C-1:": "Pre-cursor tap in use.",
+    "C0:": "Main tap: what the other taps leave of the full level.",
+    "C+1:": "Post-cursor tap in use.",
+    "RX:": "The values belong to the samples after the DFE.",
+    "CTLE:": "CTLE setting in use.",
+    "DFE:": "The three DFE taps in use.",
+    "Errors:": "Wrong bits in one short sequence. This is not an error rate.",
+    "Eye:": EYE_TIP,
+}
+PAM4_STATUS_TIPS = {
+    "Preset:": NRZ_STATUS_TIPS["Preset:"],
+    "Sym / Bit Errors:": "Wrong symbols and wrong bits in one short sequence. These are not error rates.",
+    "CH:": NRZ_STATUS_TIPS["CH:"],
+    "tC:": PAM4_TIME_TIP,
+    "Taps:": "C-2 / C-1 / C0 / C+1 in use.",
+    "U/M/L:": "Heights of the upper, middle and lower eye at the sampling time.",
+    "Min Eye:": PAM4_MIN_EYE_TIP,
+    "Spread:": "Range of all samples at the sampling time, from the lowest to the highest.",
+}
+
+SWEEP_TIP = "Try many values of one setting, to find where the eye is largest and where it closes."
+RATES_TIP = "Show how fast the same line can run: 8, 16, 32 or 64 GT/s."
+# What to select for a window of the View menu. Only this is shown in the window itself.
+WINDOW_SETUP = {
+    "Compare Presets": (
+        "Choose in RX Eye/Wave View of the main window where to measure. Click a row to use its preset."
+    ),
+    "Find Best Equalization": (
+        "Choose the CTLE Type in the main window, then press Search Again. Click a row to use its settings."
+    ),
+    "Statistical Eye": (
+        "Choose in RX Eye/Wave View of the main window where to measure, and here the Target Error Rate."
+    ),
+    "Compare with Reference": (
+        "Change a setting in the main window to compare it. For a new reference, press Keep Current as Reference."
+    ),
+    "Parameter Sweep": (
+        "Choose what to try in Setting. Line Loss needs Lossy Line as the Channel Model in the main window."
+    ),
+    "Compare Data Rates": (
+        "First choose Lossy Line as the Channel Model in the main window, and set its Loss and Data rate there."
+    ),
+    "TX Tap Map": (
+        "Choose in RX Eye/Wave View of the main window where to measure. Click the map to use the taps at that "
+        "point."
+    ),
+    "PAM4 Error Bursts": (
+        "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
+        "Symbols."
+    ),
+}
+_ENDLESS = (
+    "Calculated for endless random data, so the test pattern has no influence. Jitter is not limited here, "
+    "and all earlier DFE decisions count as correct. This is a teaching model and not a compliance result."
+)
+_SHORT_SEQUENCE = (
+    "Height and Width are calculated for endless random data. Simulated Eye and Errors come from one short "
+    "sequence."
+)
+_SIMPLE_MODEL = (
+    "This is a simplified model: small differences are not meaningful, and these are not recommended settings "
+    "for real hardware."
+)
+# How to use and read these windows. This follows the tip of the menu entry in the Feature Guide.
+MENU_DETAILS = {
+    "Compare Presets": "\n".join((
+        "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure. "
+        "Click a row to use its preset.",
+        "How to read it: each row is one preset. The green row has the largest eye height at the target error "
+        "rate. The selected row is the preset in use.",
+        "In the NRZ tab, every preset gets its own Auto sampling phase. In the DFE view, it also gets its own "
+        "Auto DFE taps. A click applies them too.",
+        _SHORT_SEQUENCE,
+        _SIMPLE_MODEL,
+    )),
+    "Find Best Equalization": "\n".join((
+        "How to use it: choose the CTLE Type in the main window. The search starts by itself. After a change in "
+        "the main window, press Search Again. Click a row to use its settings.",
+        "How to read it: each row is one TX preset with one CTLE setting, and the first row is the best. It is "
+        "green if its eye is open. The selected row is the setting in use.",
+        "Each combination uses its own Auto sampling phase and Auto DFE taps, and is measured after the DFE.",
+        _SHORT_SEQUENCE,
+        _SIMPLE_MODEL,
+    )),
+    "Statistical Eye": "\n".join((
+        "How to use it: choose in RX Eye/Wave View of the main window where to measure. A lower Target Error Rate "
+        "is stricter, so the eye gets smaller.",
+        "Upper plot: inside the colored outline, decisions are wrong at most as often as the target. The larger "
+        "this area, the better.",
+        "Lower plot: the error rate for each sampling time. Where the curve is below the dashed line, the target "
+        "is reached.",
+        _ENDLESS,
+    )),
+    "Compare with Reference": "\n".join((
+        "How to use it: the settings at the first opening become the reference. Then change something in the main "
+        "window. Return to Reference brings the old settings back.",
+        "How to read it: Difference is green if the current settings are better, and red if they are worse. "
+        "Changed Settings lists what you have changed. The pink dotted line is the eye of the reference.",
+        "The statistical values are calculated for endless random data. The simulated eye and the errors come "
+        "from one short sequence. This is a simplified model: small differences are not meaningful.",
+    )),
+    "Parameter Sweep": "\n".join((
+        "How to use it: choose the Setting. The others stay as in the main window, except for those with a "
+        "checked Auto box.",
+        "How to read it: each point is one value that was tried. At 0, the eye is closed. The dashed line is your "
+        "present value.",
+        "The result is written below the plots. For example, Line Loss shows how much more loss the line can "
+        "have.",
+        _ENDLESS,
+    )),
+    "Compare Data Rates": "\n".join((
+        "How to use it: first choose Lossy Line as the Channel Model in the main window. The calculation can take "
+        "a minute.",
+        "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, red "
+        "a closed one.",
+        "Click a row to use its line and all of its settings in the main window. A bold row is in use there.",
+        "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the "
+        "best Adc of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after "
+        "the DFE. Other data rates have no reference CTLE here.",
+        "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do "
+        "not change with the data rate, except the noise with Keep Noise Density and the jitter with Keep Jitter "
+        "in Time.",
+        "Calculated for endless random data. This is a teaching model and not a compliance result.",
+    )),
+    "TX Tap Map": "\n".join((
+        "How to use it: choose in RX Eye/Wave View of the main window where to measure. Click a cell or a preset "
+        "to use its taps.",
+        "How to read it: the lighter the blue, the larger the eye height. Gray is a closed eye. The orange cross "
+        "is your present setting, the green square is the largest height, and circles are presets.",
+        "A click also uses the Auto sampling phase of the NRZ tab, and the Auto DFE taps if the eye is measured "
+        "after the DFE.",
+        _ENDLESS,
+    )),
+    "PAM4 Error Bursts": "\n".join((
+        "How to use it: set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE. More Symbols "
+        "show rarer errors, but take longer.",
+        "How to read it: compare the three rows. Correct feedback: as if the DFE never used a wrong decision. "
+        "Real feedback: a wrong decision disturbs the next symbols, so one error becomes a burst.",
+        "Precoding: errors in a burst that alternate between too high and too low cancel, but its end becomes a "
+        "new error.",
+        "The plots show how often a burst has at least this many wrong symbols, and at least this length.",
+        "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
+        "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
+        "symbols. There is no error correction. This is a teaching model and not a compliance result.",
+    )),
+}

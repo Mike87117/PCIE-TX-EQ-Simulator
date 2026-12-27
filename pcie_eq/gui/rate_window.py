@@ -17,6 +17,8 @@ from pcie_eq.gui.background_job import BackgroundJob
 from pcie_eq.gui.channel_menu import NRZ_RATES, PAM4_RATES
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB
+from pcie_eq.gui.help_language import explanation_label, set_explanation, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.preset_table import BEST_COLOR, make_item, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, UPDATE_DELAY_MS, format_rate
@@ -36,15 +38,6 @@ CLOSED_COLOR = QColor(250, 218, 218)
 HEADERS = [
     "Data Rate", "Line Loss (dB)", "Noise (RMS)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye",
 ]
-NOTE = (
-    "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the best Adc "
-    "of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after the DFE. "
-    "Other data rates have no reference CTLE here.\n"
-    "Click a row to use its line and all of its settings in the tab of its modulation. A bold row is in use there.\n"
-    "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do not change "
-    "with the data rate, except the noise with Keep Noise Density and the jitter with Keep Jitter in Time.\n"
-    "Calculated for endless random data. This is a teaching model and not a compliance result."
-)
 
 
 @dataclass(frozen=True)
@@ -112,15 +105,17 @@ class RateWindow(QDialog):
         self._waiting, self._started = [], 0
         self._search = self._searched = None
 
-        self.summary = QLabel()
+        self.summary = explanation_label("")
         self.start_button = QPushButton("Calculate")
         self.start_button.setAutoDefault(False)
+        set_tip(self.start_button, "Calculate the rows that do not fit the present settings any more.")
         self.start_button.clicked.connect(self.start)
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
         top.addWidget(self.start_button, 0, Qt.AlignTop)
         self.noise_box = QCheckBox("Keep Noise Density")
-        self.noise_box.setToolTip(
+        set_tip(
+            self.noise_box,
             "On: the noise of each tab keeps its density, so a receiver with a higher data rate and a larger\n"
             "bandwidth gets more of it: 1.41 times the noise at twice the rate.\n"
             "The setting of a tab belongs to the data rate that is selected there.\n"
@@ -128,7 +123,8 @@ class RateWindow(QDialog):
         )
         self.noise_box.toggled.connect(self.start)
         self.jitter_box = QCheckBox("Keep Jitter in Time")
-        self.jitter_box.setToolTip(
+        set_tip(
+            self.jitter_box,
             "On: the jitter of each tab keeps its time in ps, so it is a larger part of a UI at a higher rate.\n"
             "The setting of a tab belongs to the data rate that is selected there.\n"
             "Off: the jitter is the same part of a UI at every rate."
@@ -153,16 +149,14 @@ class RateWindow(QDialog):
         self.table.cellClicked.connect(self._on_row_chosen)
         self.table.cellActivated.connect(self._on_row_chosen)
         self.settings_label = QLabel()
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Compare Data Rates"]))
         layout.addLayout(top)
         layout.addLayout(options)
         layout.addWidget(self.progress)
         layout.addWidget(self.table)
         layout.addWidget(self.settings_label)
-        layout.addWidget(note)
         resize_within_screen(self, 980, 470, main_window.screen())
 
         self._poll = QTimer(self)
@@ -275,7 +269,7 @@ class RateWindow(QDialog):
         if error:
             self._waiting = []
             self._draw()
-            self.summary.setText(f"{self._searched.rate}: {type(error).__name__}: {error}")
+            set_explanation(self.summary, f"{self._searched.rate}: {type(error).__name__}: {error}")
             return
         slot = self._searched.rate, self.noise_box.isChecked(), self.jitter_box.isChecked()
         self._found[slot] = self._searched.key, search.future.result()
@@ -331,14 +325,14 @@ class RateWindow(QDialog):
                 item = make_item(texts[column] if column < len(texts) else "", is_best=False)
                 if column == len(HEADERS) - 1 and color is not None:
                     item.setBackground(color)
-                item.setToolTip(tip)
+                set_tip(item, tip)
                 font = item.font()
                 font.setBold(is_in_use)
                 item.setFont(font)
                 self.table.setItem(row, column, item)
         self.progress.setVisible(self.is_busy())
         self.start_button.setEnabled(bool(self._cases) and not self.is_busy())
-        self.summary.setText("\n".join(self._describe()))
+        set_explanation(self.summary, "\n".join(self._describe()))
         tabs = self._tabs() if self._cases else ()
         self.settings_label.setText("\n".join(_describe_tab(*tab) for tab in tabs))
 

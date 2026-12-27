@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QSlider
 from PyQt5.QtCore import Qt
 
+from pcie_eq.gui.help_language import link_label
 from pcie_eq.gui.value_edit import ValueEdit
 
 __all__ = ["WindowUiHelpersMixin"]
@@ -34,7 +35,7 @@ class WindowUiHelpersMixin:
         value_edit.setFixedWidth(80)
         value_edit.setAlignment(Qt.AlignRight)
 
-        layout.addWidget(name_label)
+        layout.addWidget(link_label(name_label, slider))
         layout.addWidget(slider)
         layout.addWidget(value_edit)
 

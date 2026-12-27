@@ -183,7 +183,7 @@ def test_rx_view_mode_switching_and_title_and_metrics(qapp):
         win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
         win.full_refresh()
         assert win.rx_view_mode == "DFE (Sample Margin)"
-        assert win.eye_plot.plotItem.titleLabel.text == "DFE Corrected Sample Margin"
+        assert win.eye_plot.plotItem.titleLabel.text == "DFE Correction of Each Sample"
         assert "error_count" in win.eye_metrics
         assert "margin_5pct" in win.eye_metrics
     finally:

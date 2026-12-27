@@ -8,6 +8,8 @@ import sys
 from PyQt5 import sip
 from PyQt5.QtWidgets import QApplication
 
+from pcie_eq.gui.error_dialog import ErrorReporter
+from pcie_eq.gui.help_language import load_language
 from pcie_eq.gui.screen_fit import center_on_screen, enable_display_scaling, resize_within_screen
 from pcie_eq.gui.window import (
     DEFAULT_SIZE,
@@ -55,11 +57,14 @@ __all__ = [
 def main():
     enable_display_scaling()
     app = QApplication(sys.argv)
+    load_language()
     win = PCIeTxEqSimulator()
     resize_within_screen(win, *DEFAULT_SIZE)
     center_on_screen(win)
     win.show()
+    errors = ErrorReporter(win)
     code = app.exec_()
+    errors.remove()
     # Python could otherwise release the application first, and then crash while it releases the window.
     sip.delete(win)
     sys.exit(code)

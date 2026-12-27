@@ -291,17 +291,21 @@ def test_equal_configs_mean_equal_sampling_phases():
         assert (first.config == second.config) == (first.phase == second.phase)
 
 
-def test_rows_fill_one_by_one_and_leave_the_selection_alone(win):
+def test_rows_fill_one_by_one_and_leave_the_selection_alone(win, monkeypatch):
     table = win.nrz_preset_table
     table.show_table()
     table.table.selectRow(8)
-    seen = set()
-    end = time.monotonic() + 60
-    while table.is_busy() and time.monotonic() < end:
-        QApplication.processEvents()
-        seen.add(_texts(table, 2).count("..."))
-        time.sleep(0.002)
-    assert seen == set(range(12))
+    seen = [_texts(table, 2).count("...")]
+    draw = table._draw
+
+    def draw_and_count():
+        # Counted here, because a busy computer can finish two rows within one processEvents().
+        draw()
+        seen.append(_texts(table, 2).count("..."))
+
+    monkeypatch.setattr(table, "_draw", draw_and_count)
+    _wait(table)
+    assert seen == list(range(11, -1, -1))
     assert table.table.currentRow() == 8
 
 

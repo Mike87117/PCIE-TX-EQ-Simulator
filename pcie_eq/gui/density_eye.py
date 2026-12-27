@@ -5,6 +5,8 @@ import pyqtgraph as pg
 
 from pcie_eq.eye_density import accumulate_eye_density
 from pcie_eq.gui.constants import EYE_UI, SPB
+from pcie_eq.gui.help_language import set_tip
+from pcie_eq.gui.help_texts import RATES_TIP, SWEEP_TIP
 
 __all__ = ["DensityEyeImage", "build_view_menu"]
 
@@ -68,7 +70,8 @@ def build_view_menu(window):
     action = menu.addAction("&Density Eye")
     action.setCheckable(True)
     action.setShortcut("Ctrl+D")
-    action.setToolTip(
+    set_tip(
+        action,
         "Color both eye diagrams by how often the signal passes each point.\n"
         "Brighter means more often, on a logarithmic scale. The DFE view is not affected."
     )
@@ -77,25 +80,26 @@ def build_view_menu(window):
 
     compare = menu.addAction("Compare &Presets...")
     compare.setShortcut("Ctrl+T")
-    compare.setToolTip("Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk.")
+    set_tip(compare, "Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk.")
     compare.triggered.connect(window.on_compare_presets)
     window.action_compare_presets = compare
 
     search = menu.addAction("Find &Best Equalization...")
     search.setShortcut("Ctrl+B")
-    search.setToolTip("Try every TX preset of the shown tab with every CTLE setting, and list the largest eyes.")
+    set_tip(search, "Try every TX preset of the shown tab with every CTLE setting, and list the largest eyes.")
     search.triggered.connect(window.on_find_best_eq)
     window.action_find_best_eq = search
 
     statistical = menu.addAction("&Statistical Eye...")
     statistical.setShortcut("Ctrl+E")
-    statistical.setToolTip("Calculate the eye of the shown tab at error rates that no short simulation can reach.")
+    set_tip(statistical, "Calculate the eye of the shown tab at error rates that no short simulation can reach.")
     statistical.triggered.connect(window.on_statistical_eye)
     window.action_statistical_eye = statistical
 
     settings = menu.addAction("Compare with &Reference...")
     settings.setShortcut("Ctrl+K")
-    settings.setToolTip(
+    set_tip(
+        settings,
         "Keep the results of the shown tab as a reference, and compare them with the settings you try next."
     )
     settings.triggered.connect(window.on_compare_settings)
@@ -103,26 +107,27 @@ def build_view_menu(window):
 
     sweep = menu.addAction("Parameter S&weep...")
     sweep.setShortcut("Ctrl+G")
-    sweep.setToolTip("Plot the statistical eye of the shown tab for many values of one setting.")
+    set_tip(sweep, SWEEP_TIP)
     sweep.triggered.connect(window.on_parameter_sweep)
     window.action_parameter_sweep = sweep
 
     rates = menu.addAction("Compare D&ata Rates...")
     rates.setShortcut("Ctrl+L")
-    rates.setToolTip("Find the best equalization of the lossy line of the shown tab at 8, 16, 32 and 64 GT/s.")
+    set_tip(rates, RATES_TIP)
     rates.triggered.connect(window.on_compare_rates)
     window.action_compare_rates = rates
 
     tap_map = menu.addAction("TX Tap &Map...")
     tap_map.setShortcut("Ctrl+M")
-    tap_map.setToolTip("Show the statistical eye height of the shown tab for every combination of C-1 and C+1.")
+    set_tip(tap_map, "Show the statistical eye height of the shown tab for every combination of C-1 and C+1.")
     tap_map.triggered.connect(window.on_tap_map)
     window.action_tap_map = tap_map
 
     bursts = menu.addAction("PAM4 Error B&ursts...")
     bursts.setShortcut("Ctrl+U")
-    bursts.setToolTip(
-        "Simulate millions of PAM4 symbols, to show how a wrong DFE decision causes more errors,\n"
+    set_tip(
+        bursts,
+        "Simulate millions of PAM4 symbols, to show how a wrong DFE decision causes more errors, "
         "and what precoding changes."
     )
     bursts.triggered.connect(window.on_error_bursts)

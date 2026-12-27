@@ -5,6 +5,7 @@ from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from pcie_eq.crosstalk import FAR_END, MAX_STRENGTH, NEAR_END, Crosstalk
+from pcie_eq.gui.help_language import link_label, set_tip
 
 __all__ = ["CROSSTALK_KINDS", "DEFAULT_STRENGTH", "NO_CROSSTALK", "CrosstalkMenu"]
 
@@ -27,7 +28,8 @@ class CrosstalkMenu(QWidget):
 
         self.combo = QComboBox()
         self.combo.addItems(_TITLES)
-        self.combo.setToolTip(
+        set_tip(
+            self.combo,
             "A neighboring lane sends its own random data at the same rate. Its transitions couple into this lane.\n"
             "Far-end: the crosstalk travels through the same channel as the signal, which weakens it.\n"
             "Near-end: it enters directly at the receiver, so a channel with more loss suffers more from it."
@@ -35,12 +37,13 @@ class CrosstalkMenu(QWidget):
         label = QLabel("Crosstalk")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
-        combo_row.addWidget(label)
+        combo_row.addWidget(link_label(label, self.combo))
         combo_row.addWidget(self.combo, stretch=1)
 
         self.strength_row = owner.make_slider("Crosstalk Strength", 0, round(MAX_STRENGTH * 1000), 0)
         self.strength_row["edit"].set_range(0.0, MAX_STRENGTH, 3)
-        self.strength_row["slider"].setToolTip(
+        set_tip(
+            self.strength_row["slider"],
             "Height of the coupled pulse, as a part of the voltage step of the neighboring lane.\n"
             "The time between the lanes is always the worst one for the sampling point.\n"
             "CTLE amplifies crosstalk too, and DFE cannot remove it."

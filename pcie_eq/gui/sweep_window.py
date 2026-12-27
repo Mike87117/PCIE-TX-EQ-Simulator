@@ -7,9 +7,11 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import NOTE, OPENING_TIP, TARGETS, make_target_combo
+from pcie_eq.gui.statistical_window import OPENING_TIP, TARGETS, make_target_combo
 from pcie_eq.sweep import (
     ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
 )
@@ -59,10 +61,12 @@ class SweepWindow(KeyedWindow):
         self.setting_combo = QComboBox()
         for setting in SWEEPS:
             self.setting_combo.addItem(_NAMES[setting], setting)
+        set_tip(self.setting_combo, "The setting that gets many values. All others stay as they are in the main window.")
         self.setting_combo.currentIndexChanged.connect(self.update_now)
         self.automatic_box = QCheckBox("Auto DFE Taps" if self._is_pam4 else "Auto Phase and DFE Taps")
         self.automatic_box.setChecked(True)
-        self.automatic_box.setToolTip(
+        set_tip(
+            self.automatic_box,
             "On: every value gets its own Auto DFE taps, if the eye is measured after the DFE.\n"
             "The sampling phase is always chosen automatically.\n"
             "Off: every value uses the taps of the main window."
@@ -73,7 +77,8 @@ class SweepWindow(KeyedWindow):
         )
         self.automatic_box.toggled.connect(self.update_now)
         self.auto_ctle_box = QCheckBox("Auto CTLE")
-        self.auto_ctle_box.setToolTip(
+        set_tip(
+            self.auto_ctle_box,
             "On: every value gets its own CTLE setting, the one with the largest statistical eye height at the\n"
             "target error rate. The eye is then measured after the CTLE or the DFE. This takes longer.\n"
             "Off: every value uses the CTLE setting of the main window."
@@ -83,8 +88,9 @@ class SweepWindow(KeyedWindow):
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()
-        for widget in (QLabel("Setting"), self.setting_combo, self.automatic_box, self.auto_ctle_box,
-                       QLabel("Target Error Rate"), self.target_combo, self.status):
+        for widget in (link_label(QLabel("Setting"), self.setting_combo), self.setting_combo, self.automatic_box,
+                       self.auto_ctle_box, link_label(QLabel("Target Error Rate"), self.target_combo), self.target_combo,
+                       self.status):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
@@ -112,16 +118,18 @@ class SweepWindow(KeyedWindow):
             self.markers.append(marker)
         self.plots[1].setXLink(self.plots[0])
 
+        self.missing = explanation_label("")
+        self.missing.setStyleSheet("font-weight: bold")
+        self.missing.hide()
         self.summary = QLabel()
-        self.summary.setToolTip(OPENING_TIP)
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
+        set_tip(self.summary, OPENING_TIP)
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Parameter Sweep"]))
         layout.addLayout(top)
+        layout.addWidget(self.missing)
         for plot in self.plots:
             layout.addWidget(plot, stretch=1)
         layout.addWidget(self.summary)
-        layout.addWidget(note)
         resize_within_screen(self, 820, 780, self.parent().screen())
 
     def _take_inputs(self):
@@ -152,9 +160,11 @@ class SweepWindow(KeyedWindow):
         for item in (*self.lines, *self.points, *self.markers):
             item.setVisible(has_result)
         sweep = None if self.inputs is None else self.inputs.sweep
+        is_missing = self.inputs is not None and sweep is None
+        set_explanation(self.missing, _MISSING[self.inputs.setting] if is_missing else "")
+        self.missing.setVisible(is_missing)
         if not has_result:
-            is_missing = self.inputs is not None and sweep is None
-            self.summary.setText(_MISSING[self.inputs.setting] if is_missing else "")
+            self.summary.clear()
             return
         # While other settings are being calculated, the old result keeps its own value.
         latest = self._take_inputs()

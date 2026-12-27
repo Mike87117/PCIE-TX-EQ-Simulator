@@ -20,6 +20,7 @@ from pcie_eq.gui.constants import (
 )
 from pcie_eq.gui.auto_hint import build_auto_hints
 from pcie_eq.gui.density_eye import build_view_menu
+from pcie_eq.gui.help_window import build_help_menu
 from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.compare_window import CompareWindow
 from pcie_eq.gui.eq_search_window import EqSearchWindow
@@ -143,6 +144,7 @@ class PCIeTxEqSimulator(
         build_file_menu(self)
         build_edit_menu(self)
         build_view_menu(self)
+        build_help_menu(self)
         self.wheel_guard = WheelGuard(self)
         self.full_refresh()
         self.pam4_full_refresh()

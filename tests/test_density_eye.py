@@ -99,14 +99,14 @@ def test_switching_changes_only_the_drawing(win):
         np.testing.assert_array_equal(before, after)
 
 
-def test_dfe_view_stays_a_scatter_plot(win):
+def test_dfe_view_has_no_density(win):
     win.action_density_eye.trigger()
     win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
     assert not win.eye_density.isVisible()
-    assert win.eye_curve.isVisible() and win.eye_curve.opts["symbol"] == "o"
+    assert win.dfe_plot.is_visible() and not win.eye_curve.isVisible()
     win.rx_view_combo.setCurrentText("CTLE")
     assert win.eye_density.isVisible() and win.eye_sample_line.isVisible()
-    assert not win.eye_curve.isVisible() and not win.eye_zero_line.isVisible()
+    assert not win.eye_curve.isVisible() and not win.dfe_plot.is_visible()
 
 
 def test_image_follows_the_settings(win):

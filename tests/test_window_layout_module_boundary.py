@@ -44,6 +44,8 @@ def test_window_layout_ast_no_forbidden_imports():
         ("PyQt5.QtWidgets", "QVBoxLayout"),
         ("PyQt5.QtWidgets", "QTabWidget"),
         ("pcie_eq.gui.nrz_tab", "build_nrz_tab"),
+        ("pcie_eq.gui.help_language", "set_tip"),
+        ("pcie_eq.gui.help_texts", "TABS_TIP"),
     }
 
     for node in ast.walk(tree):

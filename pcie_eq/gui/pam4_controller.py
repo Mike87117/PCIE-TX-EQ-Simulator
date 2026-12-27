@@ -25,6 +25,7 @@ from pcie_eq.metrics import (
 )
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
+from pcie_eq.pam4_rx import PAM4_LEVELS
 from pcie_eq.pcie6_dfe import FIRST_TAP_LIMIT, PCIE6_TAPS, WEIGHTED_SUM_LIMIT, pcie6_tap_ratios
 from pcie_eq.preset_compare import compare_pam4_presets, statistical_config
 from pcie_eq.rx_eq import apply_ctle
@@ -37,10 +38,12 @@ from pcie_eq.gui.constants import (
     PAM4_SYMBOL_COUNT,
 )
 from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
+from pcie_eq.gui.help_language import set_tip, translate
+from pcie_eq.gui.help_texts import PAM4_MIN_EYE_TIP, PAM4_STATUS_TIPS, PAM4_TIME_TIP
 from pcie_eq.gui.preset_table import format_numbers
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import format_rms, no_negative_zero
+from pcie_eq.gui.value_edit import format_rms
 
 __all__ = ["Pam4ControllerMixin"]
 
@@ -393,8 +396,8 @@ class Pam4ControllerMixin:
         msg = QMessageBox(self)
         msg.setWindowTitle("PAM4 TX EQ Details")
         msg.setIcon(QMessageBox.Information)
-        msg.setText("PAM4 Teaching Simulator Detailed Information")
-        msg.setInformativeText(
+        msg.setText(translate("PAM4 Teaching Simulator Detailed Information"))
+        msg.setInformativeText(translate(
             "Teaching Focus:\n"
             "- PAM4 uses four levels and three eyes.\n"
             "- This tab uses a simplified 4-tap FIR concept.\n"
@@ -420,7 +423,7 @@ class Pam4ControllerMixin:
             "It does not follow the DFE taps in use.\n"
             "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
             "This is simplified visualization only. This is not a PCIe compliance calculator."
-        )
+        ))
         msg.exec_()
 
     def pam4_full_refresh(self):
@@ -553,7 +556,8 @@ class Pam4ControllerMixin:
         if stage == "DFE":
             self.update_pam4_dfe_plot(res)
         else:
-            self.show_pam4_dfe_items(False)
+            self.pam4_dfe_plot.hide()
+            self.pam4_eye_plot.setLabel("bottom", "UI")
             set_eye_title(
                 self.pam4_eye_plot,
                 "PAM4 Eye Diagram after CTLE" if stage == "CTLE" else "PAM4 Eye Diagram after Simplified Channel",
@@ -596,39 +600,16 @@ class Pam4ControllerMixin:
         """Fixed scale, widened only when a reflection pushes the wave beyond it."""
         return max(1.4, 1.1 * float(np.max(np.abs(wave))))
 
-    def show_pam4_dfe_items(self, visible):
-        for item in (self.pam4_dfe_points, self.pam4_error_points, *self.pam4_threshold_lines):
-            item.setVisible(visible)
-        self.pam4_eye_plot.setLabel("bottom", "Symbol Index" if visible else "UI")
-        # Horizontal grid lines would hide the thresholds.
-        self.pam4_eye_plot.showGrid(x=True, y=not visible)
-        self.pam4_eye_plot.setLabel("left", "Sample Value" if visible else "Normalized Level")
-
     def update_pam4_dfe_plot(self, res):
-        """Draw every corrected sample after the warm-up, and mark the wrong decisions."""
+        """Show the samples before and after the DFE, and mark the wrong decisions."""
         self.pam4_eye_curve.setData([], [])
         self.pam4_eye_curve.hide()
         self.pam4_eye_density.hide()
-        self.show_pam4_dfe_items(True)
-        set_eye_title(
-            self.pam4_eye_plot, "PAM4 DFE Corrected Samples, red X: wrong decision", self.pam4_eye_problem()
-        )
-
-        index = np.arange(PAM4_WARMUP_SYMBOLS, len(res.dfe_corrected_samples))
-        samples = res.dfe_corrected_samples[index]
-        thresholds = res.stages["DFE"].thresholds
-        wrong = ~np.isclose(res.dfe_decisions[index], self.pam4_symbols[index])
-        if thresholds is None:
-            wrong[:] = False
-        self.pam4_dfe_points.setData(index[~wrong], samples[~wrong])
-        self.pam4_error_points.setData(index[wrong], samples[wrong])
-        for line, value in zip(self.pam4_threshold_lines, thresholds or ()):
-            line.setValue(value)
-        for line in self.pam4_threshold_lines:
-            line.setVisible(thresholds is not None)
-        ymax = self.pam4_y_limit(samples)
-        self.pam4_eye_zoom.show(
-            "dfe", (PAM4_WARMUP_SYMBOLS - 5, len(self.pam4_symbols) + 5), (-ymax, ymax), x_padding=0
+        self.pam4_eye_plot.setLabel("bottom", "Symbol / UI")
+        set_eye_title(self.pam4_eye_plot, "PAM4 DFE Correction of Each Sample", self.pam4_eye_problem())
+        self.pam4_dfe_plot.draw(
+            res, self.pam4_symbols, SPB, res.t_center_phase, PAM4_WARMUP_SYMBOLS,
+            thresholds=res.stages["DFE"].thresholds, levels=PAM4_LEVELS,
         )
 
     def update_pam4_waveform(self, tx_wave, ch_wave, rx_wave=None):
@@ -716,36 +697,24 @@ class Pam4ControllerMixin:
         t_center_ui = self.pam4_t_center_phase / SPB
 
         def set_item(r, c, label_text, value_text):
-            lbl, val = self.pam4_status_items[(r, c)]
-            if label_text:
-                lbl.setText(label_text)
-                lbl.show()
-                val.setText(no_negative_zero(value_text))
-                val.show()
-            else:
-                lbl.hide()
-                val.hide()
+            self.pam4_status_panel.set_text((r, c), label_text, value_text, PAM4_STATUS_TIPS)
 
         set_item(0, 0, "Preset:", self.gen6_preset_current)
         # The eye mode is already shown by its menu below the panel.
         set_item(0, 1, "Sym / Bit Errors:", f"{self.pam4_symbol_errors} / {self.pam4_bit_errors}")
-        self.pam4_status_items[(0, 1)][1].setToolTip(
+        set_tip(
+            self.pam4_status_items[(0, 1)][1],
             f"Out of {self.pam4_measured_symbols} symbols and {2 * self.pam4_measured_symbols} Gray-coded bits, "
             "with one slicer threshold in the middle of each eye.\n"
             "These are counts for one short sequence, not error rates."
         )
         set_item(0, 2, "CH:", self.pam4_channel_menu.describe(self.pam4_alpha_current))
         set_item(0, 3, "tC:", f"{t_center_ui:.3f} UI")
-        self.pam4_status_items[(0, 3)][1].setToolTip(
-            "Common sampling time of all three eyes, from the start of the symbol.\n"
-            "Above 1 UI, the channel delays the symbol so much that the largest eye comes after its end."
-        )
+        set_tip(self.pam4_status_items[(0, 3)][1], PAM4_TIME_TIP)
 
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")
         set_item(1, 1, "U/M/L:", f"{self.pam4_eye_metrics['upper_eye']:.3f} / {self.pam4_eye_metrics['middle_eye']:.3f} / {self.pam4_eye_metrics['lower_eye']:.3f}")
         set_item(1, 2, "Min Eye:", f"{self.pam4_eye_metrics['minimum_eye']:.4f}")
         self.pam4_status_panel.set_alert((1, 2), self.pam4_eye_metrics["minimum_eye"] <= 0.0)
-        self.pam4_status_items[(1, 2)][1].setToolTip(
-            "The smallest of the upper, middle and lower eye. 0 or less means that it is closed."
-        )
+        set_tip(self.pam4_status_items[(1, 2)][1], PAM4_MIN_EYE_TIP)
         set_item(1, 3, "Spread:", f"{self.pam4_eye_metrics['center_spread']:.4f}")

@@ -6,6 +6,8 @@ from PyQt5.QtCore import QEvent, QPoint, QTimer, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator, QKeySequence
 from PyQt5.QtWidgets import QLineEdit, QToolTip
 
+from pcie_eq.gui.help_language import set_tip, translate
+
 __all__ = ["ValueEdit", "format_rms", "no_negative_zero"]
 
 
@@ -64,7 +66,7 @@ class ValueEdit(QLineEdit):
         top = round(top, decimals)
         self.setValidator(_RangeValidator(bottom, top, decimals, self))
         self.range_text = f"Allowed range: {bottom:g} to {top:g}" + (f"\n{reason}" if reason else "")
-        self.setToolTip(self.range_text)
+        set_tip(self, self.range_text)
 
     def show_value(self, text):
         """Show a value that is in use."""
@@ -88,7 +90,7 @@ class ValueEdit(QLineEdit):
 
     def _show_explanation(self):
         if self.isVisible():
-            QToolTip.showText(self.mapToGlobal(QPoint(0, self.height() // 2)), self._explanation, self)
+            QToolTip.showText(self.mapToGlobal(QPoint(0, self.height() // 2)), translate(self._explanation), self)
 
     def _on_editing_finished(self):
         self.setModified(False)

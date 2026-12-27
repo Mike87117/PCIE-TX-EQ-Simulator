@@ -10,6 +10,8 @@ from PyQt5.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.preset_table import format_numbers, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.settings_summary import settings_rows
@@ -24,10 +26,6 @@ __all__ = ["CompareWindow", "Measured", "changed_settings", "result_rows"]
 
 REFERENCE_COLOR = (255, 90, 200)
 BETTER_COLOR, WORSE_COLOR = QColor(214, 240, 214), QColor(250, 220, 215)
-NOTE = (
-    "The statistical values are calculated for endless random data. The simulated eye and the errors come from one "
-    "short sequence. This is a simplified model: small differences are not meaningful."
-)
 
 
 @dataclass(frozen=True)
@@ -147,13 +145,13 @@ class CompareWindow(FollowingWindow):
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         self.keep_button = QPushButton("Keep Current as Reference")
-        self.keep_button.setToolTip("Compare with the current settings from now on.")
+        set_tip(self.keep_button, "Compare with the current settings from now on.")
         self.keep_button.clicked.connect(self.keep_current)
         self.return_button = QPushButton("Return to Reference")
-        self.return_button.setToolTip("Use the settings of the reference again. Undo (Ctrl+Z) brings the current ones back.")
+        set_tip(self.return_button, "Use the settings of the reference again. Undo (Ctrl+Z) brings the current ones back.")
         self.return_button.clicked.connect(self.return_to_reference)
         top = QHBoxLayout()
-        top.addWidget(QLabel("Target Error Rate"))
+        top.addWidget(link_label(QLabel("Target Error Rate"), self.target_combo))
         top.addWidget(self.target_combo)
         top.addWidget(self.status, stretch=1)
         for button in (self.keep_button, self.return_button):
@@ -180,13 +178,11 @@ class CompareWindow(FollowingWindow):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Compare with Reference"]))
         layout.addLayout(top)
         layout.addLayout(plots, stretch=3)
         layout.addWidget(self.table, stretch=2)
-        layout.addWidget(note)
         resize_within_screen(self, 1080, 800, self.parent().screen())
 
     def _set_status(self, text):
@@ -229,7 +225,7 @@ class CompareWindow(FollowingWindow):
             for column, text in enumerate(texts):
                 self._set_cell(row, column, text)
             if row < 2:
-                self.table.item(row, 0).setToolTip(OPENING_TIP)
+                set_tip(self.table.item(row, 0), OPENING_TIP)
             if verdict:
                 self.table.item(row, 3).setBackground(BETTER_COLOR if verdict > 0 else WORSE_COLOR)
                 self.table.item(row, 3).setForeground(QColor(0, 0, 0))
