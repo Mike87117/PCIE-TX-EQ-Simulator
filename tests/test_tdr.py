@@ -244,7 +244,7 @@ def test_window_follows_the_channel(win, two_port, tmp_path):
     win.tabs.setCurrentWidget(win.pam4_tab)
     win.action_tdr.trigger()
     window, menu = win.pam4_tdr, win.pam4_channel_menu
-    assert "not an S-parameter file" in window.message.text() and window.summary.text() == ""
+    assert "no reflections to show" in window.message.text() and window.summary.text() == ""
     _load(menu, two_port)
     assert window.message.isHidden() and "Nyquist (16 GHz)" in window.summary.text()
     menu.combo.setCurrentText(LOWPASS)

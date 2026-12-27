@@ -1,6 +1,6 @@
 # Impedance Profile (TDR)
 
-**View > Impedance Profile (TDR)** (Ctrl+P) shows the impedance along an S-parameter channel. `pcie_eq/tdr.py` calculates it from the reflections in the file, as a time domain reflectometer (TDR) would measure it: a fast edge goes in, and each change of the impedance sends a part of it back.
+**View > Impedance Profile (TDR)** (Ctrl+P) shows the impedance along an S-parameter channel, or along [cascaded parts](CASCADED_PARTS.md) with their names. `pcie_eq/tdr.py` calculates it from the reflections in the file, as a time domain reflectometer (TDR) would measure it: a fast edge goes in, and each change of the impedance sends a part of it back.
 
 ## Method
 
@@ -36,7 +36,7 @@ These checks run as tests in `tests/test_tdr.py`, with channels calculated from 
 - Loss lets the curve drift, usually upwards, with the distance from its end. This is not a change of the line.
 - The frequency step must be small enough: one period (1 / step) has to be at least 2.5 times the channel's delay. The first frequency must be at most 0.075 / delay, for example 75 MHz for 1 ns.
 - Conversion between differential and common mode is not shown.
-- The window changes nothing in the simulation. The eye uses only S21 or SDD21, with a source and a load that match the reference resistance.
+- The window changes nothing in the simulation. The eye uses only S21 or SDD21 of the whole channel, with a source and a load that match the reference resistance.
 - Settings files from before version 15 have no reflections. The S-parameter file has to be loaded again.
 
 ## Sources

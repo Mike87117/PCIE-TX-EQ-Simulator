@@ -203,6 +203,7 @@ def build_nrz_tab(owner):
     owner.channel_menu = ChannelMenu(owner, owner.slider_alpha, "NRZ Channel", NRZ_RATES)
     owner.channel_menu.changed.connect(owner.on_channel_menu_change)
     owner.channel_menu.released.connect(owner.on_slider_released)
+    owner.channel_menu.parts_button.clicked.connect(owner.nrz_parts.show_window)
     tx_layout.addWidget(owner.channel_menu)
 
     owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.noise_rms_current * 1000))

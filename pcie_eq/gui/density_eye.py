@@ -135,7 +135,7 @@ def build_view_menu(window):
 
     tdr = menu.addAction("Impedance Pro&file (TDR)...")
     tdr.setShortcut("Ctrl+P")
-    set_tip(tdr, "Show the impedance along the S-parameter channel of the shown tab, to find where the signal is reflected.")
+    set_tip(tdr, "Show the impedance along the channel of the shown tab, to find where the signal is reflected.")
     tdr.triggered.connect(window.on_tdr)
     window.action_tdr = tdr
 

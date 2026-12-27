@@ -10,7 +10,7 @@ import numpy as np
 
 from pcie_eq.touchstone import resample, transmission_delay
 
-__all__ = ["Tdr", "calculate_tdr", "fastest_rise_time"]
+__all__ = ["MAX_START", "MIN_PERIOD", "Tdr", "calculate_tdr", "extrapolate_reflection", "fastest_rise_time"]
 
 # A Gaussian edge rises from 20% to 80% within this many standard deviations.
 RISE_PER_SIGMA = 1.6832
@@ -99,8 +99,7 @@ def _impedance(reflection, reference_ohm):
 def _step_reflection(frequency, curve, delay, step, rise_time):
     """Return a function that gives the reflected part of an edge, whose middle arrives at time 0."""
     # The reflections come between 0 and twice the delay, so the curve is slowest without the delay in the middle.
-    start = curve[0].real if frequency[0] == 0 else _extrapolate_to_dc(frequency, curve)
-    step, spectrum = resample(frequency, curve, delay, start, step)
+    step, spectrum = resample(frequency, curve, delay, extrapolate_reflection(frequency, curve), step)
     sigma = rise_time / RISE_PER_SIGMA
     angular = 2 * np.pi * step * np.arange(spectrum.size)
     spectrum = spectrum * np.exp(-(angular * sigma) ** 2 / 2)
@@ -114,8 +113,10 @@ def _step_reflection(frequency, curve, delay, step, rise_time):
     return lambda time: np.interp(time, times, response)
 
 
-def _extrapolate_to_dc(frequency, curve):
-    """Return the real value at 0 Hz of a curve whose real part is an even function of frequency."""
+def extrapolate_reflection(frequency, curve):
+    """Return the real value at 0 Hz of a reflection, whose real part is an even function of frequency."""
+    if frequency[0] == 0:
+        return float(curve[0].real)
     nodes = np.unique(np.searchsorted(frequency, frequency[0] * np.arange(1, 5) * (1 - 1e-9)).clip(max=frequency.size - 1))
     squares = frequency[nodes] ** 2
     value = 0.0

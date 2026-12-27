@@ -89,5 +89,5 @@ Below 1.25 times the symbol rate, the window shows "limited data" next to the fi
 ## Limits
 
 - Source and load are matched to the file's reference resistance. The simulation does not use S11 and S22, which only the [impedance profile](TDR.md) shows, so reflections between the channel and a mismatched transmitter or receiver are missing.
-- One channel only: no crosstalk from the file, and no package model.
+- One channel only: no crosstalk from the file. To add packages or other parts to a file, use [cascaded parts](CASCADED_PARTS.md), which also use its reflections.
 - Files are not corrected for causality or passivity.

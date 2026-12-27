@@ -173,6 +173,7 @@ def build_pam4_tab(owner):
     tx_layout.addLayout(owner.pam4_slider_alpha["layout"])
     owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel", PAM4_RATES)
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
+    owner.pam4_channel_menu.parts_button.clicked.connect(owner.pam4_parts.show_window)
     tx_layout.addWidget(owner.pam4_channel_menu)
 
     owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.pam4_noise_rms_current * 1000))

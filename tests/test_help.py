@@ -73,7 +73,7 @@ def test_details_name_every_channel_model(win, monkeypatch):
     combo = win.channel_menu.combo
     models = [combo.itemText(index).split(" (")[0] for index in range(combo.count())]
     win.on_toggle_nrz_detail()
-    assert len(models) == 7 and all(f"- {model} " in shown[0] for model in models)
+    assert len(models) == 8 and all(f"- {model} " in shown[0] for model in models)
 
 
 def test_every_text_in_the_code_has_a_translation():

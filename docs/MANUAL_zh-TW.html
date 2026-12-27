@@ -252,12 +252,28 @@ python main.py</code></pre>
       <tr><td><b>Lossy Line</b></td><td>只知道線路損耗幾 dB</td><td><b>Loss (dB)</b>：Nyquist 頻率（符號率的一半）的損耗</td></tr>
       <tr><td><b>Custom Impulse (CSV)</b></td><td>有自己的 impulse response</td><td><b>Load CSV</b></td></tr>
       <tr><td><b>S-parameters (.s2p, .s4p)</b></td><td>有量測或模擬的 S 參數檔</td><td><b>Load S-params</b></td></tr>
+      <tr><td><b>Cascaded Parts</b></td><td>想把 package、主板、connector 和插卡接起來看</td><td><b>Edit Parts</b>，見下方</td></tr>
     </tbody>
   </table></div>
   <ul>
     <li><b>Low-pass + Reflection</b> 和 <b>Lossy Line + Reflection</b> 會多一個回波，用 <b>Reflection</b> 和 <b>Refl. Delay (UI)</b> 設定大小和延遲。</li>
     <li><b>View Channel</b> 顯示目前線路的 impulse response、頻率響應和損耗。</li>
     <li>勾選 <b>Keep Line</b> 後，換速率時仍是同一條線路，所以速率越高損耗越大。不勾選時，<b>Loss (dB)</b> 是目前速率的損耗。</li>
+  </ul>
+
+  <h3>把多段線路接起來</h3>
+  <p>想知道整條 link 的損耗有多大、哪一段占最多，就用 <b>Cascaded Parts</b>：</p>
+  <ol>
+    <li><b>Channel Model</b> 選 <b>Cascaded Parts</b>，按 <b>Edit Parts</b>。</li>
+    <li>在 <b>Load Example</b> 選一個 PCIe 世代的範例，每一段的損耗就是規範分配的上限。</li>
+    <li>點兩下格子，改成你自己的損耗、阻抗、延遲和電容。損耗是 <b>Loss Given at (GHz)</b> 那個頻率的數值。</li>
+    <li>某一段有 S 參數檔時，選那一列，按 <b>Load S-params</b>。</li>
+  </ol>
+  <ul>
+    <li>最後一欄是每一段在目前速率的損耗，下方寫出總損耗和占最多的一段。</li>
+    <li>各段之間的反射會算進眼圖。想看反射在哪裡，開啟 <b>Impedance Profile (TDR)</b>。</li>
+    <li>換速率時，每一段的長度不變，所以速率越高損耗越大。</li>
+    <li>範例的阻抗、延遲和電容只是常見的數值，不是規範。</li>
   </ul>
 
   <h3>檔案格式</h3>
@@ -271,7 +287,7 @@ python main.py</code></pre>
   </table></div>
   <ul>
     <li>S 參數檔的頻率至少要到符號率的 0.75 倍，例如 32 GT/s 的 NRZ 要到 24 GHz。低於 1.25 倍時會顯示 limited data，眼圖會比實際小。</li>
-    <li>模擬只使用穿透的部分。S11 和 S22 只用來畫 <b>Impedance Profile (TDR)</b>，不影響眼圖。檔案裡的串擾不會使用。</li>
+    <li>模擬只使用穿透的部分。S11 和 S22 只用來畫 <b>Impedance Profile (TDR)</b>，不影響眼圖；放在 <b>Cascaded Parts</b> 裡時則會影響。檔案裡的串擾不會使用。</li>
   </ul>
 
   <h3>雜訊、抖動和串擾</h3>
@@ -340,7 +356,7 @@ python main.py</code></pre>
       <tr><td>同一條線路能跑多快</td><td><b>Compare Data Rates</b> <kbd>Ctrl+L</kbd></td><td>先選 <b>Lossy Line</b>。<span class="key good">綠色</span>是打開，<span class="key warn">黃色</span>是未達合格線，<span class="key bad">紅色</span>是閉合</td></tr>
       <tr><td>兩個 TX tap 怎麼互相影響</td><td><b>TX Tap Map</b> <kbd>Ctrl+M</kbd></td><td>顏色越淺眼高越大。點一格就套用它的 tap</td></tr>
       <tr><td>DFE 判斷錯誤會不會連續出錯</td><td><b>PAM4 Error Bursts</b> <kbd>Ctrl+U</kbd></td><td>先按 <b>Auto DFE</b>，並加上雜訊。比較表格的三列</td></tr>
-      <tr><td>線路在哪裡反射，阻抗是多少</td><td><b>Impedance Profile (TDR)</b> <kbd>Ctrl+P</kbd></td><td>先載入 S 參數檔。平坦的一段是阻抗固定的線路，凹陷或凸起是 via、connector 這類不連續的地方</td></tr>
+      <tr><td>線路在哪裡反射，阻抗是多少</td><td><b>Impedance Profile (TDR)</b> <kbd>Ctrl+P</kbd></td><td>先載入 S 參數檔，或用 <b>Cascaded Parts</b>。平坦的一段是阻抗固定的線路，凹陷或凸起是 via、connector 這類不連續的地方</td></tr>
       <tr><td>訊號最常經過哪裡</td><td><b>Density Eye</b> <kbd>Ctrl+D</kbd></td><td>直接改變主視窗眼圖的顏色，越亮越常經過。DFE 的圖不受影響</td></tr>
     </tbody>
   </table></div>
@@ -396,7 +412,7 @@ python main.py</code></pre>
   <div class="wide"><table>
     <thead><tr><th>狀況</th><th>原因和做法</th></tr></thead>
     <tbody>
-      <tr><th>換了速率，眼圖卻沒變</th><td><b>Low-pass</b> 等模型以 UI 定義，不受速率影響。用 <b>Lossy Line</b> 並勾選 <b>Keep Line</b>，或載入 S 參數檔</td></tr>
+      <tr><th>換了速率，眼圖卻沒變</th><td><b>Low-pass</b> 等模型以 UI 定義，不受速率影響。用 <b>Lossy Line</b> 並勾選 <b>Keep Line</b>，或用 S 參數檔或 <b>Cascaded Parts</b></td></tr>
       <tr><th>模擬的眼圖打開，Height 卻是 closed</th><td>短序列沒有遇到最糟的組合，以 Height 為準</td></tr>
       <tr><th>調了等化，眼圖反而變小</th><td>其他設定要跟著調。看看有沒有黃色的 <b>Auto</b>，或用 <b>Find Best Equalization</b></td></tr>
       <tr><th>CTLE 調得越強，眼圖越小</th><td>CTLE 也會放大雜訊和串擾，還會讓訊號變小</td></tr>
@@ -413,8 +429,8 @@ python main.py</code></pre>
   <h2>模型的限制</h2>
   <ul>
     <li>只有隨機雜訊、隨機抖動和一條旁邊的 lane，沒有週期性抖動或電源雜訊。</li>
-    <li>不計算阻抗不匹配。反射只能用名稱有 Reflection 的線路模型加上一個。</li>
-    <li>沒有封裝模型，也沒有錯誤更正（FEC）。</li>
+    <li>只有 <b>Cascaded Parts</b> 會計算阻抗不匹配。其他線路模型最多只能加上一個回波。</li>
+    <li>封裝只能當成 <b>Cascaded Parts</b> 的一段，用損耗、阻抗、延遲和電容表示。沒有錯誤更正（FEC）。</li>
     <li>PCIe reference CTLE 使用廠商公開的數值，不是 PCI-SIG 規範原文。</li>
   </ul>
   <footer>
@@ -422,6 +438,7 @@ python main.py</code></pre>
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/STATISTICAL_EYE.md">Statistical eye</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/LOSSY_LINE.md">Lossy line</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/TOUCHSTONE_CHANNEL.md">S-parameters</a>、
+    <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/CASCADED_PARTS.md">Cascaded parts</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/TDR.md">Impedance (TDR)</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/REFERENCE_CTLE.md">Reference CTLE</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/PAM4_RECEIVER.md">PAM4 receiver</a>、
