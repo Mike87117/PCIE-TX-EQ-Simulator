@@ -100,6 +100,10 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 
 ---
 
+The manual in Traditional Chinese (使用說明) is the web page [docs/MANUAL_zh-TW.html](docs/MANUAL_zh-TW.html). GitHub shows only its source, so open it from a downloaded copy of the project. It explains how to set the channel and the equalization, how to read the results, and what to do about common problems.
+
+---
+
 ## Recommended Teaching Flow
 
 The [teaching guide in Traditional Chinese (教學指南)](docs/USER_GUIDE_zh-TW.md) goes through these steps with pictures, the expected numbers, and the reasons behind them. It uses one line with 20 dB of loss from the first step to the last.
