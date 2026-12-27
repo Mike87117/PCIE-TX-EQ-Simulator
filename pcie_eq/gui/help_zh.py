@@ -1,0 +1,868 @@
+"""
+The explanations in Traditional Chinese, by their English text. Technical terms and the names of controls stay English.
+
+A {} stands for a number or a name. If an explanation is put together from several lines, each line can have its own entry.
+"""
+
+__all__ = ["CHINESE_TEXTS"]
+
+CHINESE_TEXTS = {
+    "Height and width are measured where decisions are wrong at most this often.\n"
+    "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards.": (
+        "Height 和 Width 是在判斷錯誤的機率不超過這個值時量到的。\n"
+        "PCIe 到 32 GT/s 為止使用 1e-12；64 GT/s 事後會更正錯誤，所以使用 1e-6。"
+    ),
+    "This is a simplified model: small differences are not meaningful, and these are not recommended "
+    "settings for real hardware.": (
+        "這是簡化的模型：小差異沒有意義，也不是真實硬體的建議設定。"
+    ),
+    "Search again with the present settings.": "用目前的設定重新搜尋。",
+    "Calculate the rows that do not fit the present settings any more.": "計算和目前設定不符的那幾列。",
+    "On: the noise of each tab keeps its density, so a receiver with a higher data rate and a larger\n"
+    "bandwidth gets more of it: 1.41 times the noise at twice the rate.\n"
+    "The setting of a tab belongs to the data rate that is selected there.\n"
+    "Off: the noise is the same at every rate.": (
+        "勾選：各分頁的 noise density 不變。資料速率越高，接收端頻寬越大，收到的 noise 也越多：\n"
+        "速率加倍時，noise 是 1.41 倍。分頁裡的設定值屬於該分頁所選的資料速率。\n"
+        "不勾選：每個速率的 noise 都相同。"
+    ),
+    "On: the jitter of each tab keeps its time in ps, so it is a larger part of a UI at a higher rate.\n"
+    "The setting of a tab belongs to the data rate that is selected there.\n"
+    "Off: the jitter is the same part of a UI at every rate.": (
+        "勾選：各分頁的 jitter 以 ps 計算時不變，所以速率越高，佔 UI 的比例越大。\n"
+        "分頁裡的設定值屬於該分頁所選的資料速率。\n"
+        "不勾選：每個速率的 jitter 佔 UI 的比例都相同。"
+    ),
+    "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the "
+    "best Adc of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after "
+    "the DFE. Other data rates have no reference CTLE here.": (
+        "每個資料速率都使用同一條線路，所以速率越高，loss 越大。每個速率都使用最好的 TX Preset、PCIe reference "
+        "CTLE 最好的 Adc、Auto sampling phase 和 Auto DFE tap，並在 DFE 之後量測。其他資料速率在這裡沒有 "
+        "reference CTLE。"
+    ),
+    "Noise, jitter, crosstalk and the number of DFE taps come from the tab of the same modulation. They do "
+    "not change with the data rate, except the noise with Keep Noise Density and the jitter with Keep Jitter "
+    "in Time.": (
+        "Noise、jitter、crosstalk 和 DFE tap 的數量來自相同調變方式的分頁，不會隨資料速率改變。例外是勾選 Keep "
+        "Noise Density 時的 noise，以及勾選 Keep Jitter in Time 時的 jitter。"
+    ),
+    "Calculated for endless random data. This is a teaching model and not a compliance result.": (
+        "對無限長的隨機資料計算。這是教學模型，不是 compliance 結果。"
+    ),
+    "NRZ (PCIe Gen1 to Gen5): two levels, so one bit with each symbol, and one eye.\n"
+    "PAM4 (PCIe Gen6): four levels, so two bits with each symbol, and three smaller eyes.\n"
+    "Each tab has its own settings.": (
+        "NRZ（PCIe Gen1 到 Gen5）：兩種電壓，一個 symbol 帶 1 bit，有一個 eye。\n"
+        "PAM4（PCIe Gen6）：四種電壓，一個 symbol 帶 2 bit，有三個比較小的 eye。\n"
+        "兩個分頁各有自己的設定。"
+    ),
+    "Return to the automatic range": "回到自動範圍",
+    "Ready-made transmitter settings of PCIe Gen1 to Gen5, each with its own C-1 and C+1.\n"
+    "Preset 4 has no equalization. Changing C-1 or C+1 by hand switches to Custom.": (
+        "PCIe Gen1 到 Gen5 現成的發送端設定，每個 Preset 有自己的 C-1 和 C+1。\n"
+        "Preset 4 沒有等化。手動改變 C-1 或 C+1 時，會切換成 Custom。"
+    ),
+    "Bits sent by the transmitter. The channel stays the same, so another pattern only shows another side of it.\n"
+    "To judge the eye:\n"
+    "Random: all kinds of bit sequences. The usual choice.\n"
+    "PRBS7: like Random, but always the same bits, which repeat after 127. Good for comparing settings.\n"
+    "To see why the eye closes:\n"
+    "Alternating: the fastest changes. Shows how much of the high frequencies the channel leaves.\n"
+    "Long Run: 8 equal bits in a row. The voltage builds up, so the next change has a longer way to go.\n"
+    "Single Bit Pulse: one bit alone. The tail behind it is the interference that the DFE removes.\n"
+    "Single Transition: one change. Shows how slowly the channel reacts.\n"
+    "The eye of the last four looks better than the worst case, so do not judge a setting by it.": (
+        "發送端送出的 bit。Channel 不變，換 pattern 只是從另一個角度觀察它。\n"
+        "判斷 eye 好不好：\n"
+        "Random：包含各種 bit 排列，一般用這個就好。\n"
+        "PRBS7：和 Random 差不多，但每次內容都相同，每 127 bit 重複一次，適合比較不同的設定。\n"
+        "了解 eye 為什麼會閉合：\n"
+        "Alternating：變化最快，可以看出 channel 留下多少高頻。\n"
+        "Long Run：連續 8 個相同的 bit。電壓會越爬越高，下一次變化就要走更遠。\n"
+        "Single Bit Pulse：單獨一個 bit。它後面拖的尾巴，就是 DFE 要扣掉的干擾。\n"
+        "Single Transition：只變化一次，可以看出 channel 反應有多慢。\n"
+        "後面四種的 eye 看起來會比 worst case 好，不要用它們判斷設定的好壞。"
+    ),
+    "Draws new random bits. Available for the Random pattern only.": (
+        "產生新的隨機 bit。只有 Random pattern 可以使用。"
+    ),
+    "Switch the transmitter equalization off, which is Preset 4. The channel and RX EQ stay as they are.": (
+        "關閉發送端等化，也就是 Preset 4。Channel 和 RX EQ 不變。"
+    ),
+    "Return to the Low-pass channel with an alpha of 0.08, without noise, jitter and crosstalk.": (
+        "回到 alpha 為 0.08 的 Low-pass channel，並清除 noise、jitter 和 crosstalk。"
+    ),
+    "Switch TX EQ and RX EQ off, and return to the Low-pass channel and the Random pattern.\n"
+    "The PAM4 tab is not changed.": (
+        "關閉 TX EQ 和 RX EQ，回到 Low-pass channel 和 Random pattern。\n"
+        "PAM4 分頁不受影響。"
+    ),
+    "Show what this tab simulates, and where the model is simplified.": (
+        "顯示這個分頁模擬哪些東西，以及模型簡化了哪些地方。"
+    ),
+    "Pre-cursor tap. It raises the last bit before a change (preshoot),\n"
+    "against interference from the next bit.\n"
+    "The sizes of C-1 and C+1 add up to at most 0.49.\n"
+    "Going past this limit with one of them also reduces the other.": (
+        "Pre-cursor tap。提高變化前最後一個 bit 的電壓（preshoot），\n"
+        "用來抵抗下一個 bit 提早造成的干擾。\n"
+        "C-1 和 C+1 的大小加起來最多 0.49，其中一個超過時，另一個會跟著變小。"
+    ),
+    "Post-cursor tap. It lowers repeated bits (de-emphasis),\n"
+    "against interference from the bit before.\n"
+    "The sizes of C-1 and C+1 add up to at most 0.49.\n"
+    "Going past this limit with one of them also reduces the other.": (
+        "Post-cursor tap。降低重複 bit 的電壓（de-emphasis），\n"
+        "用來抵抗前一個 bit 留下的干擾。\n"
+        "C-1 和 C+1 的大小加起來最多 0.49，其中一個超過時，另一個會跟著變小。"
+    ),
+    "Strength of the simple low-pass channel.\n"
+    "A smaller value means more loss, and more interference between symbols.\n"
+    "Only the Low-pass and Low-pass + Reflection models use it.": (
+        "簡易 low-pass channel 的強度。\n"
+        "數值越小，loss 越大，symbol 之間的干擾（ISI）也越大。\n"
+        "只有 Low-pass 和 Low-pass + Reflection 會用到。"
+    ),
+    "What the signal goes through between the transmitter and the receiver.\n"
+    "Low-pass: a simple filter, set by Low-pass Alpha.\n"
+    "Lossless: the signal arrives unchanged.\n"
+    "Lossy Line: a line with conductor and dielectric loss, set by its loss in dB.\n"
+    "+ Reflection: adds one echo of the signal.\n"
+    "Custom Impulse: an impulse response from a CSV file.\n"
+    "S-parameters: a measured or simulated channel from a Touchstone file.": (
+        "訊號從發送端到接收端會經過什麼。\n"
+        "Low-pass：簡單的濾波器，由 Low-pass Alpha 設定。\n"
+        "Lossless：訊號原封不動到達。\n"
+        "Lossy Line：有 conductor loss 和 dielectric loss 的線路，用 dB 設定 loss。\n"
+        "+ Reflection：再加上一個訊號的回波。\n"
+        "Custom Impulse：從 CSV 檔讀取 impulse response。\n"
+        "S-parameters：從 Touchstone 檔讀取量測或模擬的 channel。"
+    ),
+    "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
+    "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
+    "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on.": (
+        "資料速率。它決定訊號在 S-parameter 檔中看到多少 loss，以及使用哪個 PCIe reference CTLE。\n"
+        "其他 channel model 和 Simplified CTLE 是以 UI 定義的，不受資料速率影響。\n"
+        "開啟 Keep Line 時，Lossy Line 也會隨資料速率改變。"
+    ),
+    "Show the impulse response, the gain against frequency, and the pulse cursors": (
+        "顯示 impulse response、各頻率的 gain，以及 pulse cursor"
+    ),
+    "Echo size relative to the main signal. Negative values invert the echo.": (
+        "回波相對於主訊號的大小。負值代表反相的回波。"
+    ),
+    "How much later than the signal the echo arrives, in UI.": "回波比訊號晚多久到達，單位是 UI。",
+    "Loss of the line at the Nyquist frequency, which is half of the symbol rate.\n"
+    "With Keep Line, this is the loss at the data rate at which it was switched on.\n"
+    "Half of it comes from the conductor, and half from the dielectric.": (
+        "線路在 Nyquist 頻率（symbol rate 的一半）的 loss。\n"
+        "開啟 Keep Line 時，這是開啟當下那個資料速率的 loss。\n"
+        "一半來自 conductor，一半來自 dielectric。"
+    ),
+    "On: the same line is used at every data rate, so a higher rate has more loss.\n"
+    "A reflection keeps its time, so it is more UI later at a higher rate.\n"
+    "Off: the loss and the delay belong to the selected data rate.": (
+        "勾選：每個資料速率都使用同一條線路，所以速率越高，loss 越大。\n"
+        "Reflection 的延遲時間不變，所以速率越高，延遲的 UI 數越多。\n"
+        "不勾選：loss 和延遲屬於目前所選的資料速率。"
+    ),
+    "One column: sample weights spaced 1/32 UI apart.\n"
+    "Two columns: time in UI, then the sample weight.\n"
+    "The weights add up to the DC gain. The largest one becomes time zero.": (
+        "一欄：sample weight，間隔 1/32 UI。\n"
+        "兩欄：時間（UI）和 sample weight。\n"
+        "所有 weight 加起來就是 DC gain，最大的那個會成為時間零點。"
+    ),
+    "Touchstone file. A .s2p file is used from port 1 to port 2 (S21).\n"
+    "A .s4p file is used as a differential pair (SDD21).\n"
+    "The source and the load are matched to the file's reference resistance.": (
+        "Touchstone 檔。.s2p 使用 port 1 到 port 2 的傳輸（S21）。\n"
+        ".s4p 當成 differential pair 使用（SDD21）。\n"
+        "Source 和 load 都與檔案的 reference resistance 匹配。"
+    ),
+    "Which input port leads to which output port, first the positive line and then the negative line.\n"
+    "It is found from the losses when a file is loaded. Change it if your file is numbered differently.": (
+        "哪個輸入 port 通往哪個輸出 port，先寫正端的線路，再寫負端的線路。\n"
+        "載入檔案時會從 loss 自動判斷。如果你的檔案編號方式不同，可以在這裡更改。"
+    ),
+    "Random noise at the receiver input, before CTLE. The full transmitter level is 1.\n"
+    "CTLE amplifies this noise too.": (
+        "接收端輸入的隨機 noise，在 CTLE 之前加入。發送端的滿刻度是 1。\n"
+        "CTLE 也會放大這個 noise。"
+    ),
+    "Random timing error of each transmitted edge, limited to 3 times this value.\n"
+    "Equal settings always give the same noise and jitter.": (
+        "每個發送 edge 的隨機時間誤差，最多到這個數值的 3 倍。\n"
+        "相同的設定一定會得到相同的 noise 和 jitter。"
+    ),
+    "A neighboring lane sends its own random data at the same rate. Its transitions couple into this lane.\n"
+    "Far-end: the crosstalk travels through the same channel as the signal, which weakens it.\n"
+    "Near-end: it enters directly at the receiver, so a channel with more loss suffers more from it.": (
+        "旁邊的 lane 以相同速率送出自己的隨機資料，它的電壓變化會耦合到這條 lane。\n"
+        "Far-end：crosstalk 和訊號經過同一個 channel，所以會被減弱。\n"
+        "Near-end：crosstalk 直接進入接收端，所以 channel loss 越大，受到的影響越大。"
+    ),
+    "Height of the coupled pulse, as a part of the voltage step of the neighboring lane.\n"
+    "The time between the lanes is always the worst one for the sampling point.\n"
+    "CTLE amplifies crosstalk too, and DFE cannot remove it.": (
+        "耦合過來的 pulse 高度，以旁邊 lane 的電壓變化為基準。\n"
+        "兩條 lane 之間的時間差，固定是對取樣點最不利的情況。\n"
+        "CTLE 也會放大 crosstalk，DFE 則無法消除它。"
+    ),
+    "The eye and its values are measured after this stage.\n"
+    "Changing the CTLE or a DFE tap switches to a view that shows its effect.": (
+        "Eye 和它的數值會在這一級之後量測。\n"
+        "改變 CTLE 或 DFE tap 時，會自動切換到看得出效果的 view。"
+    ),
+    "Switch CTLE and DFE off, and sample in the middle of the bit. TX EQ and the channel stay as they are.": (
+        "關閉 CTLE 和 DFE，並在 bit 的正中間取樣。TX EQ 和 channel 不變。"
+    ),
+    "Set the three DFE taps from the first three post-cursors, fine-tune them for eye height,\n"
+    "and show the DFE view. Press again after changing TX EQ, the channel, or CTLE.": (
+        "由前三個 post-cursor 設定三個 DFE tap，再依 eye height 微調，並切換到 DFE view。\n"
+        "改變 TX EQ、channel 或 CTLE 之後，要再按一次。"
+    ),
+    "When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.\n"
+    "A slow channel delays the bit, so the best time can be above 1, after the next bit has started.": (
+        "每個 bit 的取樣時間。0 是 bit 的開頭，0.5 是正中間。\n"
+        "反應慢的 channel 會讓 bit 延遲，所以最好的時間可能大於 1，也就是下一個 bit 開始之後。"
+    ),
+    "Channel and CTLE view: find the phase with the largest eye height after CTLE for the current waveform.\n"
+    "Phases with more wrong bits than others are ruled out first.\n"
+    "DFE view: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
+    "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away "
+    "from the eye's edges.\n"
+    "Press again after changing other settings or the view.": (
+        "Channel 和 CTLE view：找出目前波形在 CTLE 之後 eye height 最大的 phase。\n"
+        "會先排除錯誤 bit 比較多的 phase。\n"
+        "DFE view：找出 DFE 之後 eye height 最大的 phase，並一起設定適合它的 DFE tap。\n"
+        "Noise 和 crosstalk 在每個 phase 都一樣，所以不計入。有 jitter 時，Auto 會避開 eye 的邊緣。\n"
+        "改變其他設定或 view 之後，要再按一次。"
+    ),
+    "Raises high frequencies, which the channel weakens most. Noise and crosstalk are raised too.": (
+        "提高被 channel 減弱最多的高頻。Noise 和 crosstalk 也會一起放大。"
+    ),
+    "Gain at low frequencies, in steps of 1 dB. The gain near the Nyquist frequency hardly changes,\n"
+    "so a lower value boosts high frequencies more, and the signal becomes smaller.": (
+        "低頻的 gain，每一格是 1 dB。Nyquist 頻率附近的 gain 幾乎不變，\n"
+        "所以數值越低，高頻相對提高越多，訊號也會變小。"
+    ),
+    "Find the Adc with the largest statistical eye height at an error rate of 1e-12,\n"
+    "after the DFE in the DFE view and after CTLE otherwise.\n"
+    "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
+    "It also sets the sampling phase, and in the DFE view the DFE taps, because both depend on Adc.\n"
+    "Press again after changing other settings.": (
+        "找出在錯誤率 1e-12 下 statistical eye height 最大的 Adc。\n"
+        "在 DFE view 中以 DFE 之後為準，其他 view 以 CTLE 之後為準。\n"
+        "這個視窗的 eye 來自短時間模擬，所以可能在另一個 Adc 比較大。\n"
+        "Sampling phase 會一起設定，在 DFE view 中也會設定 DFE tap，因為兩者都和 Adc 有關。\n"
+        "改變其他設定之後，要再按一次。"
+    ),
+    "Ready-made transmitter settings of PCIe Gen6, each with its own C-2, C-1 and C+1.\n"
+    "Q0 has no equalization. Changing a tap by hand switches to Custom.": (
+        "PCIe Gen6 現成的發送端設定，每個 Preset 有自己的 C-2、C-1 和 C+1。\n"
+        "Q0 沒有等化。手動改變 tap 時，會切換成 Custom。"
+    ),
+    "How the symbols are drawn over each other. The measured values stay the same.\n"
+    "Raw Eye: every trace begins at the start of a symbol.\n"
+    "Common t_center Eye: the common sampling time of the three eyes is in the middle.": (
+        "Symbol 疊在一起的方式。量測數值不會改變。\n"
+        "Raw Eye：每條 trace 從 symbol 的開頭開始。\n"
+        "Common t_center Eye：三個 eye 共同的取樣時間放在正中間。"
+    ),
+    "Draws new random symbols. The settings stay as they are.": "產生新的隨機 symbol。設定不變。",
+    "Switch the transmitter equalization off, which is Q0. The channel and RX EQ stay as they are.": (
+        "關閉發送端等化，也就是 Q0。Channel 和 RX EQ 不變。"
+    ),
+    "Second pre-cursor tap. It reduces interference from the symbol after the next one.\n"
+    "All taps share the full level, so a larger tap makes the signal itself smaller.": (
+        "第二個 pre-cursor tap。減少下下個 symbol 造成的干擾。\n"
+        "所有 tap 共用滿刻度，所以 tap 越大，訊號本身越小。"
+    ),
+    "First pre-cursor tap. It reduces interference from the next symbol.\n"
+    "All taps share the full level, so a larger tap makes the signal itself smaller.": (
+        "第一個 pre-cursor tap。減少下一個 symbol 造成的干擾。\n"
+        "所有 tap 共用滿刻度，所以 tap 越大，訊號本身越小。"
+    ),
+    "Post-cursor tap. It reduces interference from the symbol before.\n"
+    "All taps share the full level, so a larger tap makes the signal itself smaller.": (
+        "Post-cursor tap。減少前一個 symbol 造成的干擾。\n"
+        "所有 tap 共用滿刻度，所以 tap 越大，訊號本身越小。"
+    ),
+    "Random noise at the receiver input, before CTLE. The full transmitter level is 1,\n"
+    "and each PAM4 eye has at most one third of the NRZ eye height.": (
+        "接收端輸入的隨機 noise，在 CTLE 之前加入。發送端的滿刻度是 1，\n"
+        "而每個 PAM4 eye 最多只有 NRZ eye 的三分之一高。"
+    ),
+    "The eye, its values, and the errors are measured after this stage.\n"
+    "Changing the CTLE or a DFE tap switches to a view that shows its effect.\n"
+    "The DFE view can have another sampling phase, the best one for a DFE.": (
+        "Eye、它的數值和錯誤數會在這一級之後量測。\n"
+        "改變 CTLE 或 DFE tap 時，會自動切換到看得出效果的 view。\n"
+        "DFE view 的 sampling phase 可能不同，它使用最適合 DFE 的 phase。"
+    ),
+    "Switch CTLE and DFE off, and return to 3 DFE taps. TX EQ and the channel stay as they are.": (
+        "關閉 CTLE 和 DFE，並回到 3 個 DFE tap。TX EQ 和 channel 不變。"
+    ),
+    "Set all DFE taps from the first post-cursors, and show the DFE view.\n"
+    "Press again after changing TX EQ, the channel, or CTLE.": (
+        "由前幾個 post-cursor 設定所有 DFE tap，並切換到 DFE view。\n"
+        "改變 TX EQ、channel 或 CTLE 之後，要再按一次。"
+    ),
+    "Find the Adc with the largest statistical eye height at an error rate of 1e-6,\n"
+    "after the DFE in the DFE view and after CTLE otherwise. The smallest of the three eyes counts.\n"
+    "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
+    "In the DFE view it also sets the DFE taps, because they depend on Adc.\n"
+    "Press again after changing other settings.": (
+        "找出在錯誤率 1e-6 下 statistical eye height 最大的 Adc，以三個 eye 中最小的為準。\n"
+        "在 DFE view 中以 DFE 之後為準，其他 view 以 CTLE 之後為準。\n"
+        "這個視窗的 eye 來自短時間模擬，所以可能在另一個 Adc 比較大。\n"
+        "在 DFE view 中也會一起設定 DFE tap，因為它們和 Adc 有關。\n"
+        "改變其他設定之後，要再按一次。"
+    ),
+    "3 taps remove what the last three symbols leave behind, and 16 taps also later reflections.\n"
+    "With 16, taps 4 to 16 are set automatically now and by Auto DFE. Auto DFE then also keeps the limits\n"
+    "of the PCIe 6.0 reference receiver, which can leave a part of a strong reflection.": (
+        "3 個 tap 消除前三個 symbol 留下的干擾，16 個 tap 還能消除更晚的 reflection。\n"
+        "選 16 個時，tap 4 到 16 會在這時和按 Auto DFE 時自動設定。Auto DFE 也會遵守\n"
+        "PCIe 6.0 reference receiver 的上限，所以強烈的 reflection 可能無法完全消除。"
+    ),
+    "Load the settings of both tabs from a file.": "從檔案載入兩個分頁的設定。",
+    "Save the settings of both tabs in one file, with the random patterns and the loaded channels.": (
+        "把兩個分頁的設定存成一個檔案，包含隨機 pattern 和載入的 channel。"
+    ),
+    "Save the settings, plots and results of the shown tab as a web page (HTML). It cannot be loaded again.": (
+        "把目前分頁的設定、圖表和結果存成網頁（HTML）。報告無法再載入程式。"
+    ),
+    "Take back the last change of a setting, in either tab.": "取消最近一次的設定變更，兩個分頁都適用。",
+    "Repeat the change that was taken back last.": "重做剛才取消的變更。",
+    "Color both eye diagrams by how often the signal passes each point.\n"
+    "Brighter means more often, on a logarithmic scale. The DFE view is not affected.": (
+        "依訊號經過每個點的次數，為兩個分頁的 eye diagram 上色。\n"
+        "越亮代表次數越多，採用對數刻度。DFE view 不受影響。"
+    ),
+    "Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk.": (
+        "用目前分頁的 channel、noise、jitter 和 crosstalk，量測每個 TX Preset。"
+    ),
+    "Try every TX preset of the shown tab with every CTLE setting, and list the largest eyes.": (
+        "把目前分頁的每個 TX Preset 和每個 CTLE 設定都試一遍，列出最大的 eye。"
+    ),
+    "Calculate the eye of the shown tab at error rates that no short simulation can reach.": (
+        "計算目前分頁在極低錯誤率下的 eye，這是短時間模擬做不到的。"
+    ),
+    "Keep the results of the shown tab as a reference, and compare them with the settings you try next.": (
+        "把目前分頁的結果留作 reference，和你接下來嘗試的設定比較。"
+    ),
+    "Choose what to try in Setting. Line Loss needs Lossy Line as the Channel Model in the main window.": (
+        "在 Setting 選要試的項目。選 Line Loss 時，主視窗的 Channel Model 要先選成 Lossy Line。"
+    ),
+    "First choose Lossy Line as the Channel Model in the main window, and set its Loss and Data rate there.": (
+        "先在主視窗把 Channel Model 選成 Lossy Line，並設定它的 Loss 和 Data rate。"
+    ),
+    "Try many values of one setting, to find where the eye is largest and where it closes.": (
+        "自動幫你試一個設定的許多值，找出 eye 在哪個值最大、到哪個值會閉合。"
+    ),
+    "Show how fast the same line can run: 8, 16, 32 or 64 GT/s.": (
+        "看同一條線路能跑到多快：8、16、32 或 64 GT/s。"
+    ),
+    "How to use it: choose the Setting. The others stay as in the main window, except for those with a "
+    "checked Auto box.": (
+        "怎麼用：在 Setting 選一個設定。其他設定維持主視窗的值，只有勾選 Auto 的會自動調整。"
+    ),
+    "How to read it: each point is one value that was tried. At 0, the eye is closed. The dashed line is your "
+    "present value.": (
+        "怎麼看：每一點是試過的一個值，降到 0 就是 eye 閉合，虛線是你目前的值。"
+    ),
+    "The result is written below the plots. For example, Line Loss shows how much more loss the line can "
+    "have.": (
+        "結論寫在圖的下方。例如選 Line Loss，可以看出線路還能再多多少 loss。"
+    ),
+    "How to use it: first choose Lossy Line as the Channel Model in the main window. The calculation can take "
+    "a minute.": (
+        "怎麼用：先在主視窗把 Channel Model 選成 Lossy Line。計算可能需要一分鐘。"
+    ),
+    "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, red "
+    "a closed one.": (
+        "怎麼看：每一列是一個資料速率，並使用替它找到的最好設定。綠色是 eye 打開，紅色是閉合。"
+    ),
+    "Click a row to use its line and all of its settings in the main window. A bold row is in use there.": (
+        "點一列，就會在主視窗使用該列的線路和所有設定。粗體的那一列是目前使用的設定。"
+    ),
+    "Choose in RX Eye/Wave View of the main window where to measure. Click a row to use its preset.": (
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點一列就會套用該 Preset。"
+    ),
+    "Choose the CTLE Type in the main window, then press Search Again. Click a row to use its settings.": (
+        "先在主視窗選 CTLE Type，再按 Search Again。點一列就會套用該列的設定。"
+    ),
+    "Choose in RX Eye/Wave View of the main window where to measure, and here the Target Error Rate.": (
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測，並在這裡選 Target Error Rate。"
+    ),
+    "Change a setting in the main window to compare it. For a new reference, press Keep Current as Reference.": (
+        "在主視窗改變設定，就會和 reference 比較。要換新的 reference 時，按 Keep Current as Reference。"
+    ),
+    "Choose in RX Eye/Wave View of the main window where to measure. Click the map to use the taps at that "
+    "point.": (
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點圖上的位置就會套用該處的 tap。"
+    ),
+    "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
+    "Symbols.": (
+        "在 PAM4 分頁設定 noise 和 DFE tap（可以按 Auto DFE），並在這裡選 Symbols 數量。"
+    ),
+    "Height and Width are calculated for endless random data. Simulated Eye and Errors come from one short "
+    "sequence.": (
+        "Height 和 Width 是對無限長的隨機資料計算的。Simulated Eye 和 Errors 則來自一段短序列。"
+    ),
+    "This is a simplified model: small differences are not meaningful, and these are not recommended settings "
+    "for real hardware.": (
+        "這是簡化的模型：小差異沒有意義，也不是真實硬體的建議設定。"
+    ),
+    "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure. "
+    "Click a row to use its preset.": (
+        "怎麼用：在主視窗設定 channel，並用 RX Eye/Wave View 選擇要在哪裡量測。點一列就會套用該 Preset。"
+    ),
+    "How to read it: each row is one preset. The green row has the largest eye height at the target error "
+    "rate. The selected row is the preset in use.": (
+        "怎麼看：每一列是一個 Preset。綠色那一列在目標錯誤率下的 eye height 最大。選取的那一列是目前使用的 Preset。"
+    ),
+    "In the NRZ tab, every preset gets its own Auto sampling phase. In the DFE view, it also gets its own "
+    "Auto DFE taps. A click applies them too.": (
+        "在 NRZ 分頁，每個 Preset 使用自己的 Auto sampling phase；在 DFE view，也使用自己的 Auto DFE tap。點選時會一起套用。"
+    ),
+    "How to use it: choose the CTLE Type in the main window. The search starts by itself. After a change in "
+    "the main window, press Search Again. Click a row to use its settings.": (
+        "怎麼用：在主視窗選 CTLE Type，開啟視窗後會自動開始搜尋。之後在主視窗改了設定，要按 Search Again。點一列就會套用該列的設定。"
+    ),
+    "How to read it: each row is one TX preset with one CTLE setting, and the first row is the best. It is "
+    "green if its eye is open. The selected row is the setting in use.": (
+        "怎麼看：每一列是一個 TX Preset 搭配一個 CTLE 設定，第一列最好；它的 eye 打開時會是綠色。選取的那一列是目前使用的設定。"
+    ),
+    "Each combination uses its own Auto sampling phase and Auto DFE taps, and is measured after the DFE.": (
+        "每種組合都使用自己的 Auto sampling phase 和 Auto DFE tap，並在 DFE 之後量測。"
+    ),
+    "How to use it: choose in RX Eye/Wave View of the main window where to measure. A lower Target Error Rate "
+    "is stricter, so the eye gets smaller.": (
+        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。Target Error Rate 越低越嚴格，eye 也會越小。"
+    ),
+    "Upper plot: inside the colored outline, decisions are wrong at most as often as the target. The larger "
+    "this area, the better.": (
+        "上圖：在彩色輪廓裡面取樣，判斷錯誤的機率不會超過目標。這個範圍越大越好。"
+    ),
+    "Lower plot: the error rate for each sampling time. Where the curve is below the dashed line, the target "
+    "is reached.": (
+        "下圖：每個取樣時間的錯誤率。曲線低於虛線的地方，就達到目標。"
+    ),
+    "How to use it: the settings at the first opening become the reference. Then change something in the main "
+    "window. Return to Reference brings the old settings back.": (
+        "怎麼用：第一次開啟時的設定會成為 reference，接著在主視窗改變設定。按 Return to Reference 可以回到原來的設定。"
+    ),
+    "How to read it: Difference is green if the current settings are better, and red if they are worse. "
+    "Changed Settings lists what you have changed. The pink dotted line is the eye of the reference.": (
+        "怎麼看：Difference 是綠色代表目前的設定比較好，紅色代表比較差。Changed Settings 會列出你改了什麼。粉紅色虛線是 reference 的 eye。"
+    ),
+    "How to use it: choose in RX Eye/Wave View of the main window where to measure. Click a cell or a preset "
+    "to use its taps.": (
+        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點一格或一個 Preset，就會套用它的 tap。"
+    ),
+    "How to read it: the lighter the blue, the larger the eye height. Gray is a closed eye. The orange cross "
+    "is your present setting, the green square is the largest height, and circles are presets.": (
+        "怎麼看：藍色越淺，eye height 越大；灰色代表 eye 閉合。橘色十字是你目前的設定，綠色方框是最大的 eye height，圓圈是 Preset。"
+    ),
+    "A click also uses the Auto sampling phase of the NRZ tab, and the Auto DFE taps if the eye is measured "
+    "after the DFE.": (
+        "點選時也會套用 NRZ 分頁的 Auto sampling phase；如果在 DFE 之後量測，還會套用 Auto DFE tap。"
+    ),
+    "How to use it: set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE. More Symbols "
+    "show rarer errors, but take longer.": (
+        "怎麼用：在 PAM4 分頁設定 noise 和 DFE tap（可以按 Auto DFE）。Symbols 越多，越能看到少見的錯誤，但需要更久。"
+    ),
+    "How to read it: compare the three rows. Correct feedback: as if the DFE never used a wrong decision. "
+    "Real feedback: a wrong decision disturbs the next symbols, so one error becomes a burst.": (
+        "怎麼看：比較三列。Correct feedback 假設 DFE 從不使用錯誤的判斷。Real feedback 則是一個錯誤的判斷會影響後面的 symbol，一個錯誤就變成一連串錯誤（burst）。"
+    ),
+    "Precoding: errors in a burst that alternate between too high and too low cancel, but its end becomes a "
+    "new error.": (
+        "Precoding：burst 裡忽高忽低交替的錯誤會互相抵銷，但 burst 結束處會多一個錯誤。"
+    ),
+    "The plots show how often a burst has at least this many wrong symbols, and at least this length.": (
+        "兩張圖顯示 burst 至少有這麼多個錯誤 symbol，以及至少有這麼長的機率。"
+    ),
+    "Move the mouse over the map to read a value.": (
+        "把滑鼠移到圖上，就會顯示該處的數值。"
+    ),
+    "The selected channel model does not use Low-pass Alpha.": (
+        "目前選的 Channel Model 沒有使用 Low-pass Alpha。請在主視窗把 Channel Model 選成 Low-pass，或在 Setting 選其他設定。"
+    ),
+    "The channel is not a lossy line. Choose a channel model with Lossy Line in the main window.": (
+        "目前的 channel 不是 Lossy Line。請在主視窗把 Channel Model 選成 Lossy Line。"
+    ),
+    "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.": (
+        "目前沒有 crosstalk。請在主視窗把 Crosstalk 選成 Far-end 或 Near-end，強度要大於 0。"
+    ),
+    "The channel of the {} tab is not a lossy line.": (
+        "{} 分頁的 channel 不是 Lossy Line。"
+    ),
+    "Select Lossy Line or Lossy Line + Reflection as its Channel Model.": (
+        "請把它的 Channel Model 選成 Lossy Line 或 Lossy Line + Reflection。"
+    ),
+    "Show the statistical eye height of the shown tab for every combination of C-1 and C+1.": (
+        "顯示目前分頁在每種 C-1 和 C+1 組合下的 statistical eye height。"
+    ),
+    "Simulate millions of PAM4 symbols, to show how a wrong DFE decision causes more errors, "
+    "and what precoding changes.": (
+        "模擬數百萬個 PAM4 symbol，看一個錯誤的 DFE 判斷如何引起更多錯誤，"
+        "以及 precoding 能改變什麼。"
+    ),
+    "Language of all explanations, also of those in the main window. It is kept for the next start.": (
+        "所有說明的語言，包括主視窗中的說明。下次啟動時會沿用。"
+    ),
+    "Open a list of all functions, with an explanation of each.": "開啟所有功能的清單，點選後顯示說明。",
+    "TX preset in use. Custom means that the taps were set by hand.": (
+        "目前使用的 TX Preset。Custom 代表 tap 是手動設定的。"
+    ),
+    "How TX EQ was set last: with a preset, or with the taps. db is the setting at the start.": (
+        "TX EQ 最近一次是怎麼設定的：用 preset 或用 tap。db 是啟動時的設定。"
+    ),
+    "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.": (
+        "由 C-1 和 C+1 換算的 preshoot 和 de-emphasis，單位是 dB。"
+    ),
+    "Channel model in use, with its main setting.": "目前使用的 channel model 和它的主要設定。",
+    "Pre-cursor tap in use.": "目前使用的 pre-cursor tap。",
+    "Main tap: what the other taps leave of the full level.": "Main tap：滿刻度扣掉其他 tap 之後剩下的部分。",
+    "Post-cursor tap in use.": "目前使用的 post-cursor tap。",
+    "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
+    "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+    "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits.": (
+        "Eye height / 所有 sample 的範圍。在 sampling phase 上，由前 20 個之後的所有 bit 算出。\n"
+        "Eye height 比較送出 1 和送出 0 時的 sample。0 或負數代表 eye 閉合。\n"
+        "每一組最差的 5% 不計入，所以 eye 打開時仍可能有少數錯誤的 bit。"
+    ),
+    "Wrong symbols and wrong bits in one short sequence. These are not error rates.": (
+        "一段短序列中錯誤的 symbol 數和 bit 數。這不是錯誤率。"
+    ),
+    "Common sampling time of all three eyes, from the start of the symbol.\n"
+    "Above 1 UI, the channel delays the symbol so much that the largest eye comes after its end.": (
+        "三個 eye 共同的取樣時間，從 symbol 的開頭算起。\n"
+        "大於 1 UI 時，表示 channel 的延遲很大，最大的 eye 出現在 symbol 結束之後。"
+    ),
+    "C-2 / C-1 / C0 / C+1 in use.": "目前使用的 C-2 / C-1 / C0 / C+1。",
+    "Heights of the upper, middle and lower eye at the sampling time.": (
+        "取樣時間上，upper、middle 和 lower eye 的高度。"
+    ),
+    "The smallest of the upper, middle and lower eye. 0 or less means that it is closed.": (
+        "Upper、middle 和 lower eye 中最小的一個。0 或負數代表閉合。"
+    ),
+    "Range of all samples at the sampling time, from the lowest to the highest.": (
+        "取樣時間上所有 sample 的範圍，從最低到最高。"
+    ),
+    "Height: range of thresholds that reach the target at the sampling point.\n"
+    "Width: range of sampling times that reach it with the threshold in the middle of the eye.": (
+        "Height：在取樣點上，能達到目標錯誤率的 threshold 範圍。\n"
+        "Width：threshold 在 eye 正中間時，能達到目標錯誤率的取樣時間範圍。"
+    ),
+    "Calculated for endless random data, so the test pattern has no influence. Jitter is not limited here, "
+    "and all earlier DFE decisions count as correct. This is a teaching model and not a compliance result.": (
+        "對無限長的隨機資料計算，所以 test pattern 沒有影響。這裡的 jitter 沒有上限，並假設 DFE 先前的判斷全部正"
+        "確。這是教學模型，不是 compliance 結果。"
+    ),
+    "Compare with the current settings from now on.": "從現在起，和目前的設定比較。",
+    "Use the settings of the reference again. Undo (Ctrl+Z) brings the current ones back.": (
+        "重新使用 reference 的設定。用 Undo（Ctrl+Z）可以回到目前的設定。"
+    ),
+    "The statistical values are calculated for endless random data. The simulated eye and the errors come "
+    "from one short sequence. This is a simplified model: small differences are not meaningful.": (
+        "統計數值是對無限長的隨機資料計算的。Simulated eye 和錯誤數則來自一段短序列。這是簡化的模型：小差異沒有意"
+        "義。"
+    ),
+    "The setting that gets many values. All others stay as they are in the main window.": (
+        "要使用許多不同值的設定。其他設定維持主視窗的值。"
+    ),
+    "On: every value gets its own Auto sampling phase, and its own Auto DFE taps if the eye is measured\n"
+    "after the DFE. The receiver adapts, as a real one does.\n"
+    "Off: every value uses the phase and the taps of the main window.": (
+        "勾選：每個值都使用自己的 Auto sampling phase；在 DFE 之後量測時，也使用自己的 Auto DFE tap。\n"
+        "接收端會自動適應，和真實的接收端一樣。\n"
+        "不勾選：每個值都使用主視窗的 phase 和 tap。"
+    ),
+    "On: every value gets its own CTLE setting, the one with the largest statistical eye height at the\n"
+    "target error rate. The eye is then measured after the CTLE or the DFE. This takes longer.\n"
+    "Off: every value uses the CTLE setting of the main window.": (
+        "勾選：每個值都使用自己的 CTLE 設定，也就是在目標錯誤率下 statistical eye height 最大的那個。\n"
+        "Eye 會在 CTLE 或 DFE 之後量測，計算時間比較長。\n"
+        "不勾選：每個值都使用主視窗的 CTLE 設定。"
+    ),
+    "On: every value gets its own Auto DFE taps, if the eye is measured after the DFE.\n"
+    "The sampling phase is always chosen automatically.\n"
+    "Off: every value uses the taps of the main window.": (
+        "勾選：在 DFE 之後量測時，每個值都使用自己的 Auto DFE tap。\n"
+        "Sampling phase 一律自動選擇。\n"
+        "不勾選：每個值都使用主視窗的 tap。"
+    ),
+    "The height is measured where decisions are wrong at most this often.\n"
+    "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards.": (
+        "Height 是在判斷錯誤的機率不超過這個值時量到的。\n"
+        "PCIe 到 32 GT/s 為止使用 1e-12；64 GT/s 事後會更正錯誤，所以使用 1e-6。"
+    ),
+    "More symbols show rarer errors, but take longer.\n"
+    "The simulation ends sooner when it has seen many errors.": (
+        "Symbol 越多，越能看到罕見的錯誤，但需要更久。\n"
+        "看到足夠多的錯誤時，模擬會提早結束。"
+    ),
+    "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
+    "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
+    "symbols. There is no error correction. This is a teaching model and not a compliance result.": (
+        "固定在 DFE 之後量測，使用目前的 tap、隨機 symbol，以及 DFE view 的 sampling phase。連續正確的 symbol 數"
+        "達到 DFE 的 tap 數時，一個 burst 才算結束，所以 burst 中可能包含正確的 symbol。這裡沒有錯誤更正。這是教"
+        "學模型，不是 compliance 結果。"
+    ),
+    "As if the DFE always knew the sent symbols. The statistical eye assumes this too.": (
+        "假設 DFE 永遠知道送出的 symbol 是什麼。Statistical eye 也採用這個假設。"
+    ),
+    "The DFE feeds back its own decisions. A wrong one disturbs the next symbols.": (
+        "DFE 回授自己的判斷結果。判斷錯誤時，會干擾接下來的 symbol。"
+    ),
+    "The transmitter sends each symbol minus the one it sent before, and the receiver adds them again.\n"
+    "Errors that alternate between too high and too low cancel, but the end of a burst becomes a new error.": (
+        "發送端送出每個 symbol 減去前一次送出的 symbol，接收端再加回來。\n"
+        "偏高和偏低交替出現的錯誤會互相抵消，但 burst 的結尾會變成一個新的錯誤。"
+    ),
+    "The values belong to the samples after the DFE.": "這些數值屬於 DFE 之後的 sample。",
+    "CTLE setting in use.": "目前使用的 CTLE 設定。",
+    "The three DFE taps in use.": "目前使用的三個 DFE tap。",
+    "Wrong bits in one short sequence. This is not an error rate.": "一段短序列中錯誤的 bit 數。這不是錯誤率。",
+    "ISI sum adds the size of every cursor except Main. Smaller is better.\n"
+    "The DFE stage assumes that all earlier decisions are correct.\n"
+    "NRZ TX EQ is not a linear filter, so NRZ cursors use its best linear fit for random bits.": (
+        "ISI sum 是 Main 以外所有 cursor 的大小總和，越小越好。\n"
+        "DFE 這一級假設先前的判斷全部正確。\n"
+        "NRZ TX EQ 不是線性濾波器，所以 NRZ cursor 使用它對隨機 bit 的最佳線性近似。"
+    ),
+    "Simplified: a boost of high frequencies that you set freely. It does not depend on the data rate.\n"
+    "PCIe Reference: the CTLE of the PCIe reference receiver at the data rate chosen above.\n"
+    "It is available for {}.": (
+        "Simplified：可以自由設定的高頻 boost，和資料速率無關。\n"
+        "PCIe Reference：PCIe reference receiver 在上方所選資料速率下的 CTLE。\n"
+        "適用於 {}。"
+    ),
+    "Error rate at the sampling phase: {}": "Sampling phase 上的錯誤率：{}",
+    "Teaching Simulator Detailed Information": "教學模擬器的詳細說明",
+    "Teaching Focus:": "教學重點：",
+    "- NRZ waveform uses a measurement-like Va/Vb/Vc level model.": (
+        "- NRZ 波形使用接近實際量測方式的 Va/Vb/Vc 電壓模型。"
+    ),
+    "- User directly controls C-1 and C+1.": "- 使用者直接控制 C-1 和 C+1。",
+    "- C-1 controls Preshoot and raises Vc relative to Vb. It ends at 6 dB of Preshoot.": (
+        "- C-1 控制 preshoot，提高 Vc 相對於 Vb 的電壓，最多到 6 dB。"
+    ),
+    "- C+1 controls De-emphasis and lowers Vb relative to Va.": "- C+1 控制 de-emphasis，降低 Vb 相對於 Va 的電壓。",
+    "- Preshoot dB and De-emphasis dB are displayed as derived measurement values, not direct UI controls.": (
+        "- 畫面上的 preshoot dB 和 de-emphasis dB 是換算出來的量測值，不能直接設定。"
+    ),
+    "- Va is the first bit after transition.": "- Va 是變化後的第一個 bit。",
+    "- Vb is the repeated / de-emphasized level.": "- Vb 是重複 bit，也就是 de-emphasis 之後的電壓。",
+    "- Vc is the last bit before transition / preshoot level.": (
+        "- Vc 是變化前的最後一個 bit，也就是 preshoot 的電壓。"
+    ),
+    "- tx_fir() is kept only as an ideal FIR reference, not as the default NRZ waveform display.": (
+        "- tx_fir() 只保留作為理想 FIR 的參考，不是預設的 NRZ 波形。"
+    ),
+    "- This is a teaching simulator, not a PCIe compliance calculator.": (
+        "- 這是教學模擬器，不是 PCIe compliance 計算工具。"
+    ),
+    "Channel & RX EQ:": "Channel 和 RX EQ：",
+    "- Low-pass Alpha is a simplified ISI model, not a real PCIe channel.": (
+        "- Low-pass Alpha 是簡化的 ISI 模型，不是真實的 PCIe channel。"
+    ),
+    "- Lossless passes the TX waveform through unchanged.": "- Lossless 讓 TX 波形原封不動通過。",
+    "- Low-pass + Reflection adds one delayed echo of the low-pass output.": (
+        "- Low-pass + Reflection 會加上一個延遲的 low-pass 輸出回波。"
+    ),
+    "- Custom Impulse uses an impulse response loaded from a CSV file.": (
+        "- Custom Impulse 使用從 CSV 檔載入的 impulse response。"
+    ),
+    "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.": (
+        "- Noise 是 white Gaussian noise，在接收端輸入加入。Jitter 會移動每個發送的 edge。"
+    ),
+    "- Crosstalk is what the transitions of one neighboring lane add. CTLE amplifies it, and DFE cannot "
+    "remove it.": (
+        "- Crosstalk 是旁邊一條 lane 的電壓變化造成的。CTLE 會放大它，DFE 無法消除它。"
+    ),
+    "- Errors are counted in one short bit sequence. They do not give a bit error rate.": (
+        "- 錯誤數來自一段短的 bit 序列，不代表 bit error rate。"
+    ),
+    "- The simplified CTLE provides high-frequency boost. The PCIe reference CTLE uses published poles and "
+    "zeros.": (
+        "- Simplified CTLE 提供高頻 boost。PCIe reference CTLE 使用公開的 pole 和 zero。"
+    ),
+    "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.": (
+        "- DFE 以 symbol rate 運作，用 slicer 先前的判斷扣除 post-cursor ISI。"
+    ),
+    "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].": (
+        "- DFE 的正負號定義：corrected[n] = sample[n] - tap * decision[n-1]。"
+    ),
+    "Note:": "注意：",
+    "- This is a teaching simulator, not a PCIe compliance tool.": "- 這是教學模擬器，不是 PCIe compliance 工具。",
+    "Subtracts what the bit sent {} UI earlier leaves behind in the present bit.\n"
+    "Unlike CTLE, this does not amplify noise.\n"
+    "The tap has the same sign as the interference that it removes.": (
+        "扣除 {} UI 之前送出的 bit 留在目前 bit 上的干擾。\n"
+        "和 CTLE 不同，DFE 不會放大 noise。\n"
+        "Tap 的正負號和它要消除的干擾相同。"
+    ),
+    "Out of {} symbols and {} Gray-coded bits, with one slicer threshold in the middle of each eye.\n"
+    "These are counts for one short sequence, not error rates.": (
+        "共 {} 個 symbol、{} 個 Gray-coded bit，每個 eye 的正中間有一個 slicer threshold。\n"
+        "這是一段短序列的錯誤數，不是錯誤率。"
+    ),
+    "PAM4 Teaching Simulator Detailed Information": "PAM4 教學模擬器的詳細說明",
+    "- PAM4 uses four levels and three eyes.": "- PAM4 有四種電壓和三個 eye。",
+    "- This tab uses a simplified 4-tap FIR concept.": "- 這個分頁使用簡化的 4-tap FIR 概念。",
+    "- C0 is calculated from C-2 / C-1 / C+1.": "- C0 由 C-2 / C-1 / C+1 算出。",
+    "- Levels: Va, Vb, Vc1, Vc2, Vd.": "- 電壓：Va、Vb、Vc1、Vc2、Vd。",
+    "- Ratios: Va/Vd, Vb/Vd, Vc1/Vd, Vc2/Vd.": "- 比例：Va/Vd、Vb/Vd、Vc1/Vd、Vc2/Vd。",
+    "- Metrics: De-emphasis, Preshoot 1, Preshoot 2, Boost.": "- 指標：De-emphasis、Preshoot 1、Preshoot 2、Boost。",
+    "Eye Modes:": "Eye Mode（疊圖方式）：",
+    "- Raw Eye: Superimposes traces directly.": "- Raw Eye：直接把 trace 疊在一起。",
+    "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum "
+    "upper/middle/lower eye opening among the phases with the fewest wrong symbols, then slices the 2 UI eye "
+    "around that shared t_center. It does not independently align each PAM4 eye.": (
+        "- Common t_center Eye：在錯誤 symbol 最少的 phase 中，找出讓 upper/middle/lower eye 最小值最大的共同 "
+        "sampling phase，再以這個 t_center 為中心切出 2 UI 的 eye。它不會分別對齊每個 PAM4 eye。"
+    ),
+    "Receiver EQ:": "接收端 EQ：",
+    "- CTLE raises high frequencies, and the noise and crosstalk with them.": (
+        "- CTLE 提高高頻，noise 和 crosstalk 也會一起放大。"
+    ),
+    "- DFE subtracts what the last 3 or 16 decided levels add to the current symbol. A wrong decision can "
+    "therefore cause more errors.": (
+        "- DFE 扣除前 3 或 16 個已判斷的電壓留在目前 symbol 上的部分。因此，一個錯誤的判斷可能引起更多錯誤。"
+    ),
+    "- The simplified CTLE is weaker than the CTLE of PCIe 6.0. The PCIe reference CTLE uses published poles "
+    "and zeros.": (
+        "- Simplified CTLE 比 PCIe 6.0 的 CTLE 弱。PCIe reference CTLE 使用公開的 pole 和 zero。"
+    ),
+    "- PCIe 6.0 uses 16 DFE taps. Its limits keep one wrong decision from causing many more: the first tap "
+    "stays below 0.55 of the main cursor, and a weighted sum of all taps below 0.85.": (
+        "- PCIe 6.0 使用 16 個 DFE tap。它的上限可以避免一個錯誤的判斷引起許多錯誤：第一個 tap 不超過 main "
+        "cursor 的 0.55，所有 tap 的加權總和不超過 0.85。"
+    ),
+    "Noise, Jitter, Crosstalk and Errors:": "Noise、Jitter、Crosstalk 和錯誤：",
+    "- Crosstalk is what the transitions of one neighboring lane add. DFE cannot remove it.": (
+        "- Crosstalk 是旁邊一條 lane 的電壓變化造成的。DFE 無法消除它。"
+    ),
+    "- The sampling phase and the three slicer thresholds are set without the noise and the crosstalk.": (
+        "- 決定 sampling phase 和三個 slicer threshold 時，不計入 noise 和 crosstalk。"
+    ),
+    "- The sampling phase is the best one after CTLE, or in the DFE view after a DFE with the best taps for "
+    "each phase. It does not follow the DFE taps in use.": (
+        "- Sampling phase 是 CTLE 之後最好的 phase；在 DFE view 中，則是每個 phase 都使用最佳 DFE tap 時最好的 "
+        "phase。它不會跟著目前使用的 DFE tap 改變。"
+    ),
+    "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error "
+    "rate, and there is no FEC.": (
+        "- 錯誤數是一段短序列中錯誤的 symbol 和 Gray-coded bit。它不代表錯誤率，這裡也沒有 FEC。"
+    ),
+    "This is simplified visualization only. This is not a PCIe compliance calculator.": (
+        "這只是簡化的示意，不是 PCIe compliance 計算工具。"
+    ),
+    "Subtracts what the symbol sent {} UI earlier leaves behind in the present symbol.\n"
+    "It uses the decided level of that symbol, and does not amplify noise.\n"
+    "Large taps let one wrong decision cause more errors.": (
+        "扣除 {} UI 之前送出的 symbol 留在目前 symbol 上的干擾。\n"
+        "它使用該 symbol 判斷後的電壓，不會放大 noise。\n"
+        "Tap 越大，一個錯誤的判斷越容易引起更多錯誤。"
+    ),
+    "Allowed range: {} to {}": "允許範圍：{} 到 {}",
+    "The lowest value gives a preshoot of 6 dB, the most that this simulator applies.": (
+        "最低值對應 6 dB 的 preshoot，這是模擬器的上限。"
+    ),
+    "{} was changed to {}.": "{} 已改為 {}。",
+    "Statistical eye height at the target error rate.": "目標錯誤率下的 statistical eye height。",
+    "Statistical eye width around the sampling phase, at the target error rate.": (
+        "目標錯誤率下，sampling phase 附近的 statistical eye width。"
+    ),
+    "Measured against the sent symbols. A value of 0 or less means that the eye is closed.": (
+        "和送出的 symbol 比較後量測。0 或負數代表 eye 閉合。"
+    ),
+    "The smallest of the three eyes counts.": "以三個 eye 中最小的為準。",
+    "The preset target cannot be reached because each tap is limited to 0.3.\n"
+    "The waveform uses the actual value, not the target.": (
+        "每個 tap 最多 0.3，所以無法達到 Preset 的目標值。\n"
+        "波形使用的是實際值，不是目標值。"
+    ),
+    "Other settings have changed since the last Auto. It would now choose\n"
+    "{} instead of {}.\n"
+    "Click to update.": (
+        "上次按 Auto 之後，其他設定已經改變。現在 Auto 會選擇\n"
+        "{}，而不是 {}。\n"
+        "按一下就會更新。"
+    ),
+    "The eye height at this phase is only {}. Auto would use the phase {}, where it is {}.\n"
+    "Both are measured after {} and without noise and crosstalk. Click to use it.": (
+        "這個 phase 的 eye height 只有 {}。Auto 會使用 phase {}，eye height 是 {}。\n"
+        "兩者都在 {} 之後量測，不計入 noise 和 crosstalk。按一下就會套用。"
+    ),
+    "a DFE with Auto taps": "使用 Auto tap 的 DFE",
+    "Other settings have changed, and DFE taps 4 to 16 do not fit any more.\n"
+    "Click to set all taps, including the first three.": (
+        "其他設定已經改變，DFE tap 4 到 16 不再適合。\n"
+        "按一下就會重新設定所有 tap，包括前三個。"
+    ),
+    "{} UI, DC gain {}": "共 {} UI，DC gain {}",
+    "Loss {} dB at {} GHz": "在 {1} GHz 的 loss 是 {0} dB",
+    "{} points, {} to {} GHz": "{} 個頻率點，{} 到 {} GHz",
+    "The file ends below {} GHz, so the eye looks smaller here than with complete data.": (
+        "檔案的頻率不到 {} GHz，所以這裡的 eye 會比資料完整時小。"
+    ),
+    "More than {} UI of jitter closes the eye with every setting, so none was tried.": (
+        "Jitter 超過 {} UI 時，任何設定的 eye 都會閉合，所以沒有嘗試。"
+    ),
+    "In use in the {} tab.": "{} 分頁正在使用。",
+    "Click to use it in the {} tab.": "點一下就會套用到 {} 分頁。",
+    "The {} tab can have a noise of at most {}, so this row cannot be used there.": (
+        "{} 分頁的 noise 最多只能是 {}，所以無法套用這一列。"
+    ),
+    "Open a group on the left and choose a function to see its explanation here.\n"
+    "Keep the mouse over a control or its name in the main window to see the same explanation.": (
+        "點開左邊的分類，再選一個功能，這裡就會顯示它的說明。\n"
+        "在主視窗中，把滑鼠停在控制項或它的名稱上，也會顯示相同的說明。"
+    ),
+    "File Menu": "File 選單",
+    "Edit Menu": "Edit 選單",
+    "View Menu": "View 選單",
+    "Tabs and Plots": "分頁和圖表",
+    "PAM4: Differences from NRZ": "PAM4：和 NRZ 不同的功能",
+    "NRZ: Status Panel": "NRZ：右下角的狀態列",
+    "PAM4: Status Panel": "PAM4：右下角的狀態列",
+    "White: what the transmitter sends. Blue: after the channel. Green: after CTLE.": (
+        "白色是發送端送出的，藍色是經過 channel 之後的，綠色是經過 CTLE 之後的。"
+    ),
+    "Many symbols drawn over each other. The larger the gap in the middle, the easier the levels are told "
+    "apart.\n"
+    "The title says in red when an eye is closed.": (
+        "把許多 symbol 疊在一起。中間的空隙越大，各個電壓越容易分辨。\n"
+        "Eye 閉合時，標題會用紅字註明。"
+    ),
+    "Earlier symbols leave a part of their voltage behind. The DFE knows which symbols these were, and removes it.\n"
+    "Left: a part of the waveform. White circles are the samples before the DFE, blue dots after it.\n"
+    "An orange line shows how far the DFE moves a sample. The number below is the symbol that the receiver decides.\n"
+    "Right: all samples, before and after the DFE. The gap in the middle should become larger.\n"
+    "Move a DFE tap to see how the orange lines change. A red X is a wrong decision.": (
+        "前面的 symbol 會殘留一點電壓。DFE 已經知道它們是什麼，所以能把殘留的部分扣掉。\n"
+        "左邊：一小段波形。白圈是 DFE 之前的 sample，藍點是 DFE 之後的 sample。\n"
+        "橘線是 DFE 把 sample 移動了多少。下方的數字是接收端判斷出來的 symbol。\n"
+        "右邊：所有 sample 在 DFE 前後的對照。中間的空隙應該會變大。\n"
+        "拖動 DFE tap，就能看到橘線怎麼改變。紅色 X 是判斷錯誤。"
+    ),
+    "Turn the mouse wheel over a plot to zoom, and drag to move it. The range is then kept while settings "
+    "change.\n"
+    "This button in the corner of the plot returns to the automatic range.": (
+        "在圖上滾動滑鼠滾輪可以縮放，拖曳可以移動。之後改變設定時會保留這個範圍。\n"
+        "圖表角落的這個按鈕可以回到自動範圍。"
+    ),
+    "A yellow Auto button means that other settings have changed, and that Auto would now choose something "
+    "else.\n"
+    "Keep the mouse over it to see the reason.": (
+        "Auto 按鈕變成黃色，代表其他設定已經改變，現在 Auto 會選擇不同的值。\n"
+        "把滑鼠停在按鈕上可以看到原因。"
+    ),
+}

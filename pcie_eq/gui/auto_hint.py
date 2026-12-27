@@ -6,6 +6,7 @@ from PyQt5.QtCore import QObject, QTimer
 
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.help_language import english_tip, set_tip
 from pcie_eq.gui.value_edit import no_negative_zero
 from pcie_eq.pipeline import run_simulation
 
@@ -28,7 +29,7 @@ class AutoHint(QObject):
     def __init__(self, button, marked_text, current, tune, advise=None):
         super().__init__(button)
         self._button = button
-        self._text, self._tip = button.text(), button.toolTip()
+        self._text, self._tip = button.text(), english_tip(button)
         self._marked_text = marked_text
         self._current, self._tune, self._advise = current, tune, advise
         self.tuned = None
@@ -75,11 +76,11 @@ class AutoHint(QObject):
         if reason is None:
             if self.is_marked():
                 self._button.setText(self._text)
-                self._button.setToolTip(self._tip)
+                set_tip(self._button, self._tip)
                 self._button.setStyleSheet("")
             return
         self._button.setText(self._marked_text)
-        self._button.setToolTip(reason)
+        set_tip(self._button, reason)
         self._button.setStyleSheet(_MARKED_STYLE)
 
 

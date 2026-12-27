@@ -126,9 +126,9 @@ def test_every_view_uses_the_selected_phase(win):
     assert win.eye_sample_line.isVisible() and win.eye_sample_line.value() == 1.0
 
     win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
-    symbols, samples = win.eye_curve.getOriginalDataset()
-    shown = symbols < 60
-    np.testing.assert_allclose(samples[shown], wave[symbols[shown].astype(int) * SPB + 28])
+    time, samples = win.dfe_plot.before.getOriginalDataset()
+    np.testing.assert_allclose(time % 1.0, 28 / SPB)
+    np.testing.assert_allclose(samples, wave[time.astype(int) * SPB + 28])
     assert not win.eye_sample_line.isVisible()
 
 

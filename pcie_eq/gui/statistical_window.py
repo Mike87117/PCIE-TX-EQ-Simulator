@@ -7,11 +7,13 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
 
 __all__ = [
-    "NOTE", "NRZ_EYES", "OPENING_TIP", "PAM4_EYES", "POLL_MS", "TARGETS", "FollowingWindow", "StatisticalEyePlot",
+    "NRZ_EYES", "OPENING_TIP", "PAM4_EYES", "POLL_MS", "TARGETS", "FollowingWindow", "StatisticalEyePlot",
     "StatisticalWindow", "format_rate", "make_target_combo",
 ]
 
@@ -25,11 +27,6 @@ NRZ_EYES = (("Eye", (255, 165, 0), Qt.SolidLine),)
 # From the lowest eye. The outer two are often equal, so one of them is dashed to keep both visible.
 PAM4_EYES = (("Lower", (255, 165, 0), Qt.SolidLine), ("Middle", (90, 200, 90), Qt.SolidLine),
              ("Upper", (80, 170, 255), Qt.DashLine))
-NOTE = (
-    "Calculated for endless random data, so the test pattern has no influence. "
-    "Jitter is not limited here, and all earlier DFE decisions count as correct. "
-    "This is a teaching model and not a compliance result."
-)
 OPENING_TIP = (
     "Height: range of thresholds that reach the target at the sampling point.\n"
     "Width: range of sampling times that reach it with the threshold in the middle of the eye."
@@ -45,7 +42,8 @@ def make_target_combo(is_pam4):
     combo.addItems(TARGETS)
     default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
     combo.setCurrentText(next(name for name, value in TARGETS.items() if value == default))
-    combo.setToolTip(
+    set_tip(
+        combo,
         "Height and width are measured where decisions are wrong at most this often.\n"
         "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards."
     )
@@ -205,7 +203,7 @@ class StatisticalWindow(FollowingWindow):
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()
-        top.addWidget(QLabel("Target Error Rate"))
+        top.addWidget(link_label(QLabel("Target Error Rate"), self.target_combo))
         top.addWidget(self.target_combo)
         top.addWidget(self.status, stretch=1)
 
@@ -227,15 +225,13 @@ class StatisticalWindow(FollowingWindow):
         self.bathtub_plot.setXLink(self.eye_plot)
 
         self.summary = QLabel()
-        self.summary.setToolTip(OPENING_TIP)
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
+        set_tip(self.summary, OPENING_TIP)
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Statistical Eye"]))
         layout.addLayout(top)
         layout.addWidget(self.eye_plot, stretch=3)
         layout.addWidget(self.bathtub_plot, stretch=2)
         layout.addWidget(self.summary)
-        layout.addWidget(note)
         resize_within_screen(self, 760, 820, self.parent().screen())
 
     def show_result(self, eye, stage):

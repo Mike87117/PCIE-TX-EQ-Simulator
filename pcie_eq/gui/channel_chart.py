@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import QDialog, QLabel, QVBoxLayout
 
 from pcie_eq.channel_response import HALF_SPAN, gain_db, measure_channel_response
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.screen_fit import resize_within_screen
 
 __all__ = ["ChannelChart"]
@@ -50,7 +51,8 @@ class ChannelChart(QDialog):
         self.cursor_plot.setXRange(FIRST_CURSOR - 0.6, LAST_CURSOR + 0.6, padding=0)
         self.cursor_bars = {}
         self.cursor_summary = QLabel()
-        self.cursor_summary.setToolTip(
+        set_tip(
+            self.cursor_summary,
             "ISI sum adds the size of every cursor except Main. Smaller is better.\n"
             "The DFE stage assumes that all earlier decisions are correct.\n"
             "NRZ TX EQ is not a linear filter, so NRZ cursors use its best linear fit for random bits."

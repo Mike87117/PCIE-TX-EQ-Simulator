@@ -7,7 +7,6 @@ plotting, and status rendering methods.
 
 import numpy as np
 from PyQt5.QtWidgets import QMessageBox
-from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.tx_eq import (
@@ -38,9 +37,11 @@ from pcie_eq.gui.constants import (
     REALTIME_EYE_INTERVAL_MS,
 )
 from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
-from pcie_eq.gui.nrz_patterns import RANDOM_PATTERN, generate_nrz_pattern_bits
+from pcie_eq.gui.help_language import set_tip, translate
+from pcie_eq.gui.help_texts import EYE_TIP, NRZ_STATUS_TIPS
+from pcie_eq.gui.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import format_rms, no_negative_zero
+from pcie_eq.gui.value_edit import format_rms
 
 __all__ = ["NrzControllerMixin"]
 
@@ -521,8 +522,17 @@ class NrzControllerMixin:
             self.redraw_all()
 
     def select_nrz_pattern(self, name):
-        """Load a menu pattern without redrawing. Random restores the last random bits."""
+        """
+        Load a pattern without redrawing. Random restores the last random bits.
+
+        A pattern that only a settings file contains is in the menu as long as it is used.
+        """
+        if self.pattern_combo.findText(name) < 0:
+            self.pattern_combo.addItem(name)
         self.pattern_combo.setCurrentText(name)
+        for index in reversed(range(len(MENU_PATTERNS), self.pattern_combo.count())):
+            if index != self.pattern_combo.currentIndex():
+                self.pattern_combo.removeItem(index)
         is_random = name == RANDOM_PATTERN
         self.btn_new_wave.setEnabled(is_random)
         bits = self.random_bits if is_random else generate_nrz_pattern_bits(name)
@@ -604,8 +614,8 @@ class NrzControllerMixin:
         msg = QMessageBox(self)
         msg.setWindowTitle("NRZ TX/RX EQ Details")
         msg.setIcon(QMessageBox.Information)
-        msg.setText("Teaching Simulator Detailed Information")
-        msg.setInformativeText(
+        msg.setText(translate("Teaching Simulator Detailed Information"))
+        msg.setInformativeText(translate(
             "Teaching Focus:\n"
             "- NRZ waveform uses a measurement-like Va/Vb/Vc level model.\n"
             "- User directly controls C-1 and C+1.\n"
@@ -630,7 +640,7 @@ class NrzControllerMixin:
             "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
             "Note:\n"
             "- This is a teaching simulator, not a PCIe compliance tool."
-        )
+        ))
         msg.exec_()
 
     def get_target_rx_wave(self, rx_results):
@@ -645,7 +655,7 @@ class NrzControllerMixin:
         title = {
             "Channel": "Eye Diagram after Channel",
             "CTLE": "Eye Diagram after CTLE",
-            "DFE": "DFE Corrected Sample Margin",
+            "DFE": "DFE Correction of Each Sample",
         }[self.nrz_rx_stage()]
         set_eye_title(self.eye_plot, title, "eye closed at this sampling phase" if self.is_nrz_eye_closed() else "")
 
@@ -687,19 +697,13 @@ class NrzControllerMixin:
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)
-        rx_results = {
-            "ctle_wave": res.ctle_wave,
-            "dfe_input_samples": res.dfe_input_samples,
-            "dfe_corrected_samples": res.dfe_corrected_samples,
-            "dfe_decisions": res.dfe_decisions,
-        }
         rx_wave = res.ctle_wave if ("CTLE" in self.rx_view_mode or "DFE" in self.rx_view_mode) else res.ch_wave
 
         self.update_waveform(res.tx_wave, res.ch_wave, rx_wave if "Channel" not in self.rx_view_mode else None)
 
         if self.should_update_realtime_eye():
             if "DFE" in self.rx_view_mode:
-                self.update_dfe_sample_plot(rx_results, max_symbols=REALTIME_EYE_TRACES)
+                self.update_dfe_sample_plot(res)
                 self.eye_metrics = res.dfe_eye_metrics
             elif "CTLE" in self.rx_view_mode:
                 self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=REALTIME_EYE_TRACES)
@@ -720,17 +724,11 @@ class NrzControllerMixin:
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)
-        rx_results = {
-            "ctle_wave": res.ctle_wave,
-            "dfe_input_samples": res.dfe_input_samples,
-            "dfe_corrected_samples": res.dfe_corrected_samples,
-            "dfe_decisions": res.dfe_decisions,
-        }
         rx_wave = res.ctle_wave if ("CTLE" in self.rx_view_mode or "DFE" in self.rx_view_mode) else res.ch_wave
 
         self.update_waveform(res.tx_wave, res.ch_wave, rx_wave if "Channel" not in self.rx_view_mode else None)
         if "DFE" in self.rx_view_mode:
-            self.update_dfe_sample_plot(rx_results, max_symbols=MAX_EYE_TRACES)
+            self.update_dfe_sample_plot(res)
             self.eye_metrics = res.dfe_eye_metrics
         elif "CTLE" in self.rx_view_mode:
             self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=MAX_EYE_TRACES)
@@ -773,6 +771,7 @@ class NrzControllerMixin:
         self.wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
 
     def update_eye(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
+        self.dfe_plot.hide()
         if self.density_eye:
             self.update_eye_density(wave, sampling_phase)
         else:
@@ -786,8 +785,6 @@ class NrzControllerMixin:
         )
         self.eye_curve.setData([], [])
         self.eye_curve.hide()
-        if hasattr(self, 'eye_zero_line'):
-            self.eye_zero_line.hide()
         self.eye_sample_line.show()
         self.eye_plot.setLabel("bottom", "UI")
         self.eye_plot.setLabel("left", "Voltage")
@@ -800,8 +797,6 @@ class NrzControllerMixin:
         self.eye_sample_line.show()
         self.eye_plot.setLabel("bottom", "UI")
         self.eye_plot.setLabel("left", "Voltage")
-        if hasattr(self, 'eye_zero_line'):
-            self.eye_zero_line.hide()
         self.eye_curve.setPen(pg.mkPen((50, 150, 255, 100)))
         self.eye_curve.setSymbol(None)
 
@@ -830,44 +825,17 @@ class NrzControllerMixin:
         ymax *= 1.1
         self.eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax))
 
-    def update_dfe_sample_plot(self, rx_results, max_symbols=200):
-        self.eye_curve.show()
+    def update_dfe_sample_plot(self, res):
+        """Show the samples before and after the DFE."""
+        self.eye_curve.setData([], [])
+        self.eye_curve.hide()
         self.eye_density.hide()
         self.eye_sample_line.hide()
-        self.eye_plot.setLabel("bottom", "Symbol Index")
-        self.eye_plot.setLabel("left", "Corrected Sample Value")
-
-        if not hasattr(self, 'eye_zero_line'):
-            self.eye_zero_line = pg.InfiniteLine(angle=0, pen=pg.mkPen('y', style=Qt.DashLine))
-            self.eye_plot.addItem(self.eye_zero_line)
-        self.eye_zero_line.show()
-
-        samples = rx_results["dfe_corrected_samples"]
-        if len(samples) == 0:
-            self.eye_curve.setData([], [])
-            return
-
-        start_idx = 20
-        if start_idx < len(samples):
-            samples = samples[start_idx:]
-        else:
-            start_idx = 0
-
-        if len(samples) > max_symbols:
-            idx = np.linspace(0, len(samples) - 1, max_symbols, dtype=int)
-            samples = samples[idx]
-            x_vals = idx + start_idx
-        else:
-            x_vals = np.arange(len(samples)) + start_idx
-
-        self.eye_curve.setPen(None)
-        self.eye_curve.setSymbol('o')
-        self.eye_curve.setSymbolSize(6)
-        self.eye_curve.setSymbolBrush(pg.mkBrush(100, 200, 255, 200))
-        self.eye_curve.setData(x_vals, samples)
-
-        ymax = max(1.3, float(np.max(np.abs(samples)))) * 1.1
-        self.eye_zoom.show("dfe", (max(0, x_vals[0] - 5), x_vals[-1] + 5), (-ymax, ymax))
+        self.eye_plot.setLabel("bottom", "Bit / UI")
+        self.eye_plot.setLabel("left", "Voltage")
+        self.dfe_plot.draw(
+            res, self.symbols, SPB, self.sampling_phase_current, NRZ_WARMUP_SYMBOLS, thresholds=[0.0], levels=[-1.0, 1.0]
+        )
 
     def update_eye_metrics(self, wave, sampling_phase, rx_results=None):
         is_dfe = rx_results is not None and "DFE" in self.rx_view_mode
@@ -885,22 +853,14 @@ class NrzControllerMixin:
         c0, _, _, _, _, _ = calc_levels(self.cm1_current, self.cp1_current)
 
         def set_item(r, c, label_text, value_text):
-            lbl, val = self.status_items[(r, c)]
-            if label_text:
-                lbl.setText(label_text)
-                lbl.show()
-                val.setText(no_negative_zero(value_text))
-                val.show()
-            else:
-                lbl.hide()
-                val.hide()
+            self.status_panel.set_text((r, c), label_text, value_text, NRZ_STATUS_TIPS)
 
         set_item(0, 0, "Preset:", self.current_preset)
         set_item(0, 1, "Mode:", self.control_mode)
 
         if "DFE" in self.rx_view_mode:
             set_item(0, 2, "RX:", "DFE Margin")
-            self.status_items[(0, 2)][1].setToolTip("")
+            set_tip(self.status_items[(0, 2)][1], "")
             set_item(0, 3, "CTLE:", self.ctle_menu.describe(self.ctle_boost_current))
 
             set_item(1, 0, "DFE:", f"{self.dfe_tap1_current:.3f} / {self.dfe_tap2_current:.3f} / {self.dfe_tap3_current:.3f}")
@@ -917,7 +877,7 @@ class NrzControllerMixin:
                     "The waveform uses the actual value, not the target."
                 )
             set_item(0, 2, "Pre/De:", pre_de_text)
-            self.status_items[(0, 2)][1].setToolTip(pre_de_tip)
+            set_tip(self.status_items[(0, 2)][1], pre_de_tip)
             set_item(0, 3, "CH:", self.channel_menu.describe(self.channel_alpha_current))
 
             set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
@@ -927,8 +887,4 @@ class NrzControllerMixin:
         # The same quantity in every view, so that the stages can be compared.
         set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
         self.status_panel.set_alert((1, 3), self.is_nrz_eye_closed())
-        self.status_items[(1, 3)][1].setToolTip(
-            "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
-            "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
-            "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
-        )
+        set_tip(self.status_items[(1, 3)][1], EYE_TIP)

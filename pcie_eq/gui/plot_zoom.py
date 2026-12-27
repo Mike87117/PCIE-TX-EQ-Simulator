@@ -4,6 +4,8 @@ import numpy as np
 from PyQt5.QtCore import QEvent, QObject
 from PyQt5.QtWidgets import QPushButton
 
+from pcie_eq.gui.help_language import set_tip
+
 __all__ = ["PlotZoom"]
 
 _MARGIN = 4
@@ -24,7 +26,7 @@ class PlotZoom(QObject):
         self._kind = self._default = self._shown = None
         self._is_setting = False
         self.button = QPushButton("Reset Zoom", plot)
-        self.button.setToolTip("Return to the automatic range")
+        set_tip(self.button, "Return to the automatic range")
         self.button.hide()
         self.button.clicked.connect(self.reset)
         for side in ("left", "bottom"):

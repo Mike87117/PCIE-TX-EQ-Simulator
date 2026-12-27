@@ -4,6 +4,9 @@ from PyQt5.QtCore import QEvent
 from PyQt5.QtGui import QFont, QFontMetrics
 from PyQt5.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QWidget
 
+from pcie_eq.gui.help_language import set_tip
+from pcie_eq.gui.value_edit import no_negative_zero
+
 __all__ = ["StatusPanel"]
 
 ROWS, COLUMNS = 2, 4
@@ -52,6 +55,16 @@ class StatusPanel(QFrame):
         self._value_px = None
         self._alerts = set()
         self._use_size(VALUE_PX)
+
+    def set_text(self, position, label_text, value_text, tips):
+        """Show a label and its value with the tip of this label, or hide both if there is no label."""
+        label, value = self.items[position]
+        for widget, text in ((label, label_text), (value, no_negative_zero(value_text))):
+            widget.setVisible(bool(label_text))
+            if label_text:
+                widget.setText(text)
+        # The label, and a value without its own tip, let the tip of their container through.
+        set_tip(label.parentWidget(), tips.get(label_text, ""))
 
     def set_alert(self, position, is_alert):
         """Show the value at (row, column) in red, or normally again."""

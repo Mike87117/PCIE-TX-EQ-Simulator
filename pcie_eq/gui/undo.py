@@ -4,6 +4,7 @@ import numpy as np
 from PyQt5.QtCore import QElapsedTimer
 from PyQt5.QtWidgets import QAbstractButton, QSlider
 
+from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.value_edit import ValueEdit
 
 __all__ = ["UndoHistory", "build_edit_menu"]
@@ -192,8 +193,11 @@ class UndoHistory:
 
 def build_edit_menu(window):
     menu = window.menuBar().addMenu("&Edit")
+    menu.setToolTipsVisible(True)
     window.action_undo = menu.addAction("&Undo", window.undo_history.undo, "Ctrl+Z")
     window.action_redo = menu.addAction("&Redo", window.undo_history.redo, "Ctrl+Y")
+    set_tip(window.action_undo, "Take back the last change of a setting, in either tab.")
+    set_tip(window.action_redo, "Repeat the change that was taken back last.")
     # Settings can be applied from these windows, so the keys must work there too.
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,

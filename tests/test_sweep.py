@@ -330,7 +330,7 @@ def test_auto_ctle_box(win, calls):
 
 def test_settings_that_are_not_used(win, calls):
     window = _choose(_open(win), CROSSTALK)
-    assert "Crosstalk is off" in window.summary.text() and not window.lines[0].isVisible()
+    assert "Crosstalk is off" in window.missing.text() and not window.lines[0].isVisible()
     win.crosstalk_menu.combo.setCurrentIndex(1)
     _wait(window)
     assert "Current value: 0.020" in window.summary.text() and window.lines[0].isVisible()
@@ -339,13 +339,13 @@ def test_settings_that_are_not_used(win, calls):
     window.target_combo.setCurrentText("1e-9")
     assert "error rate of 1e-9" in window.summary.text() and "Current value: 0.020" in window.summary.text()
     _wait(window)
-    assert "Crosstalk is off" in window.summary.text() and not window.markers[0].isVisible()
+    assert "Crosstalk is off" in window.missing.text() and not window.markers[0].isVisible()
 
     _choose(window, ALPHA)
     assert "Current value: 0.080" in window.summary.text()
     win.channel_menu.combo.setCurrentText(LOSSLESS)
     _wait(window)
-    assert "does not use Low-pass Alpha" in window.summary.text()
+    assert "does not use Low-pass Alpha" in window.missing.text()
     win.channel_menu.combo.setCurrentText(REFLECTION)
     _wait(window)
     assert "Current value: 0.080" in window.summary.text()
@@ -357,13 +357,13 @@ def test_settings_that_are_not_used(win, calls):
 def test_line_loss_needs_a_lossy_line(win, calls, tab):
     window = _choose(_open(win, tab), LINE_LOSS)
     menu = win.pam4_channel_menu if tab else win.channel_menu
-    assert "The channel is not a lossy line." in window.summary.text() and not window.lines[0].isVisible()
+    assert "The channel is not a lossy line." in window.missing.text() and not window.lines[0].isVisible()
     (win.channel_menu if tab else win.pam4_channel_menu).combo.setCurrentText(LOSSY_LINE)
-    assert "The channel is not a lossy line." in window.summary.text()
+    assert "The channel is not a lossy line." in window.missing.text()
     count = len(calls)
     menu.combo.setCurrentText(LOSSY_LINE)
     _wait(window)
-    assert len(calls) == count + 1 and window.lines[0].isVisible()
+    assert len(calls) == count + 1 and window.lines[0].isVisible() and not window.missing.isVisible()
     assert window.plots[0].getAxis("bottom").labelText == (
         f"Line Loss at the Nyquist Frequency of {menu.rate} (dB)"
     )
@@ -399,7 +399,7 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
     assert window.plots[1].getAxis("bottom").labelText == f"Line Loss at the Nyquist Frequency of {first} (dB)"
     menu.combo.setCurrentText(LOSSLESS)
     _wait(window)
-    assert "The channel is not a lossy line." in window.summary.text()
+    assert "The channel is not a lossy line." in window.missing.text()
 
 
 def test_a_change_stops_the_old_calculation(win, monkeypatch):

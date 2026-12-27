@@ -21,6 +21,7 @@ from pcie_eq.gui.channel_menu import (
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.crosstalk_menu import CROSSTALK_KINDS, DEFAULT_STRENGTH, NO_CROSSTALK
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
+from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
@@ -439,10 +440,20 @@ def ask_to_save(window):
 
 def build_file_menu(window):
     menu = window.menuBar().addMenu("&File")
+    menu.setToolTipsVisible(True)
     window.action_open_settings = menu.addAction("&Open Settings...", window.on_open_settings, "Ctrl+O")
     window.action_save_settings = menu.addAction("&Save Settings...", window.on_save_settings, "Ctrl+S")
     menu.addSeparator()
     window.action_export_report = menu.addAction("&Export Report...", lambda: on_export_report(window), "Ctrl+R")
+    set_tip(window.action_open_settings, "Load the settings of both tabs from a file.")
+    set_tip(
+        window.action_save_settings,
+        "Save the settings of both tabs in one file, with the random patterns and the loaded channels."
+    )
+    set_tip(
+        window.action_export_report,
+        "Save the settings, plots and results of the shown tab as a web page (HTML). It cannot be loaded again."
+    )
 
 
 class SettingsFileMixin:

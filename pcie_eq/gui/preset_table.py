@@ -9,6 +9,8 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 from pcie_eq.preset_compare import SmallestOpening, best_opening, best_preset, preset_statistical_eye, smallest_opening
@@ -21,21 +23,6 @@ BEST_COLOR = QColor(214, 240, 214)
 # All statistical eyes together can need seconds. The calculation must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preset-table")
 _FAILED = SmallestOpening(height=0.0, width_ui=0.0, error_rate=1.0)
-
-NRZ_NOTE = (
-    "Every preset uses its own Auto sampling phase. In the DFE view it also uses its own Auto DFE taps.\n"
-    "Click a row to apply the preset with these receiver settings. The selected row is the preset in use."
-)
-PAM4_NOTE = (
-    "In the DFE view, every preset uses its own Auto DFE taps, and a click applies them too.\n"
-    "Click a row to apply the preset. The selected row is the preset in use."
-)
-LIMIT_NOTE = (
-    "Height and Width are calculated for endless random data, and the largest height is the best. "
-    "The simulated eye and the errors come from one short sequence.\n"
-    "This is a simplified model: small differences are not meaningful, "
-    "and these are not recommended settings for real hardware."
-)
 
 
 def format_numbers(values, digits):
@@ -107,7 +94,7 @@ class PresetTable(QDialog):
         self.target_combo.currentIndexChanged.connect(self._draw)
         top = QHBoxLayout()
         top.addWidget(self.summary, 1)
-        top.addWidget(QLabel("Target error rate:"), 0, Qt.AlignTop)
+        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo), 0, Qt.AlignTop)
         top.addWidget(self.target_combo, 0, Qt.AlignTop)
         self.table = QTableWidget()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -116,13 +103,11 @@ class PresetTable(QDialog):
         self.table.verticalHeader().hide()
         self.table.cellClicked.connect(self._on_row_chosen)
         self.table.cellActivated.connect(self._on_row_chosen)
-        note = QLabel(f"{PAM4_NOTE if is_pam4 else NRZ_NOTE}\n{LIMIT_NOTE}")
-        note.setWordWrap(True)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(explanation_label(WINDOW_SETUP["Compare Presets"]))
         layout.addLayout(top)
         layout.addWidget(self.table)
-        layout.addWidget(note)
         resize_within_screen(self, 960, 580, main_window.screen())
 
         self._timer = QTimer(self)
@@ -199,13 +184,16 @@ class PresetTable(QDialog):
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         smallest = "\nThe smallest of the three eyes counts." if self._is_pam4 else ""
-        self.table.horizontalHeaderItem(2).setToolTip(
+        set_tip(
+            self.table.horizontalHeaderItem(2),
             f"Statistical eye height at the target error rate.{smallest}"
         )
-        self.table.horizontalHeaderItem(3).setToolTip(
+        set_tip(
+            self.table.horizontalHeaderItem(3),
             f"Statistical eye width around the sampling phase, at the target error rate.{smallest}"
         )
-        self.table.horizontalHeaderItem(4).setToolTip(
+        set_tip(
+            self.table.horizontalHeaderItem(4),
             f"Measured against the sent symbols. A value of 0 or less means that the eye is closed.{smallest}"
         )
         self.table.setRowCount(len(self.results))
@@ -216,7 +204,7 @@ class PresetTable(QDialog):
             for column, text in enumerate(texts):
                 item = make_item(text, is_best=row == best)
                 if column in (2, 3) and opening is not None:
-                    item.setToolTip(self._rate_text(row, opening))
+                    set_tip(item, self._rate_text(row, opening))
                 elif column == 7:
                     item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)

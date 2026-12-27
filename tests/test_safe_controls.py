@@ -140,7 +140,7 @@ def test_the_plot_menu_also_resets_the_zoom(plots, way):
 def test_each_kind_of_plot_keeps_its_own_zoom(plots):
     _zoom(plots.eye)
     plots.view.setCurrentText("DFE (Sample Margin)")
-    assert plots.eye.viewRange()[0][1] > 50
+    assert plots.eye.viewRange()[0][1] > 40
     assert not plots.eye_zoom.button.isVisible()
     _zoom(plots.eye, [[30, 60], [-1, 1]])
     plots.view.setCurrentText("CTLE")

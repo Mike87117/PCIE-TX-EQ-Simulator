@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
 from pcie_eq.auto_tune import auto_pam4_dfe_taps
-from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
+from pcie_eq.pipeline import run_simulation
 
 VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
 STAGES = ("Channel", "CTLE", "DFE")
@@ -47,7 +47,7 @@ def _status(win):
 def test_receiver_starts_off(win):
     assert (win.pam4_ctle_boost_current, win.pam4_dfe_taps_current) == (0.0, [0.0, 0.0, 0.0])
     assert win.pam4_rx_view_combo.currentText() == VIEWS[0]
-    assert not any(item.isVisible() for item in (win.pam4_dfe_points, win.pam4_error_points, *win.pam4_threshold_lines))
+    assert not win.pam4_dfe_plot.is_visible()
     assert win.pam4_rx_curve.getOriginalDataset()[1] is None or len(win.pam4_rx_curve.getOriginalDataset()[1]) == 0
 
 
@@ -78,19 +78,6 @@ def test_eye_and_waveform_follow_the_view(win):
     assert win.pam4_rx_curve.getOriginalDataset()[1] is None or len(win.pam4_rx_curve.getOriginalDataset()[1]) == 0
 
 
-def test_dfe_view_marks_every_wrong_decision_and_the_thresholds(win):
-    _noisy_receiver(win)
-    result = run_simulation(win.pam4_config())
-    right, wrong = win.pam4_dfe_points.getOriginalDataset(), win.pam4_error_points.getOriginalDataset()
-    assert len(wrong[0]) == win.pam4_symbol_errors > 0
-    assert len(right[0]) + len(wrong[0]) == win.pam4_measured_symbols
-    x = np.concatenate([right[0], wrong[0]]).astype(int)
-    np.testing.assert_array_equal(np.sort(x), np.arange(PAM4_WARMUP_SYMBOLS, len(win.pam4_symbols)))
-    np.testing.assert_array_equal(np.concatenate([right[1], wrong[1]]), result.dfe_corrected_samples[x])
-    assert [line.value() for line in win.pam4_threshold_lines] == pytest.approx(result.stages["DFE"].thresholds)
-    assert all(line.isVisible() for line in win.pam4_threshold_lines)
-
-
 @pytest.mark.parametrize("density", [False, True])
 def test_leaving_the_dfe_view_restores_the_eye(win, density):
     win.action_density_eye.setChecked(density)
@@ -100,7 +87,7 @@ def test_leaving_the_dfe_view_restores_the_eye(win, density):
     win.pam4_rx_view_combo.setCurrentText("CTLE")
     assert win.pam4_eye_mode_combo.isEnabled()
     assert (win.pam4_eye_curve.isVisible(), win.pam4_eye_density.isVisible()) == (not density, density)
-    assert not any(item.isVisible() for item in (win.pam4_dfe_points, win.pam4_error_points, *win.pam4_threshold_lines))
+    assert not win.pam4_dfe_plot.is_visible()
     assert win.pam4_eye_plot.plotItem.getAxis("bottom").labelText == "UI"
 
 

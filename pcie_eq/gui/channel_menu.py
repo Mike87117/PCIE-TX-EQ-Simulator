@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.impulse_csv import MAX_SAMPLES, load_impulse_csv
 from pcie_eq.impulse_source import ImpulseSourceConfig
 from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line, loss_at_ratio
@@ -105,15 +106,26 @@ class ChannelMenu(QWidget):
 
         self.combo = QComboBox()
         self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE])
+        set_tip(
+            self.combo,
+            "What the signal goes through between the transmitter and the receiver.\n"
+            "Low-pass: a simple filter, set by Low-pass Alpha.\n"
+            "Lossless: the signal arrives unchanged.\n"
+            "Lossy Line: a line with conductor and dielectric loss, set by its loss in dB.\n"
+            "+ Reflection: adds one echo of the signal.\n"
+            "Custom Impulse: an impulse response from a CSV file.\n"
+            "S-parameters: a measured or simulated channel from a Touchstone file."
+        )
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
-        combo_row.addWidget(label)
+        combo_row.addWidget(link_label(label, self.combo))
         combo_row.addWidget(self.combo, stretch=1)
         self.rate_combo = QComboBox()
         self.rate_combo.addItems(self._rates)
         self.rate_combo.setCurrentText(next(rate for rate in DEFAULT_RATES if rate in self._rates))
-        self.rate_combo.setToolTip(
+        set_tip(
+            self.rate_combo,
             "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
             "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
             "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on."
@@ -121,16 +133,17 @@ class ChannelMenu(QWidget):
         self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
         combo_row.addWidget(self.rate_combo)
         self.chart_button = QPushButton("View Channel")
-        self.chart_button.setToolTip("Show the impulse response, the gain against frequency, and the pulse cursors")
+        set_tip(self.chart_button, "Show the impulse response, the gain against frequency, and the pulse cursors")
         self.chart_button.clicked.connect(self._open_chart)
         combo_row.addWidget(self.chart_button)
 
         self.strength_row = owner.make_slider("Reflection", -500, 500, round(DEFAULT_STRENGTH * 1000))
         self.strength_row["edit"].set_range(-0.5, 0.5, 3)
-        self.strength_row["slider"].setToolTip("Echo size relative to the main signal. Negative values invert the echo.")
+        set_tip(self.strength_row["slider"], "Echo size relative to the main signal. Negative values invert the echo.")
         self.delay_row = owner.make_slider(
             "Refl. Delay (UI)", _DELAY_STEPS_PER_UI, 16 * _DELAY_STEPS_PER_UI, round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI)
         )
+        set_tip(self.delay_row["slider"], "How much later than the signal the echo arrives, in UI.")
         self.delay_row["edit"].set_range(1.0, 16.0, 2)
 
         self.reflection_rows = QWidget()
@@ -144,14 +157,16 @@ class ChannelMenu(QWidget):
             "Loss (dB)", *(round(limit * _LOSS_STEPS_PER_DB) for limit in (*LOSS_LIMITS_DB, DEFAULT_LOSS_DB))
         )
         self.loss_row["edit"].set_range(*LOSS_LIMITS_DB, 1)
-        self.loss_row["slider"].setToolTip(
+        set_tip(
+            self.loss_row["slider"],
             "Loss of the line at the Nyquist frequency, which is half of the symbol rate.\n"
             "With Keep Line, this is the loss at the data rate at which it was switched on.\n"
             "Half of it comes from the conductor, and half from the dielectric."
         )
         self.keep_box = QCheckBox("Keep Line")
         self.keep_box.setFixedWidth(120)
-        self.keep_box.setToolTip(
+        set_tip(
+            self.keep_box,
             "On: the same line is used at every data rate, so a higher rate has more loss.\n"
             "A reflection keeps its time, so it is more UI later at a higher rate.\n"
             "Off: the loss and the delay belong to the selected data rate."
@@ -170,7 +185,8 @@ class ChannelMenu(QWidget):
 
         self.load_button = QPushButton("Load CSV...")
         self.load_button.setFixedWidth(120)
-        self.load_button.setToolTip(
+        set_tip(
+            self.load_button,
             "One column: sample weights spaced 1/32 UI apart.\n"
             "Two columns: time in UI, then the sample weight.\n"
             "The weights add up to the DC gain. The largest one becomes time zero."
@@ -211,7 +227,8 @@ class ChannelMenu(QWidget):
     def _build_s21_row(self):
         self.s21_button = QPushButton("Load S-params...")
         self.s21_button.setFixedWidth(120)
-        self.s21_button.setToolTip(
+        set_tip(
+            self.s21_button,
             "Touchstone file. A .s2p file is used from port 1 to port 2 (S21).\n"
             "A .s4p file is used as a differential pair (SDD21).\n"
             "The source and the load are matched to the file's reference resistance."
@@ -221,7 +238,8 @@ class ChannelMenu(QWidget):
 
         self.pairs_combo = QComboBox()
         self.pairs_combo.addItems(PORT_PAIRS)
-        self.pairs_combo.setToolTip(
+        set_tip(
+            self.pairs_combo,
             "Which input port leads to which output port, first the positive line and then the negative line.\n"
             "It is found from the losses when a file is loaded. Change it if your file is numbered differently."
         )
@@ -231,7 +249,7 @@ class ChannelMenu(QWidget):
         self.pairs_row = QWidget()
         pairs = QHBoxLayout(self.pairs_row)
         pairs.setContentsMargins(0, 0, 0, 0)
-        pairs.addWidget(pairs_label)
+        pairs.addWidget(link_label(pairs_label, self.pairs_combo))
         pairs.addWidget(self.pairs_combo, stretch=1)
 
         self.s21_row = QWidget()
@@ -428,14 +446,14 @@ class ChannelMenu(QWidget):
         if source is None:
             self._custom_channel = None
             self.file_label.setText("No file loaded. Using Low-pass.")
-            self.file_label.setToolTip("")
+            set_tip(self.file_label, "")
             return
         self._custom_channel = ChannelConfig(mode="impulse_response", impulse_source=source)
         details = f"{len(source.values) / SPB:.1f} UI, DC gain {sum(source.values):.3f}"
         self._custom_details = details
         shown = name if len(name) <= 24 else name[:21] + "..."
         self.file_label.setText(f"{shown} ({details})")
-        self.file_label.setToolTip(f"{origin}\n{details}")
+        set_tip(self.file_label, f"{origin}\n{details}")
 
     def load_sparameters(self, path):
         """Load an S-parameter file. On failure the current one is kept and the error is raised."""
@@ -450,7 +468,7 @@ class ChannelMenu(QWidget):
             self._used_rate = self.rate
             self.pairs_row.hide()
             self.s21_label.setText("No file loaded. Using Low-pass.")
-            self.s21_label.setToolTip("")
+            set_tip(self.s21_label, "")
             return
         symbol_rate = self.symbol_rate
         channel = ChannelConfig(mode="impulse_response", impulse_source=s21_to_impulse(data, symbol_rate, SPB))
@@ -473,7 +491,7 @@ class ChannelMenu(QWidget):
         self._s21_details = details
         shown = name if len(name) <= 24 else name[:21] + "..."
         self.s21_label.setText(f"{shown} ({details})")
-        self.s21_label.setToolTip(tip)
+        set_tip(self.s21_label, tip)
 
     def _on_s21_option_changed(self):
         """Use the loaded file with the selected data rate and port pairs, or go back to the previous ones."""
