@@ -85,8 +85,18 @@ def build_line_reflection_channel(loss_db, strength, delay_samples, rate_ratio=1
 
 def stored_s21(stored):
     """Return the S21Data of checked "s_parameters" settings, or raise ValueError."""
-    curves = (np.array(curve["real"]) + 1j * np.array(curve["imag"]) for curve in stored["curves"])
-    return check_s21(stored["frequency_hz"], *curves, port_pairs=stored["port_pairs"])
+    def values(curve):
+        return np.array(curve["real"]) + 1j * np.array(curve["imag"])
+
+    return check_s21(
+        stored["frequency_hz"], *map(values, stored["curves"]), port_pairs=stored["port_pairs"],
+        reflections=tuple(tuple(map(values, ends)) for ends in stored["reflections"] or ()),
+        reference_ohm=stored["reference_ohm"],
+    )
+
+
+def _stored_curve(curve):
+    return {"real": curve.real.tolist(), "imag": curve.imag.tolist()}
 
 
 class ChannelMenu(QWidget):
@@ -273,6 +283,11 @@ class ChannelMenu(QWidget):
     def symbol_rate(self):
         """Symbols per second at the selected data rate."""
         return self._rates[self.rate]
+
+    @property
+    def s_parameters(self):
+        """Return (S21Data, file name) if the channel in use is an S-parameter file, or None."""
+        return (self._s21, self._s21_name) if self.model == TOUCHSTONE and self._s21 is not None else None
 
     @property
     def model(self):
@@ -556,7 +571,7 @@ class ChannelMenu(QWidget):
         data = self._s21
         try:
             if data is not None and data.port_pairs is not None:
-                data = check_s21(data.frequency_hz, *data.curves, port_pairs=self.pairs_combo.currentText())
+                data = data.with_port_pairs(self.pairs_combo.currentText())
             self._set_s21(data, self._s21_name, self._s21_origin)
         except ValueError as error:
             if self.model != TOUCHSTONE:
@@ -627,7 +642,10 @@ class ChannelMenu(QWidget):
                 "file_name": self._s21_name,
                 "frequency_hz": self._s21.frequency_hz.tolist(),
                 "port_pairs": self._s21.port_pairs,
-                "curves": [{"real": c.real.tolist(), "imag": c.imag.tolist()} for c in self._s21.curves],
+                "curves": [_stored_curve(curve) for curve in self._s21.curves],
+                # Older settings files have no reflections.
+                "reflections": [[_stored_curve(curve) for curve in ends] for ends in self._s21.reflections] or None,
+                "reference_ohm": self._s21.reference_ohm,
             }
         return {
             "model": self.model,

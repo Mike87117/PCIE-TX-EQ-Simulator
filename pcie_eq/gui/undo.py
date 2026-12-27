@@ -213,5 +213,5 @@ def build_edit_menu(window):
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,
                   window.nrz_tap_map, window.pam4_tap_map, window.pam4_error_bursts, window.nrz_rates, window.pam4_rates,
-                  window.units_window):
+                  window.nrz_tdr, window.pam4_tdr, window.units_window):
         other.addActions([window.action_undo, window.action_redo])

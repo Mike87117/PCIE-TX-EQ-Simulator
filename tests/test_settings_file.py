@@ -331,6 +331,18 @@ def test_version_13_file_gets_the_usual_swing_and_limits(win, tmp_path):
     }
 
 
+def test_version_14_file_has_no_reflections(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v14.json"))
+    assert win.channel_menu.s21_label.text() == "short.s2p (3.5 dB at 8 GHz)"
+    for menu in (win.channel_menu, win.pam4_channel_menu):
+        assert menu.model == TOUCHSTONE and menu._s21.reflection is None
+    assert win.units.swing_mv == 1000.0
+    assert win.eye_metrics["eye_height"] == pytest.approx(1.1296686420267559, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.1878887182898542, abs=1e-9)
+
+
 def test_a_line_of_the_other_tab_can_be_saved(make_window, tmp_path):
     """Compare Data Rates can use the NRZ line in the PAM4 tab, and the other way round."""
     source, target = make_window(), make_window()
@@ -485,7 +497,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=15), "newer version"),
+    "newer version": (_set("version", value=16), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),

@@ -105,6 +105,9 @@ WINDOW_SETUP = {
         "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
         "Symbols."
     ),
+    "Impedance Profile (TDR)": (
+        "Load an S-parameter file as the channel in the main window, and choose here how fast the test edge rises."
+    ),
     "Units and Eye Limits": (
         "Choose the unit, and enter how large the eye must be. Every window and the report then use it."
     ),
@@ -204,6 +207,20 @@ MENU_DETAILS = {
         "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
         "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
         "symbols. There is no error correction. This is a teaching model and not a compliance result.",
+    )),
+    "Impedance Profile (TDR)": "\n".join((
+        "A fast edge is sent into the channel. Wherever the impedance changes, a part of it comes back. Its time shows "
+        "where that is, and its size shows the impedance. This is called time domain reflectometry (TDR).",
+        "How to use it: choose S-parameters as the Channel Model in the main window, and load a file. A slower Rise "
+        "Time hides short parts of the channel, just as a slower signal hardly notices them.",
+        "How to read it: a flat part of the curve is a line with one impedance. A short dip is a place with too much "
+        "capacitance, and a short peak one with too much inductance. A via or a connector can cause either.",
+        "Blue is measured from the input, orange from the output. Trust the curve whose end is closer: loss lets a "
+        "curve drift, and earlier reflections disturb what lies behind them.",
+        "Lower plot: how much is reflected at each frequency. The lower, the better.",
+        "The dashed level line is the reference resistance of the file. It is not the target of your design.",
+        "This window changes nothing in the simulation. The eye uses only what passes through the channel, with a "
+        "transmitter and a receiver that match the reference resistance.",
     )),
     "Units and Eye Limits": "\n".join((
         "How to use it: enter the TX swing of your transmitter, and for each data rate the smallest height and width "

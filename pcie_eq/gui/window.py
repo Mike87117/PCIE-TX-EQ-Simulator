@@ -33,6 +33,7 @@ from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
 from pcie_eq.gui.statistical_window import StatisticalWindow
 from pcie_eq.gui.sweep_window import SweepWindow
 from pcie_eq.gui.tap_map_window import TapMapWindow
+from pcie_eq.gui.tdr_window import TdrWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.units import Units
 from pcie_eq.gui.units_window import UnitsWindow
@@ -141,6 +142,8 @@ class PCIeTxEqSimulator(
             )
             for is_pam4 in (False, True)
         )
+        self.nrz_tdr = TdrWindow(self, "NRZ Impedance Profile (TDR)", lambda: self.channel_menu)
+        self.pam4_tdr = TdrWindow(self, "PAM4 Impedance Profile (TDR)", lambda: self.pam4_channel_menu)
         self.units_window = UnitsWindow(self)
         self.undo_history = UndoHistory(self)
         self.init_ui()
@@ -171,8 +174,10 @@ class PCIeTxEqSimulator(
         self.undo_history.record()
         for hint in self.auto_hints:
             hint.schedule_check()
-        for search in (self.nrz_eq_search, self.pam4_eq_search, self.nrz_rates, self.pam4_rates):
-            search.follow_settings()
+        for window in (
+            self.nrz_eq_search, self.pam4_eq_search, self.nrz_rates, self.pam4_rates, self.nrz_tdr, self.pam4_tdr,
+        ):
+            window.follow_settings()
 
     def on_density_eye_toggled(self, checked):
         self.density_eye = checked
@@ -209,6 +214,10 @@ class PCIeTxEqSimulator(
 
     def on_error_bursts(self):
         self.pam4_error_bursts.show_window()
+
+    def on_tdr(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_tdr if on_pam4 else self.nrz_tdr).show_window()
 
     def on_units(self):
         self.units_window.show_window()
