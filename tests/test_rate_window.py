@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from main import PCIeTxEqSimulator
 from pcie_eq import eq_search
@@ -26,6 +26,7 @@ from pcie_eq.lossy_line import build_lossy_line
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening, statistical_config
 from pcie_eq.reference_ctle import ReferenceCtle
 from pcie_eq.statistical_eye import calculate_statistical_eye
+from pcie_eq.touchstone import check_s21
 
 RATES = ["8 GT/s", "16 GT/s", "32 GT/s", "64 GT/s"]
 
@@ -49,7 +50,7 @@ def searched(monkeypatch):
         is_open = config.reference_ctle.data_rate != "64 GT/s"
         opening = SmallestOpening(0.25, 0.5, 1e-15) if is_open else SmallestOpening(0.0, 0.0, 2e-3)
         used = statistical_config(config, "DFE", 16)
-        result = SimpleNamespace(preset=5 if is_open else "Q1", config=used, stage="DFE", phase=16)
+        result = SimpleNamespace(preset=5 if is_open else "Q1", config=used, stage="DFE", phase=16, dfe_taps=None)
         return [SimpleNamespace(result=result, opening=opening)]
 
     monkeypatch.setattr(rate_window, "search_equalization", search)
@@ -448,3 +449,45 @@ def test_failed_search_is_shown(win, monkeypatch):
     _wait(window)
     assert window.summary.text() == "8 GT/s: ValueError: no luck"
     assert window.start_button.isEnabled() and not window.progress.isVisible()
+
+
+@pytest.mark.parametrize("tab, row, rate, frequency", [
+    (0, 2, "16 GT/s", np.arange(1, 1501) * 10e6),  # Ends too early for 32 GT/s.
+    (1, 3, "128 GT/s", np.arange(300, 10001) * 10e6),  # Starts too late for 64 GT/s.
+])
+def test_an_unused_file_that_does_not_fit_is_reported_at_the_end(win, searched, monkeypatch, tab, row, rate, frequency):
+    """A message in the middle would show settings of which only some are in place."""
+    menu = (win.channel_menu, win.pam4_channel_menu)[tab]
+    config = win.pam4_config if tab else win.nrz_config
+    seen = []
+
+    def warning(parent, title, text):
+        seen.append((text, win.syncing_ui, statistical_config(config(), "DFE", 16)))
+
+    monkeypatch.setattr(QMessageBox, "warning", warning)
+    menu.rate_combo.setCurrentText(rate)
+    menu._set_s21(check_s21(frequency, np.exp(-2j * np.pi * frequency * 1e-9)), "line.s2p", "line.s2p")
+    menu.combo.setCurrentText(LOSSY_LINE)
+    window = _open(win, tab)
+    _wait(window)
+    win.undo_history.begin_step()
+    steps, data = len(win.undo_history._undo), menu._s21
+    _click(window, row)
+    [(text, is_halfway, shown)] = seen
+    assert text.startswith(f"line.s2p cannot be used at {RATES[row]}.") and "Undo" in text
+    assert not is_halfway and shown == statistical_config(config(), "DFE", 16) and menu.rate == RATES[row]
+    assert menu._s21 is None and len(win.undo_history._undo) == steps + 1
+    win.action_undo.trigger()
+    assert menu._s21 is data and menu.rate == rate and len(seen) == 1
+
+
+def test_a_reflection_that_is_cut_is_explained(win, searched):
+    menu = win.channel_menu
+    menu.combo.setCurrentText(LINE_REFLECTION)
+    menu.rate_combo.setCurrentText("2.5 GT/s")
+    menu.delay_row["slider"].setValue(64)
+    window = _open(win)
+    _wait(window)
+    tips = [window.table.item(row, 0).toolTip() for row in range(4)]
+    text = "The reflection comes 204.80 UI late. The simulation has only 256 UI, so its end is cut off."
+    assert [text in tip for tip in tips] == [False, False, True, True]

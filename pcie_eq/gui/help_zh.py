@@ -412,10 +412,6 @@ CHINESE_TEXTS = {
     "sequence.": (
         "Height 和 Width 是對無限長的隨機資料計算的。Simulated Eye 和 Errors 則來自一段短序列。"
     ),
-    "This is a simplified model: small differences are not meaningful, and these are not recommended settings "
-    "for real hardware.": (
-        "這是簡化的模型：小差異沒有意義，也不是真實硬體的建議設定。"
-    ),
     "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure. "
     "Click a row to use its preset.": (
         "怎麼用：在主視窗設定 channel，並用 RX Eye/Wave View 選擇要在哪裡量測。點一列就會套用該 Preset。"
@@ -675,6 +671,26 @@ CHINESE_TEXTS = {
     "- Lossless passes the TX waveform through unchanged.": "- Lossless 讓 TX 波形原封不動通過。",
     "- Low-pass + Reflection adds one delayed echo of the low-pass output.": (
         "- Low-pass + Reflection 會加上一個延遲的 low-pass 輸出回波。"
+    ),
+    "- Lossy Line is a uniform line with conductor and dielectric loss, set by its loss in dB.": (
+        "- Lossy Line 是均勻的傳輸線，有 conductor 和 dielectric loss，用 dB 設定損耗。"
+    ),
+    "- Lossy Line + Reflection adds one delayed echo of the line's output.": (
+        "- Lossy Line + Reflection 會加上一個延遲的傳輸線輸出回波。"
+    ),
+    "- S-parameters uses a measured or simulated channel from a .s2p or .s4p file.": (
+        "- S-parameters 使用 .s2p 或 .s4p 檔裡量測或模擬得到的 channel。"
+    ),
+    "Something went wrong, and the program could not finish the last action.": "發生錯誤，程式無法完成剛才的動作。",
+    "The plots and results may not match the settings. Change a setting to calculate them again. "
+    "If this message comes back, save the settings and restart the program.": (
+        "圖和結果可能和設定不符，更改任一個設定就會重新計算。如果這個訊息再次出現，請先儲存設定再重新啟動程式。"
+    ),
+    "The reflection comes {} UI late. The simulation has only {} UI, so it is left out.": (
+        "Reflection 晚了 {} UI 才到達。模擬只有 {} UI，所以沒有算進去。"
+    ),
+    "The reflection comes {} UI late. The simulation has only {} UI, so its end is cut off.": (
+        "Reflection 晚了 {} UI 才到達。模擬只有 {} UI，所以尾端被截掉。"
     ),
     "- Custom Impulse uses an impulse response loaded from a CSV file.": (
         "- Custom Impulse 使用從 CSV 檔載入的 impulse response。"

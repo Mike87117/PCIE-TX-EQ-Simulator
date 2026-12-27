@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PyQt5.QtWidgets import QProgressBar
 
-from pcie_eq.gui.background_job import BackgroundJob
+from pcie_eq.gui.background_job import BackgroundJob, Stopped
 from pcie_eq.gui.statistical_window import FollowingWindow
 
 __all__ = ["KeyedWindow"]
@@ -69,6 +69,12 @@ class KeyedWindow(FollowingWindow):
     def _check_job(self):
         self.progress.setRange(0, self._background.total)
         self.progress.setValue(self._background.done)
+        if self._job.done() and not self._is_outdated and isinstance(self._job.exception(), Stopped):
+            # The window was closed. The result from before still belongs to its inputs.
+            self._poll.stop()
+            self._job = None
+            self._set_status("")
+            return
         super()._check_job()
 
     def _set_status(self, text):
@@ -76,6 +82,8 @@ class KeyedWindow(FollowingWindow):
         self.progress.setVisible(self.is_busy())
 
     def hideEvent(self, event):
-        if self._job is not None and not event.spontaneous():  # Not when the window is only minimized.
-            self._background.is_stopped = True
+        if not event.spontaneous():  # Not when the window is only minimized.
+            self._timer.stop()  # A change that still waits is calculated when the window opens again.
+            if self._job is not None:
+                self._background.is_stopped = True
         super().hideEvent(event)

@@ -114,8 +114,8 @@ def test_nrz_preset_gui_combo_selection_golden_values(
         assert win.control_mode == "preset"
 
         # Check UI slider representation
-        assert win.slider_cm1["slider"].value() == int(exp_cm1 * 1000)
-        assert win.slider_cp1["slider"].value() == int(exp_cp1 * 1000)
+        assert win.slider_cm1["slider"].value() == round(exp_cm1 * 1000)
+        assert win.slider_cp1["slider"].value() == round(exp_cp1 * 1000)
     finally:
         win.close()
 

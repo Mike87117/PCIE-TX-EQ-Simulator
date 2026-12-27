@@ -349,6 +349,24 @@ def test_unsuitable_data_is_refused(frequency, rate, message):
     assert message in str(error.value)
 
 
+_LOG = np.concatenate([[0.0], np.geomspace(1e8, 40e9, 60)])
+
+
+@pytest.mark.parametrize("frequency, point, message", [
+    (_LOG, 0, "only at single frequencies"),
+    (_LOG, 30, "only at single frequencies"),
+    (150e6 + np.arange(400) * 100e6, 5, "only at single frequencies"),
+    (np.arange(401) * 100e6, -1, "No signal passes"),
+    (np.arange(401) * 100e6, 0, "too large"),
+    (np.arange(12) * 1e15, 0, "too large"),
+])
+def test_a_signal_at_one_frequency_is_refused(frequency, point, message):
+    s21 = np.zeros(frequency.size, dtype=complex)
+    s21[point] = 0.5
+    with pytest.raises(ValueError, match=message):
+        s21_to_impulse(check_s21(frequency, s21), RATE, SPB)
+
+
 def test_late_echo_beyond_the_period_is_refused():
     def s21(f):
         return line_s21(f, 5) * (0.75 + 0.2 * np.exp(-2j * np.pi * f * 6e-9))

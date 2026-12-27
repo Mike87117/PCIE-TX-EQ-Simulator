@@ -7,6 +7,7 @@ low-pass alpha stays with each tab's own slider and is passed in when needed.
 
 import math
 import os
+from contextlib import contextmanager
 
 import numpy as np
 from PyQt5.QtCore import pyqtSignal
@@ -54,6 +55,9 @@ _TAIL = 1e-6
 # np.convolve becomes about 50 times slower beyond roughly 10000 points, which freezes the
 # sliders. This limit only matters for alpha below 0.0017; at 0.001 the lost tail is 0.03%.
 _MAX_LOWPASS_LENGTH = 8192
+_MAX_UI = MAX_SAMPLES // SPB
+# A late reflection is only marked as cut if more than this part of it is missing.
+_MAX_CUT = 0.05
 
 
 def _with_reflection(values, strength, delay_samples, zero_index=0):
@@ -304,6 +308,33 @@ class ChannelMenu(QWidget):
         """Return the loss and the reflection delay at the selected data rate."""
         return loss_at_ratio(self.loss_db, self._rate_ratio), self.delay_ui * self._rate_ratio
 
+    def _reflection_limit(self, ratio=None):
+        """
+        Tell what is missing of the reflection of a line at ratio times its symbol rate, or at the selected rate.
+
+        A kept line can have a very late reflection at a higher rate, but the channel has at most MAX_SAMPLES.
+        Return a word and an explanation, or two empty texts.
+        """
+        ratio = self._rate_ratio if ratio is None else ratio
+        if self.model != LINE_REFLECTION or self.strength == 0.0:
+            return "", ""
+        delay = self.delay_ui * ratio
+        size = np.abs(build_lossy_line(self.loss_db, SPB, ratio).impulse_source.values)
+        missing = size[max(0, MAX_SAMPLES - round(delay * SPB)):].sum() / size.sum()
+        if missing > 1.0 - _MAX_CUT:
+            return "left out", (
+                f"The reflection comes {delay:.2f} UI late. The simulation has only {_MAX_UI} UI, so it is left out."
+            )
+        if missing > _MAX_CUT:
+            return "cut", (
+                f"The reflection comes {delay:.2f} UI late. The simulation has only {_MAX_UI} UI, so its end is cut off."
+            )
+        return "", ""
+
+    def explain_reflection_limit(self, symbol_rate):
+        """Return what is missing of the reflection at any symbol rate per second, or "" for nothing."""
+        return self._reflection_limit(symbol_rate / _ALL_RATES[self.line_rate])[1]
+
     def describe_line(self):
         """Return the settings of the line, at the data rate that they belong to."""
         text = f"{self.loss_db:.1f} dB at {self.line_rate}"
@@ -329,15 +360,38 @@ class ChannelMenu(QWidget):
         return build_lossy_line(loss_db, SPB, ratio)
 
     def use_line(self, other, rate):
-        """Use the line of a channel menu, which can be this one, at a data rate of this menu."""
+        """
+        Use the line of a channel menu, which can be this one, at a data rate of this menu.
+
+        Return a message if a loaded file had to be unloaded, or "". The caller shows it when all settings are in place.
+        """
         line_rate = other.line_rate
         is_kept = other.keep_box.isChecked() or _ALL_RATES[line_rate] != self._rates[rate]
-        for (row, _), (source, _) in zip(self._slider_rows(), other._slider_rows()):
-            row["slider"].setValue(source["slider"].value())
-        self.combo.setCurrentText(other.model)
+        message = ""
+        with self._silent():
+            for (row, _), (source, _) in zip(self._slider_rows(), other._slider_rows()):
+                row["slider"].setValue(source["slider"].value())
+            self.combo.setCurrentText(other.model)
+            self.rate_combo.setCurrentText(rate)
         self._set_line_rate(line_rate if is_kept else None)
-        self.rate_combo.setCurrentText(rate)
+        if rate != self._used_rate:
+            try:
+                self._set_s21(self._s21, self._s21_name, self._s21_origin)
+            except ValueError as error:
+                message = self._unload_s21(error)
         self._sync()
+        return message
+
+    @contextmanager
+    def _silent(self):
+        """Change several settings without a signal for each of them. The caller calls _sync() at the end."""
+        widgets = (self.combo, self.rate_combo, *(row["slider"] for row, _ in self._slider_rows()))
+        blocked = [(widget, widget.blockSignals(True)) for widget in widgets]
+        try:
+            yield
+        finally:
+            for widget, was_blocked in blocked:
+                widget.blockSignals(was_blocked)
 
     def _set_line_rate(self, rate):
         """Keep the line of this data rate, or None to use the settings at every rate."""
@@ -355,10 +409,11 @@ class ChannelMenu(QWidget):
 
     def reset(self):
         """Return to the low-pass model and the default reflection and loss settings. A loaded file is kept."""
-        self.combo.setCurrentText(LOWPASS)
-        self.strength_row["slider"].setValue(round(DEFAULT_STRENGTH * 1000))
-        self.delay_row["slider"].setValue(round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI))
-        self.loss_row["slider"].setValue(round(DEFAULT_LOSS_DB * _LOSS_STEPS_PER_DB))
+        with self._silent():
+            self.combo.setCurrentText(LOWPASS)
+            self.strength_row["slider"].setValue(round(DEFAULT_STRENGTH * 1000))
+            self.delay_row["slider"].setValue(round(DEFAULT_DELAY_UI * _DELAY_STEPS_PER_UI))
+            self.loss_row["slider"].setValue(round(DEFAULT_LOSS_DB * _LOSS_STEPS_PER_DB))
         self._set_line_rate(None)
         self._sync()
 
@@ -383,7 +438,8 @@ class ChannelMenu(QWidget):
             return f"{alpha:.3f}, {self.strength:+.3f} @ {self.delay_ui:.2f} UI"
         if self.model == LINE_REFLECTION:
             loss, delay = self._line_now()
-            return f"{loss:.1f} dB, {self.strength:+.3f} @ {delay:.2f} UI"
+            limit = self._reflection_limit()[0]
+            return f"{loss:.1f} dB, {self.strength:+.3f} @ {delay:.2f} UI" + (f" ({limit})" if limit else "")
         if self.model == LOSSY_LINE:
             return f"Line, {self._line_now()[0]:.1f} dB"
         if self.model == CUSTOM and self._custom_channel is not None:
@@ -408,6 +464,8 @@ class ChannelMenu(QWidget):
         if self.model == LOSSY_LINE:
             return f"{LOSSY_LINE}, {line}"
         if self.model == LINE_REFLECTION:
+            limit = self._reflection_limit()[0]
+            reflection += f" ({limit}, because the simulation has only {_MAX_UI} UI)" if limit else ""
             return f"{LINE_REFLECTION}, {line}, {reflection}"
         if self.model in (CUSTOM, TOUCHSTONE):
             if self.channel_config(alpha) is None:
@@ -503,14 +561,9 @@ class ChannelMenu(QWidget):
         except ValueError as error:
             if self.model != TOUCHSTONE:
                 # A file that is not in use must not block the data rate, which also sets the reference CTLE.
-                name = self._s21_name
-                self._set_s21(None, "", "")
+                message = self._unload_s21(error)
                 self._on_changed()
-                QMessageBox.warning(
-                    self, "S-parameters",
-                    f"{name} cannot be used at {self.rate}. It is not in use now, so it was unloaded.\n"
-                    f"Edit > Undo brings it back.\n\n{error}"
-                )
+                QMessageBox.warning(self, "S-parameters", message)
                 return
             wanted = self.rate
             if self._s21.port_pairs is not None:
@@ -520,6 +573,15 @@ class ChannelMenu(QWidget):
             QMessageBox.warning(self, "S-parameters", f"{self._s21_name} cannot be used at {wanted}.\n\n{error}")
             return
         self._on_changed()
+
+    def _unload_s21(self, error):
+        """Remove a file that is not in use and does not fit the data rate. Return the message about it."""
+        name = self._s21_name
+        self._set_s21(None, "", "")
+        return (
+            f"{name} cannot be used at {self.rate}. It is not in use now, so it was unloaded.\n"
+            f"Edit > Undo brings it back.\n\n{error}"
+        )
 
     @staticmethod
     def _select_silently(combo, text):
@@ -543,9 +605,10 @@ class ChannelMenu(QWidget):
         self._select_silently(self.rate_combo, rate)
         self._set_line_rate(line_rate)
         self._set_s21(*s21)
-        for (row, _), value in zip(self._slider_rows(), values):
-            row["slider"].setValue(value)
-        self.combo.setCurrentText(model)
+        with self._silent():
+            for (row, _), value in zip(self._slider_rows(), values):
+                row["slider"].setValue(value)
+            self.combo.setCurrentText(model)
         self._sync()
 
     def settings(self):
@@ -595,10 +658,11 @@ class ChannelMenu(QWidget):
             self._set_s21(None, "", "")
         else:
             self._set_s21(stored_s21(stored), stored["file_name"], f"{stored['file_name']} (from a settings file)")
-        self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
-        self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
-        self.loss_row["slider"].setValue(round(settings["line_loss_db"] * _LOSS_STEPS_PER_DB))
-        self.combo.setCurrentText(settings["model"])
+        with self._silent():
+            self.strength_row["slider"].setValue(round(settings["reflection"] * 1000))
+            self.delay_row["slider"].setValue(round(settings["reflection_delay_ui"] * _DELAY_STEPS_PER_UI))
+            self.loss_row["slider"].setValue(round(settings["line_loss_db"] * _LOSS_STEPS_PER_DB))
+            self.combo.setCurrentText(settings["model"])
         self._sync()
 
     def _choose_csv(self):
@@ -620,12 +684,14 @@ class ChannelMenu(QWidget):
         self.strength_row["edit"].show_value(f"{self.strength:.3f}")
         self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
         self.loss_row["edit"].show_value(f"{self.loss_db:.1f}")
-        text = ""
+        text = tip = ""
         if self._line_rate is not None:
             loss, delay = self._line_now()
+            limit, tip = self._reflection_limit()
             now = f"{loss:.1f} dB" + (f", {delay:.2f} UI" if self.model == LINE_REFLECTION else "")
-            text = f"Set at {self._line_rate}. At {self.rate}: {now}"
+            text = f"Set at {self._line_rate}. At {self.rate}: {now}" + (f" ({limit})" if limit else "")
         self.keep_label.setText(text)
+        set_tip(self.keep_label, tip)
         self.reflection_rows.setVisible(self.model in (REFLECTION, LINE_REFLECTION))
         self.line_row.setVisible(self.line_loss_db is not None)
         self.custom_row.setVisible(self.model == CUSTOM)

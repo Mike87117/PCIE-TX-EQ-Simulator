@@ -321,6 +321,8 @@ class RateWindow(QDialog):
                 else:
                     tip += f"\nThe {tab} tab can have a noise of at most {MAX_NOISE_RMS:g}, so this row cannot be used there."
                 color = BEST_COLOR if is_open else CLOSED_COLOR
+            limit = self._channel_menus()[self._is_pam4].explain_reflection_limit(case.symbol_rate)
+            tip = "\n".join(filter(None, (tip, limit)))
             for column in range(len(HEADERS)):
                 item = make_item(texts[column] if column < len(texts) else "", is_best=False)
                 if column == len(HEADERS) - 1 and color is not None:

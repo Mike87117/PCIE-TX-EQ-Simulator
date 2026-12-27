@@ -138,16 +138,16 @@ def build_pam4_tab(owner):
 
     # Sliders & Validators
     owner.pam4_slider_cm2 = owner.make_slider(
-        "C-2", 0, 250, int(owner.pam4_cm2_current * 1000)
+        "C-2", 0, 250, round(owner.pam4_cm2_current * 1000)
     )
     owner.pam4_slider_cm1 = owner.make_slider(
-        "C-1", -300, 0, int(owner.pam4_cm1_current * 1000)
+        "C-1", -300, 0, round(owner.pam4_cm1_current * 1000)
     )
     owner.pam4_slider_cp1 = owner.make_slider(
-        "C+1", -250, 0, int(owner.pam4_cp1_current * 1000)
+        "C+1", -250, 0, round(owner.pam4_cp1_current * 1000)
     )
     owner.pam4_slider_alpha = owner.make_slider(
-        "Low-pass Alpha", 1, 300, int(owner.pam4_alpha_current * 1000)
+        "Low-pass Alpha", 1, 300, round(owner.pam4_alpha_current * 1000)
     )
 
     for row, effect in (
@@ -175,14 +175,14 @@ def build_pam4_tab(owner):
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     tx_layout.addWidget(owner.pam4_channel_menu)
 
-    owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.pam4_noise_rms_current * 1000))
+    owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.pam4_noise_rms_current * 1000))
     owner.pam4_slider_noise["edit"].set_range(0.0, 0.2, 4)
     set_tip(
         owner.pam4_slider_noise["slider"],
         "Random noise at the receiver input, before CTLE. The full transmitter level is 1,\n"
         "and each PAM4 eye has at most one third of the NRZ eye height."
     )
-    owner.pam4_slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.pam4_jitter_rms_current * 1000))
+    owner.pam4_slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, round(owner.pam4_jitter_rms_current * 1000))
     owner.pam4_slider_jitter["edit"].set_range(0.0, 0.1, 4)
     set_tip(
         owner.pam4_slider_jitter["slider"],
@@ -242,11 +242,11 @@ def build_pam4_tab(owner):
         rx_button_layout.addWidget(btn)
     rx_layout.addLayout(rx_button_layout)
 
-    owner.pam4_slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.pam4_ctle_boost_current * 1000))
+    owner.pam4_slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, round(owner.pam4_ctle_boost_current * 1000))
     owner.pam4_slider_ctle["edit"].set_range(0.0, 1.0, 3)
     set_tip(owner.pam4_slider_ctle["slider"], CTLE_BOOST_TIP)
     owner.pam4_slider_dfe = [
-        owner.make_slider(f"DFE Tap {k}", -500, 500, int(tap * 1000))
+        owner.make_slider(f"DFE Tap {k}", -500, 500, round(tap * 1000))
         for k, tap in enumerate(owner.pam4_dfe_taps_current, start=1)
     ]
     for index, row in enumerate(owner.pam4_slider_dfe, start=1):

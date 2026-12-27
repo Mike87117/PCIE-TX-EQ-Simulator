@@ -6,7 +6,10 @@ import time
 import traceback
 
 from PyQt5 import sip
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QMessageBox
+
+from pcie_eq.gui.help_language import translate
 
 __all__ = ["ErrorReporter"]
 
@@ -52,10 +55,11 @@ class ErrorReporter:
             return
         # Behind an open modal dialog, nobody could close the message.
         self._box = box = QMessageBox(
-            QMessageBox.Critical, "Unexpected Error", TEXT, QMessageBox.Close,
+            QMessageBox.Critical, "Unexpected Error", translate(TEXT), QMessageBox.Close,
             QApplication.activeModalWidget() or self._window,
         )
-        box.setInformativeText(f"{ADVICE}\n\n{traceback.format_exception_only(kind, error)[-1].strip()}")
+        box.setAttribute(Qt.WA_DeleteOnClose)  # Its parent would otherwise keep every closed message.
+        box.setInformativeText(f"{translate(ADVICE)}\n\n{traceback.format_exception_only(kind, error)[-1].strip()}")
         box.setDetailedText("".join(traceback.format_exception(kind, error, trace)))
         box.open()  # Unlike exec_(), this does not hold up the code that called the failed handler.
 

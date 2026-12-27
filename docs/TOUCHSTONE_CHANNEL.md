@@ -59,6 +59,7 @@ The data rate is chosen next to the channel model. It also selects the [PCIe ref
 | Start above 0.05 times the symbol rate | The behavior at low frequencies would be a guess. |
 | End below 0.75 times the symbol rate | Too little of the signal is covered. |
 | Frequency step too large | The response would overlap itself. An echo that is later than one full period (1 / step) cannot be detected. |
+| Signal only at single frequencies, or only above those that the data rate uses | The response cannot be calculated. |
 | Response longer than 256 UI with more than 15% lost | The simulation keeps 8192 samples. |
 
 ## Accuracy

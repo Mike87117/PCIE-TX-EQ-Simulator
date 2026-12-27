@@ -182,6 +182,26 @@ def test_auto_adc_uses_the_target_error_rate_of_the_tab(tab, monkeypatch):
         assert calls.pop()[1:] == (stage, 1e-12 if tab.nrz else 1e-6) and not calls
 
 
+def test_the_cursor_shows_that_auto_is_calculating(tab, monkeypatch):
+    shapes = []
+
+    def auto_ctle(config, stage, target):
+        shapes.append(QApplication.overrideCursor().shape())
+        if len(shapes) == 2:
+            raise ValueError("broken")
+        return config
+
+    for module in (nrz_controller, pam4_controller):
+        monkeypatch.setattr(module, "auto_ctle", auto_ctle)
+    tab.ctle.combo.setCurrentIndex(1)
+    start = tab.win.on_auto_ctle if tab.nrz else tab.win.on_pam4_auto_ctle
+    start()
+    assert shapes == [Qt.WaitCursor] and QApplication.overrideCursor() is None
+    with pytest.raises(ValueError):
+        start()
+    assert len(shapes) == 2 and QApplication.overrideCursor() is None
+
+
 def test_reset_returns_to_the_simplified_ctle(tab):
     tab.ctle.combo.setCurrentIndex(REFERENCE)
     tab.ctle.adc_row["slider"].setValue(-9)

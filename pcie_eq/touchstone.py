@@ -327,6 +327,8 @@ def s21_to_impulse(data, symbol_rate_hz, spb=32):
     step, spectrum = _uniform_spectrum(frequency, s21)
     grid = np.arange(spectrum.size) * step
     spectrum = spectrum * _band_limit(grid / symbol_rate_hz, min(stop / symbol_rate_hz, spb / 2))
+    if not np.any(spectrum):
+        raise ValueError("No signal passes at the frequencies that this data rate uses.")
     keep = int(np.flatnonzero(spectrum)[-1]) + 1
     spectrum, grid = spectrum[:keep], grid[:keep]
 
@@ -371,15 +373,17 @@ def _uniform_spectrum(frequency, s21):
     step = float(np.median(steps))
     turns = np.angle(s21[1:] * np.conj(s21[:-1]))
     weights = np.abs(s21[1:] * s21[:-1])
-    if np.all(np.abs(steps - step) < 0.01 * step):
+    is_uniform = bool(np.all(np.abs(steps - step) < 0.01 * step))
+    multiples = frequency[0] / step
+    on_grid = is_uniform and abs(multiples - round(multiples)) < 0.01 and round(multiples) <= 1
+    if not on_grid and not np.any(weights):
+        raise ValueError("The signal passes only at single frequencies, so the response between them is unknown.")
+    if is_uniform:
         # The average step is less sensitive to rounded frequencies.
         step = float((frequency[-1] - frequency[0]) / steps.size)
         delay = -np.angle(np.sum(s21[1:] * np.conj(s21[:-1]))) / (2 * np.pi * step)
-        multiples = frequency[0] / step
-        on_grid = abs(multiples - round(multiples)) < 0.01 and round(multiples) <= 1
     else:
         delay = -np.sum(weights * turns) / (2 * np.pi * np.sum(weights * steps))
-        on_grid = False
     if not on_grid and np.average(np.abs(turns), weights=weights) > 2.0:
         raise ValueError(f"The frequency step of {steps.max() / 1e6:.4g} MHz is too large for this channel's delay.")
 

@@ -160,13 +160,13 @@ def build_nrz_tab(owner):
     make_compact(rx_layout)
 
     owner.slider_cm1 = owner.make_slider(
-        "C-1", int(NRZ_LOWEST_CM1 * 1000), 0, int(owner.cm1_current * 1000)
+        "C-1", round(NRZ_LOWEST_CM1 * 1000), 0, round(owner.cm1_current * 1000)
     )
     owner.slider_cp1 = owner.make_slider(
-        "C+1", -300, 0, int(owner.cp1_current * 1000)
+        "C+1", -300, 0, round(owner.cp1_current * 1000)
     )
     owner.slider_alpha = owner.make_slider(
-        "Low-pass Alpha", 1, 300, int(owner.channel_alpha_current * 1000)
+        "Low-pass Alpha", 1, 300, round(owner.channel_alpha_current * 1000)
     )
 
     for row, effect in (
@@ -205,14 +205,14 @@ def build_nrz_tab(owner):
     owner.channel_menu.released.connect(owner.on_slider_released)
     tx_layout.addWidget(owner.channel_menu)
 
-    owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, int(owner.noise_rms_current * 1000))
+    owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.noise_rms_current * 1000))
     owner.slider_noise["edit"].set_range(0.0, 0.2, 4)
     set_tip(
         owner.slider_noise["slider"],
         "Random noise at the receiver input, before CTLE. The full transmitter level is 1.\n"
         "CTLE amplifies this noise too."
     )
-    owner.slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, int(owner.jitter_rms_current * 1000))
+    owner.slider_jitter = owner.make_slider("Jitter (UI RMS)", 0, 100, round(owner.jitter_rms_current * 1000))
     owner.slider_jitter["edit"].set_range(0.0, 0.1, 4)
     set_tip(
         owner.slider_jitter["slider"],
@@ -298,10 +298,10 @@ def build_nrz_tab(owner):
     )
     owner.btn_auto_phase.clicked.connect(owner.on_auto_phase)
     owner.slider_phase["layout"].addWidget(owner.btn_auto_phase)
-    owner.slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, int(owner.ctle_boost_current * 1000))
-    owner.slider_dfe1 = owner.make_slider("DFE Tap 1", -500, 500, int(owner.dfe_tap1_current * 1000))
-    owner.slider_dfe2 = owner.make_slider("DFE Tap 2", -500, 500, int(owner.dfe_tap2_current * 1000))
-    owner.slider_dfe3 = owner.make_slider("DFE Tap 3", -500, 500, int(owner.dfe_tap3_current * 1000))
+    owner.slider_ctle = owner.make_slider("CTLE Boost", 0, 1000, round(owner.ctle_boost_current * 1000))
+    owner.slider_dfe1 = owner.make_slider("DFE Tap 1", -500, 500, round(owner.dfe_tap1_current * 1000))
+    owner.slider_dfe2 = owner.make_slider("DFE Tap 2", -500, 500, round(owner.dfe_tap2_current * 1000))
+    owner.slider_dfe3 = owner.make_slider("DFE Tap 3", -500, 500, round(owner.dfe_tap3_current * 1000))
 
     owner.slider_phase["edit"].set_range(0.0, (sampling_phase_count(SPB) - 1) / SPB, 3)
     owner.slider_ctle["edit"].set_range(0.0, 1.0, 3)
