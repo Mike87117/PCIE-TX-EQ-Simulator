@@ -131,7 +131,7 @@ class DfePlot:
             line.setValue(value)
         self.separator.setValue(end)
 
-        ymax = _scale(max(np.max(np.abs(values)) for values in (wave, before[every], after[every])))
+        ymax = _scale(max(np.max(np.abs(values), initial=0.0) for values in (wave, before[every], after[every])))
         numbers = np.argmin(np.abs(np.subtract.outer(decided[index], levels)), axis=1)
         for position, item in enumerate(self.decided):
             item.setVisible(position < len(index))

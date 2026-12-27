@@ -520,3 +520,51 @@ def test_reset_keeps_the_s2p_for_later(tab, s2p_file):
     assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
     tab.menu.combo.setCurrentText(TOUCHSTONE)
     np.testing.assert_array_equal(tab.wave(tab.ch), wave)
+
+
+# ---------- Reflection that is later than the simulation is long ----------
+
+@pytest.mark.parametrize("delay, last, limit", [
+    (3, "128 GT/s", ""), (8, "128 GT/s", "cut"), (16, "64 GT/s", "cut"), (16, "128 GT/s", "left out"),
+])
+def test_a_missing_part_of_the_reflection_is_shown(win, delay, last, limit):
+    nrz, menu = win.channel_menu, win.pam4_channel_menu
+    nrz.combo.setCurrentText(LINE_REFLECTION)
+    nrz.rate_combo.setCurrentText("2.5 GT/s")
+    nrz.delay_row["slider"].setValue(4 * delay)
+    assert "(" not in nrz.describe(0.08)
+    menu.use_line(nrz, last)
+    win.pam4_full_refresh()
+    ratio = {"64 GT/s": 12.8, "128 GT/s": 25.6}[last]
+    ending = f"{delay * ratio:.2f} UI" + (f" ({limit})" if limit else "")
+    assert menu.keep_label.text().endswith(ending) and win.pam4_status_items[0, 2][1].text().endswith(ending)
+    assert bool(limit) == ("The simulation has only 256 UI" in menu.keep_label.toolTip())
+    assert bool(limit) == ("because the simulation has only 256 UI" in menu.full_description(0.08))
+    # The words fit the channel that is simulated.
+    with_echo = np.array(menu.channel_config(0.08).impulse_source.values)
+    line = np.array(build_lossy_line(15.0, SPB, ratio).impulse_source.values)
+    echo = with_echo.sum() - line[:8192].sum()
+    assert (abs(echo) < 1e-9) == (limit == "left out") and (echo > 0.95 * 0.2 * line.sum()) == (limit == "")
+    menu.strength_row["slider"].setValue(0)
+    assert "(" not in menu.keep_label.text() and menu.keep_label.toolTip() == ""
+
+
+# ---------- Several settings at once ----------
+
+def test_settings_that_change_together_update_the_menu_once(win, monkeypatch):
+    menu = win.channel_menu
+    menu.combo.setCurrentText(LINE_REFLECTION)
+    menu.loss_row["slider"].setValue(40)
+    changed, synced, sync = [], [], menu._sync
+    menu.changed.connect(lambda: changed.append(1))
+    monkeypatch.setattr(menu, "_sync", lambda: (synced.append(1), sync()))
+    state, settings = menu.state(), menu.settings()
+    for change in (
+        menu.reset, lambda: menu.restore_state(state), menu.reset, lambda: menu.restore(settings),
+        lambda: menu.use_line(win.pam4_channel_menu, "32 GT/s"),
+    ):
+        synced.clear()
+        change()
+        assert len(synced) == 1 and not changed
+    menu.combo.setCurrentText(LOSSLESS)  # The signals work again.
+    assert changed

@@ -76,7 +76,9 @@ loss.
 **Keep Line** keeps the line when the data rate changes. The loss setting then belongs to the data rate at which Keep Line
 was switched on. At `r` times this symbol rate, `x` in the formula above is `r` times as large, so the loss at the new
 Nyquist frequency is `loss * (0.5 * sqrt(r) + 0.5 * r)`: 15 dB at 16 GT/s are 25.6 dB at 32 GT/s. The dielectric then has a
-larger share. A reflection keeps its time, so its delay in UI is `r` times as large.
+larger share. A reflection keeps its time, so its delay in UI is `r` times as large. The simulation has only 256 UI, so a
+late reflection can lose its end or be left out at a much higher rate. The text next to Keep Line then says `(cut)` or
+`(left out)`, and so do the CH value, the report, and the tooltip of the row in Compare Data Rates.
 
 **View > Compare Data Rates** finds the best preset and the best Adc of the reference CTLE for the line of the current tab
 at 8, 16, 32 and 64 GT/s, and shows whether the eye is open. It works with and without Keep Line, and needs about half a

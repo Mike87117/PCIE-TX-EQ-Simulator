@@ -56,16 +56,16 @@ class Pam4ControllerMixin:
 
     def pam4_sync_ui_from_state(self, update_edits=True):
         self.set_slider_value_silent(
-            self.pam4_slider_cm2["slider"], int(self.pam4_cm2_current * 1000)
+            self.pam4_slider_cm2["slider"], round(self.pam4_cm2_current * 1000)
         )
         self.set_slider_value_silent(
-            self.pam4_slider_cm1["slider"], int(self.pam4_cm1_current * 1000)
+            self.pam4_slider_cm1["slider"], round(self.pam4_cm1_current * 1000)
         )
         self.set_slider_value_silent(
-            self.pam4_slider_cp1["slider"], int(self.pam4_cp1_current * 1000)
+            self.pam4_slider_cp1["slider"], round(self.pam4_cp1_current * 1000)
         )
         self.set_slider_value_silent(
-            self.pam4_slider_alpha["slider"], int(self.pam4_alpha_current * 1000)
+            self.pam4_slider_alpha["slider"], round(self.pam4_alpha_current * 1000)
         )
         self.set_slider_value_silent(
             self.pam4_slider_noise["slider"], round(self.pam4_noise_rms_current * 1000)
@@ -154,9 +154,9 @@ class Pam4ControllerMixin:
             if not active:
                 return
             self.set_gen6_custom_preset()
-            cm2 = self.pam4_slider_cm2["slider"].value() / 1000
-            cm1 = self.pam4_slider_cm1["slider"].value() / 1000
-            cp1 = self.pam4_slider_cp1["slider"].value() / 1000
+            cm2 = self.slider_value(self.pam4_slider_cm2, self.pam4_cm2_current)
+            cm1 = self.slider_value(self.pam4_slider_cm1, self.pam4_cm1_current)
+            cp1 = self.slider_value(self.pam4_slider_cp1, self.pam4_cp1_current)
             self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current = (
                 constrain_gen6_taps(cm2, cm1, cp1)
             )
@@ -176,12 +176,8 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            # Keep the exact value of the slider that did not move, as for the receiver.
-            values = self.pam4_noise_rms_current, self.pam4_jitter_rms_current
-            self.pam4_noise_rms_current, self.pam4_jitter_rms_current = (
-                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
-                for row, value in zip((self.pam4_slider_noise, self.pam4_slider_jitter), values)
-            )
+            self.pam4_noise_rms_current = self.slider_value(self.pam4_slider_noise, self.pam4_noise_rms_current)
+            self.pam4_jitter_rms_current = self.slider_value(self.pam4_slider_jitter, self.pam4_jitter_rms_current)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -237,10 +233,8 @@ class Pam4ControllerMixin:
             if not active:
                 return
             before = [self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current]
-            # Keep the exact value of the sliders that did not move. They only show three decimals.
-            self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current = (
-                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
-                for row, value in zip([self.pam4_slider_ctle, *self.pam4_slider_dfe], before)
+            self.pam4_ctle_boost_current, *self.pam4_dfe_taps_current = map(
+                self.slider_value, [self.pam4_slider_ctle, *self.pam4_slider_dfe], before
             )
             # Only the first three taps have a slider.
             self.pam4_dfe_taps_current += before[4:]
@@ -326,7 +320,8 @@ class Pam4ControllerMixin:
             if not active:
                 return
             stage = "DFE" if self.pam4_rx_stage() == "DFE" else "CTLE"
-            tuned = auto_ctle(self.pam4_config(), stage, DEFAULT_TARGET["PAM4"])
+            with self.wait_cursor():
+                tuned = auto_ctle(self.pam4_config(), stage, DEFAULT_TARGET["PAM4"])
             self.pam4_ctle_menu.set_adc(tuned.reference_ctle.adc_db)
             if stage == "DFE":
                 self.pam4_dfe_taps_current = tuned.dfe_taps
@@ -467,12 +462,14 @@ class Pam4ControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.pam4_channel_menu.use_line(line, rate)
+            message = self.pam4_channel_menu.use_line(line, rate)
             self.pam4_ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
             self.pam4_noise_rms_current = result.config.noise_rms
             self.pam4_jitter_rms_current = result.config.jitter_rms
         self.apply_found_pam4_eq(result)
         self.tabs.setCurrentWidget(self.pam4_tab)
+        if message:
+            QMessageBox.warning(self, "S-parameters", message)
 
     def apply_compared_pam4_preset(self, result, with_ctle=False):
         """Use a compared preset together with the DFE taps it was measured with."""

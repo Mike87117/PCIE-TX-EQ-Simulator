@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
@@ -126,7 +127,8 @@ def test_auto_ctle_finds_the_best_setting_for_every_value(monkeypatch, config, s
     single = [
         calculate_sweep(replace(sweep, configs=configs), stage, is_automatic, targets) for configs in zip(*choices)
     ]
-    assert reports == [(step, 2 * len(single)) for step in range(2 * len(single))]
+    total = 2 * (len(single) + len(targets))
+    assert reports == [(step, total) for step in range(total)]
     names = [item.ctle_gain if reference is None else item.reference_ctle.adc_db for item in choices[0]]
     for target in targets:
         for index, point in enumerate(points[target]):
@@ -446,6 +448,64 @@ def test_closing_stops_and_reopening_calculates_only_if_needed(win, calls):
     assert window._background.is_stopped
     _open(win)
     assert "Current value: 0.100" in window.summary.text() and window.status.text() == ""
+
+
+def test_closing_during_a_calculation_keeps_the_last_result(win, monkeypatch):
+    """The stopped calculation is no error, and the curve of the last settings is still valid."""
+    started = []
+
+    def calculate(sweep, stage, is_automatic, targets, report, is_auto_ctle):
+        started.append(sweep)
+        for step in range(100 if len(started) == 2 else 1):
+            report(step, 100)
+            time.sleep(0.02)
+        return {target: _fake_openings(sweep) for target in targets}
+
+    monkeypatch.setattr(sweep_window, "calculate_sweep", calculate)
+    window = _open(win)
+    result = window.result
+    win.slider_jitter["slider"].setValue(30)
+    window.update_now()
+    end = time.monotonic() + 10
+    while len(started) < 2 and time.monotonic() < end:
+        QApplication.processEvents()
+    window.close()
+    _wait(window)
+    assert window.result is result and window.status.text() == "" and window.lines[0].isVisible()
+    # The settings from before need no new calculation.
+    win.slider_jitter["slider"].setValue(0)
+    _open(win)
+    assert len(started) == 2 and window.result is result
+    # A change that still waits does not start behind a closed window.
+    win.slider_jitter["slider"].setValue(40)
+    assert window.is_busy()
+    window.close()
+    assert not window.is_busy()
+    QTest.qWait(2 * window._timer.interval())
+    assert len(started) == 2
+    _open(win)
+    assert len(started) == 3 and window.result is not result
+
+
+def test_reopening_before_the_old_calculation_has_stopped(win, monkeypatch):
+    started = []
+
+    def calculate(sweep, stage, is_automatic, targets, report, is_auto_ctle):
+        started.append(sweep)
+        report(0, 2)
+        time.sleep(0.2 if len(started) == 1 else 0.0)
+        report(1, 2)
+        return {target: _fake_openings(sweep) for target in targets}
+
+    monkeypatch.setattr(sweep_window, "calculate_sweep", calculate)
+    win.action_parameter_sweep.trigger()
+    window = win.nrz_sweep
+    end = time.monotonic() + 10
+    while not started and time.monotonic() < end:
+        time.sleep(0.002)
+    window.close()
+    _open(win)
+    assert len(started) == 2 and window.status.text() == "" and window.lines[0].isVisible()
 
 
 def test_error_is_shown(win, monkeypatch):

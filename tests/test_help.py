@@ -8,12 +8,12 @@ import pytest
 from PyQt5.QtCore import QLocale, Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import (
-    QAbstractButton, QAction, QApplication, QComboBox, QDialog, QLabel, QMenuBar, QSlider, QTabBar,
+    QAbstractButton, QAction, QApplication, QComboBox, QDialog, QLabel, QMenuBar, QMessageBox, QSlider, QTabBar,
     QTableWidget, QTableWidgetItem,
 )
 
 import main
-from pcie_eq.gui import help_language
+from pcie_eq.gui import help_language, help_zh
 from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, explanation_label, language, link_label, load_language, save_language,
     set_language, set_tip, translate,
@@ -57,6 +57,23 @@ def test_placeholders_of_the_translations_match():
         assert CHINESE_CHARACTER.search(chinese), english
         count = english.count("{}")
         assert chinese.format(*["#"] * count).count("#") == count, english
+
+
+def test_no_text_is_translated_twice():
+    """Python keeps only the last one, so a change of the first would have no effect."""
+    tree = ast.parse(pathlib.Path(help_zh.__file__).read_text(encoding="utf-8"))
+    for table in (node for node in ast.walk(tree) if isinstance(node, ast.Dict)):
+        keys = [ast.literal_eval(key) for key in table.keys]
+        assert len(keys) == len(set(keys))
+
+
+def test_details_name_every_channel_model(win, monkeypatch):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "exec_", lambda box: shown.append(box.informativeText()))
+    combo = win.channel_menu.combo
+    models = [combo.itemText(index).split(" (")[0] for index in range(combo.count())]
+    win.on_toggle_nrz_detail()
+    assert len(models) == 7 and all(f"- {model} " in shown[0] for model in models)
 
 
 def test_every_text_in_the_code_has_a_translation():

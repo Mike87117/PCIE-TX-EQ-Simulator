@@ -335,6 +335,8 @@ def test_a_line_of_the_other_tab_can_be_saved(make_window, tmp_path):
     assert not nrz.keep_box.isChecked() and nrz.channel_config(0.1) == pam4.channel_config(0.1)
     pam4.use_line(nrz, "128 GT/s")
     assert pam4.line_rate == "32 GT/s"
+    source.full_refresh()
+    source.pam4_full_refresh()
     source.save_settings(path)
     target.load_settings(path)
     _assert_same(_shown(source), _shown(target))

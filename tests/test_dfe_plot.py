@@ -172,3 +172,10 @@ def test_scale_follows_the_signal_in_a_few_sizes():
     for largest in np.geomspace(0.001, 5, 200):
         assert 1.24 * largest < _scale(largest) < 2.1 * largest
     assert len({round(_scale(value), 6) for value in np.linspace(0.5, 1.0, 50)}) <= 4
+
+
+def test_a_result_that_ends_in_the_warm_up_can_be_drawn(tab):
+    result = tab.result()
+    count = len(result.dfe_corrected_samples)
+    tab.plot.draw(result, tab.sent, SPB, tab.phase(result), count, None, tab.levels)
+    assert tab.plot.is_visible() and _data(tab.plot.all_after)[0].size == 0

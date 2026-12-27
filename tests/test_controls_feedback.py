@@ -235,3 +235,31 @@ def test_controls_use_the_full_height_and_the_eye_is_the_largest_plot(qapp, tab,
     assert tab.page.findChild(QScrollArea).height() >= tab.page.height() - 40
     wave, eye = tab.plots
     assert eye.height() > 1.3 * wave.height()
+
+
+@pytest.mark.parametrize("prefix, exact, moved", [
+    ("", {"cm1": -0.1658, "cp1": -0.2494}, "cp1"), ("", {"cm1": -0.0527, "cp1": -0.2494}, "cm1"),
+    ("pam4_", {"cm2": 0.0416, "cm1": -0.2083, "cp1": -0.0417}, "cp1"),
+    ("pam4_", {"cm2": 0.0416, "cm1": -0.2083, "cp1": -0.0417}, "cm2"),
+])
+def test_moving_a_tx_tap_keeps_the_exact_other_taps(win, prefix, exact, moved):
+    rows = {name: getattr(win, f"{prefix}slider_{name}") for name in exact}
+    for name, value in exact.items():
+        rows[name]["edit"].setText(f"{value:.4f}")
+        rows[name]["edit"].committed.emit()
+    assert {name: row["slider"].value() for name, row in rows.items()} == {
+        name: round(1000 * value) for name, value in exact.items()
+    }
+    position = 30 if moved == "cm2" else -30
+    rows[moved]["slider"].setValue(position)
+    for name, row in rows.items():
+        expected = position / 1000 if name == moved else exact[name]
+        assert getattr(win, f"{prefix}{name}_current") == pytest.approx(expected, abs=1e-12)
+        assert float(row["edit"].text()) == pytest.approx(expected, abs=1e-12)
+
+
+def test_moving_a_tap_away_from_a_preset_keeps_its_other_tap(win):
+    win.preset_combo.setCurrentText("Preset 7")
+    preset = win.cm1_current
+    win.slider_cp1["slider"].setValue(-200)
+    assert win.cm1_current == preset and win.current_preset == "Custom"

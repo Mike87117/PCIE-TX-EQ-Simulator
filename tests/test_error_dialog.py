@@ -5,12 +5,12 @@ import threading
 
 import pytest
 from PyQt5 import sip
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import QEvent, QTimer
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDialog, QMainWindow, QMessageBox, QPushButton
 
 import main
-from pcie_eq.gui import error_dialog
+from pcie_eq.gui import error_dialog, help_language
 from pcie_eq.gui.error_dialog import ErrorReporter
 
 
@@ -111,6 +111,23 @@ def test_repeating_error_does_not_come_back_until_it_pauses(reporter, clock):
     clock[0] += error_dialog.QUIET_SECONDS
     _report(_fail, ValueError("again"))
     assert "again" in _boxes()[0].informativeText()
+
+
+def test_closed_messages_are_deleted(window, reporter, clock):
+    for number in range(3):
+        clock[0] += error_dialog.QUIET_SECONDS
+        _report(_fail, ValueError(f"number {number}"))
+        _close_box()
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert not window.findChildren(QMessageBox) and not reporter._is_open()
+
+
+def test_message_follows_the_language(reporter):
+    help_language.set_language(help_language.CHINESE)
+    _report(_fail, ValueError("bad value"))
+    [box] = _boxes()
+    assert "發生錯誤" in box.text() and "重新啟動" in box.informativeText()
+    assert "ValueError: bad value" in box.informativeText()
 
 
 def test_failing_timer_leaves_the_program_usable(window, printed, reporter):

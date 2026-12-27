@@ -5,7 +5,7 @@ Provides common UI widget creation and silent synchronization helper methods.
 """
 
 from contextlib import contextmanager
-from PyQt5.QtWidgets import QHBoxLayout, QLabel, QSlider
+from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLabel, QSlider
 from PyQt5.QtCore import Qt
 
 from pcie_eq.gui.help_language import link_label
@@ -44,6 +44,24 @@ class WindowUiHelpersMixin:
             "slider": slider,
             "edit": value_edit
         }
+
+    def slider_value(self, row, value):
+        """
+        Return the exact value if its slider did not move, or else the value of the slider.
+
+        A slider has only three decimals, so the others would lose their fourth one when one of them moves.
+        """
+        position = row["slider"].value()
+        return value if position == round(value * 1000) else position / 1000
+
+    @contextmanager
+    def wait_cursor(self):
+        """Show that the window does not react during a calculation of a second or more."""
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            yield
+        finally:
+            QApplication.restoreOverrideCursor()
 
     @contextmanager
     def ui_sync(self):

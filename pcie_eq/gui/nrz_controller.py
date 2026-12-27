@@ -64,20 +64,20 @@ class NrzControllerMixin:
             self.preset_combo.blockSignals(False)
 
     def sync_ui_from_state(self, update_edits=True):
-        self.set_slider_value_silent(self.slider_cm1["slider"], int(self.cm1_current * 1000))
-        self.set_slider_value_silent(self.slider_cp1["slider"], int(self.cp1_current * 1000))
-        self.set_slider_value_silent(self.slider_alpha["slider"], int(self.channel_alpha_current * 1000))
+        self.set_slider_value_silent(self.slider_cm1["slider"], round(self.cm1_current * 1000))
+        self.set_slider_value_silent(self.slider_cp1["slider"], round(self.cp1_current * 1000))
+        self.set_slider_value_silent(self.slider_alpha["slider"], round(self.channel_alpha_current * 1000))
         self.set_slider_value_silent(self.slider_noise["slider"], round(self.noise_rms_current * 1000))
         self.set_slider_value_silent(self.slider_jitter["slider"], round(self.jitter_rms_current * 1000))
         self.set_preset_combo_silent(self.current_preset)
 
         # RX UI Sync
         self.set_slider_value_silent(self.slider_phase["slider"], self.sampling_phase_current)
-        self.set_slider_value_silent(self.slider_ctle["slider"], int(self.ctle_boost_current * 1000))
+        self.set_slider_value_silent(self.slider_ctle["slider"], round(self.ctle_boost_current * 1000))
         self.ctle_menu.sync()
-        self.set_slider_value_silent(self.slider_dfe1["slider"], int(self.dfe_tap1_current * 1000))
-        self.set_slider_value_silent(self.slider_dfe2["slider"], int(self.dfe_tap2_current * 1000))
-        self.set_slider_value_silent(self.slider_dfe3["slider"], int(self.dfe_tap3_current * 1000))
+        self.set_slider_value_silent(self.slider_dfe1["slider"], round(self.dfe_tap1_current * 1000))
+        self.set_slider_value_silent(self.slider_dfe2["slider"], round(self.dfe_tap2_current * 1000))
+        self.set_slider_value_silent(self.slider_dfe3["slider"], round(self.dfe_tap3_current * 1000))
         self.rx_view_combo.blockSignals(True)
         idx = self.rx_view_combo.findText(self.rx_view_mode)
         if idx >= 0:
@@ -151,11 +151,13 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.channel_menu.use_line(line, rate)
+            message = self.channel_menu.use_line(line, rate)
             self.ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
             self.noise_rms_current, self.jitter_rms_current = result.config.noise_rms, result.config.jitter_rms
         self.apply_found_eq(result)
         self.tabs.setCurrentWidget(self.nrz_tab)
+        if message:
+            QMessageBox.warning(self, "S-parameters", message)
 
     def apply_compared_preset(self, result, with_ctle=False):
         """Use a compared preset together with the receiver settings it was measured with."""
@@ -286,7 +288,9 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            self.use_taps(self.slider_cm1["slider"].value() / 1000, self.slider_cp1["slider"].value() / 1000)
+            self.use_taps(
+                self.slider_value(self.slider_cm1, self.cm1_current), self.slider_value(self.slider_cp1, self.cp1_current)
+            )
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
@@ -311,11 +315,8 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            # Keep the exact value of the slider that did not move, as for the receiver.
-            self.noise_rms_current, self.jitter_rms_current = (
-                value if row["slider"].value() == round(value * 1000) else row["slider"].value() / 1000
-                for row, value in ((self.slider_noise, self.noise_rms_current), (self.slider_jitter, self.jitter_rms_current))
-            )
+            self.noise_rms_current = self.slider_value(self.slider_noise, self.noise_rms_current)
+            self.jitter_rms_current = self.slider_value(self.slider_jitter, self.jitter_rms_current)
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
@@ -372,10 +373,8 @@ class NrzControllerMixin:
             before = self.nrz_rx_values()
             self.sampling_phase_current = self.slider_phase["slider"].value()
             rows = (self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3)
-            # Keep the exact value of the sliders that did not move. They only show three decimals.
-            self.ctle_boost_current, self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = (
-                value if row["slider"].value() == int(value * 1000) else row["slider"].value() / 1000
-                for row, value in zip(rows, before)
+            self.ctle_boost_current, self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = map(
+                self.slider_value, rows, before
             )
             self.show_changed_rx_stage(before)
             self.sync_ui_from_state(update_edits=True)
@@ -499,7 +498,8 @@ class NrzControllerMixin:
             if not active:
                 return
             stage = "DFE" if self.nrz_rx_stage() == "DFE" else "CTLE"
-            tuned = auto_ctle(self.nrz_config(), stage, DEFAULT_TARGET["NRZ"])
+            with self.wait_cursor():
+                tuned = auto_ctle(self.nrz_config(), stage, DEFAULT_TARGET["NRZ"])
             self.ctle_menu.set_adc(tuned.reference_ctle.adc_db)
             self.sampling_phase_current = tuned.sampling_phase
             self.phase_hint.remember()
@@ -631,7 +631,10 @@ class NrzControllerMixin:
             "- Low-pass Alpha is a simplified ISI model, not a real PCIe channel.\n"
             "- Lossless passes the TX waveform through unchanged.\n"
             "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
+            "- Lossy Line is a uniform line with conductor and dielectric loss, set by its loss in dB.\n"
+            "- Lossy Line + Reflection adds one delayed echo of the line's output.\n"
             "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
+            "- S-parameters uses a measured or simulated channel from a .s2p or .s4p file.\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- Crosstalk is what the transitions of one neighboring lane add. CTLE amplifies it, and DFE cannot remove it.\n"
             "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"

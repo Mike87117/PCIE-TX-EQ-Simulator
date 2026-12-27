@@ -122,7 +122,8 @@ def calculate_sweep(sweep, stage, is_automatic, targets, report=lambda done, tot
     """
     points = {target: [] for target in targets}
     choices = [ctle_choices(config) if is_auto_ctle else [config] for config in sweep.configs]
-    done, total = 0, sum(map(len, choices))
+    # With automatic CTLE settings, each target needs the complete eye of its best setting.
+    done, total = 0, sum(len(tried) + (len(targets) if is_auto_ctle else 0) for tried in choices)
     for tried in choices:
         # The channel is the same for every CTLE setting.
         response = measure_config_channel(tried[0]) if is_automatic and stage == "DFE" else None
@@ -139,6 +140,8 @@ def calculate_sweep(sweep, stage, is_automatic, targets, report=lambda done, tot
             best, eye = min(found, key=lambda item: smallest_opening(item[1], target).rank)
             ctle = None
             if is_auto_ctle:
+                report(done, total)
+                done += 1
                 ctle = _ctle_setting(best)
                 if ctle not in eyes:
                     eyes[ctle] = calculate_statistical_eye(best, stage)
