@@ -24,6 +24,8 @@ _PAM4 = (
 )
 # These change only what is shown. They are restored with a step, but are not a step themselves.
 _VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
+# Both tabs use these.
+_SHARED = {"tx_swing", "eye_limits"}
 _PLAIN = (str, int, float, np.number)
 _NRZ_KEYS = {*_NRZ, "pattern", "channel", "crosstalk", "ctle"}
 _VIEW_KEYS = {False: {"rx_view_mode"}, True: {"pam4_rx_view_mode", "pam4_eye_mode"}}
@@ -43,6 +45,8 @@ def _capture(window):
     state["ctle"] = window.ctle_menu.state()
     state["pam4_ctle"] = window.pam4_ctle_menu.state()
     state["pam4_dfe_taps"] = tuple(window.pam4_dfe_taps_current)
+    state["tx_swing"] = window.units.swing_mv
+    state["eye_limits"] = tuple(window.units.limits.items())
     state["auto_results"] = tuple(hint.tuned for hint in window.auto_hints)
     return state
 
@@ -119,11 +123,16 @@ class UndoHistory:
         return self._current
 
     def restore_tab(self, state, is_pam4):
-        """Go back to an earlier state of one tab. This is a new step, so it can be undone."""
+        """
+        Go back to an earlier state of one tab. This is a new step, so it can be undone.
+
+        The transmitter swing belongs to the state. The eye limits do not, because they are no setting of the link.
+        """
         if self._is_slider_down():
             return
         self._window.finish_editing()
-        own = {name for name in state if (name not in _NRZ_KEYS) == is_pam4 and name not in _VIEW} | _VIEW_KEYS[is_pam4]
+        own = {name for name in state if (name not in _NRZ_KEYS) == is_pam4 and name not in _VIEW}
+        own = own - _SHARED | _VIEW_KEYS[is_pam4] | {"tx_swing"}
         merged = {name: state[name] if name in own else value for name, value in self._current.items()}
         merged["auto_results"] = tuple(
             old if (hint is self._window.pam4_dfe_hint) == is_pam4 else new
@@ -157,9 +166,10 @@ class UndoHistory:
         finally:
             self._is_restoring = False
         # Show the tab where something changed.
+        names -= _SHARED
         if names and names <= _NRZ_KEYS:
             self._window.tabs.setCurrentWidget(self._window.nrz_tab)
-        elif not names & _NRZ_KEYS:
+        elif names and not names & _NRZ_KEYS:
             self._window.tabs.setCurrentWidget(self._window.pam4_tab)
         self._update_actions()
 
@@ -176,12 +186,13 @@ class UndoHistory:
             window.pam4_channel_menu.restore_state(state["pam4_channel"])
             window.crosstalk_menu.restore_state(state["crosstalk"])
             window.pam4_crosstalk_menu.restore_state(state["pam4_crosstalk"])
+            window.units.swing_mv = state["tx_swing"]
+            window.units.limits = dict(state["eye_limits"])
             window.ctle_menu.restore_state(state["ctle"])
             window.pam4_ctle_menu.restore_state(state["pam4_ctle"])
             for hint, tuned in zip(window.auto_hints, state["auto_results"]):
                 hint.tuned = tuned
-        window.full_refresh()
-        window.pam4_full_refresh()
+        window.units.redraw()
 
     def _is_slider_down(self):
         return any(slider.isSliderDown() for slider in self._sliders)
@@ -201,5 +212,6 @@ def build_edit_menu(window):
     # Settings can be applied from these windows, so the keys must work there too.
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,
-                  window.nrz_tap_map, window.pam4_tap_map, window.pam4_error_bursts, window.nrz_rates, window.pam4_rates):
+                  window.nrz_tap_map, window.pam4_tap_map, window.pam4_error_bursts, window.nrz_rates, window.pam4_rates,
+                  window.units_window):
         other.addActions([window.action_undo, window.action_redo])

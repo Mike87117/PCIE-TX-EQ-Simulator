@@ -110,8 +110,8 @@ The noise of this program is white: it is spread evenly up to half of the sample
 receiver for twice the symbol rate therefore has twice the bandwidth, and at the same density `sqrt(2)` times the noise.
 With **Keep Noise Density** in Compare Data Rates, the setting of a tab belongs to the data rate that is selected in this
 tab, and the noise at another rate is `noise * sqrt(symbol rate / symbol rate of the tab)`. A test checks that the
-simulated noise then has the same density in each part of the spectrum. The window also shows the density, with the full
-transmitter level as 1 V: noise of 0.005 at 16 GT/s is 9.9 nV/sqrt(Hz).
+simulated noise then has the same density in each part of the spectrum. The window also shows the density for the TX
+swing of **View > Units and Eye Limits**: with 800 mV, noise of 0.005 at 16 GT/s is 4.0 nV/sqrt(Hz).
 
 These are the NRZ eye heights with a jitter of 0.005 UI at every rate, for the line with 15 dB at 16 GT/s:
 

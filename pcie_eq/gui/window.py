@@ -34,6 +34,8 @@ from pcie_eq.gui.statistical_window import StatisticalWindow
 from pcie_eq.gui.sweep_window import SweepWindow
 from pcie_eq.gui.tap_map_window import TapMapWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
+from pcie_eq.gui.units import Units
+from pcie_eq.gui.units_window import UnitsWindow
 from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from pcie_eq.gui.random_data import pam4_symbols_from_random
@@ -83,6 +85,7 @@ class PCIeTxEqSimulator(
         initial_bits = generate_random_nrz_bits(BIT_COUNT, rng=self.pattern_rng)
         initialize_window_state(self, initial_bits, 2 * initial_bits - 1)
 
+        self.units = Units(self)
         self.nrz_preset_table = PresetTable(
             self, "Compare NRZ Presets", False, self.compare_presets_now, self.apply_compared_preset,
             lambda: self.current_preset,
@@ -138,6 +141,7 @@ class PCIeTxEqSimulator(
             )
             for is_pam4 in (False, True)
         )
+        self.units_window = UnitsWindow(self)
         self.undo_history = UndoHistory(self)
         self.init_ui()
         build_auto_hints(self)
@@ -205,6 +209,9 @@ class PCIeTxEqSimulator(
 
     def on_error_bursts(self):
         self.pam4_error_bursts.show_window()
+
+    def on_units(self):
+        self.units_window.show_window()
 
     def init_pam4_tab(self):
         build_pam4_tab(self)

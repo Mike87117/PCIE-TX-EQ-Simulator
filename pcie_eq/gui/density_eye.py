@@ -132,3 +132,10 @@ def build_view_menu(window):
     )
     bursts.triggered.connect(window.on_error_bursts)
     window.action_error_bursts = bursts
+
+    menu.addSeparator()
+    units = menu.addAction("U&nits and Eye Limits...")
+    units.setShortcut("Ctrl+I")
+    set_tip(units, "Show results in mV and ps, and choose how large the eye must be at each data rate.")
+    units.triggered.connect(window.on_units)
+    window.action_units = units

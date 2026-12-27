@@ -10,7 +10,7 @@ from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtWidgets import QFileDialog, QMessageBox, QProgressDialog
 
 from pcie_eq.gui.background_job import BackgroundJob
-from pcie_eq.gui.preset_table import format_numbers, opening_texts, preset_headers, preset_texts
+from pcie_eq.gui.preset_table import preset_headers, preset_texts
 from pcie_eq.gui.settings_summary import settings_rows
 from pcie_eq.gui.statistical_window import NRZ_EYES, PAM4_EYES, POLL_MS, TARGETS, StatisticalWindow, format_rate
 from pcie_eq.pipeline import run_simulation
@@ -60,27 +60,30 @@ def _png(widget):
     return bytes(buffer.data())
 
 
-def _simulation_table(simulation, config, is_pam4):
+def _simulation_table(simulation, config, is_pam4, units):
     if is_pam4:
         names = ("lower_eye", "middle_eye", "upper_eye", "minimum_eye")
-        return Table(headers=("Measured After", "Lower Eye", "Middle Eye", "Upper Eye", "Smallest Eye", "Symbol Errors"), rows=[
-            [stage, *(format_numbers([simulation.stages[stage].eye_metrics[name]], 4) for name in names),
+        return Table(headers=(
+            "Measured After", *(f"{name} Eye{units.voltage_unit}" for name in ("Lower", "Middle", "Upper", "Smallest")),
+            "Symbol Errors",
+        ), rows=[
+            [stage, *(units.voltage_cell(simulation.stages[stage].eye_metrics[name]) for name in names),
              f"{simulation.stages[stage].symbol_errors} of {simulation.measured_symbols}"]
             for stage in STAGES
         ])
     rows = []
     for stage in STAGES:
         eye, errors, measured = measure_nrz_stage(simulation, config, stage)
-        rows.append([stage, format_numbers([eye], 4), f"{errors} of {measured}"])
-    return Table(headers=("Measured After", "Eye Height", "Bit Errors"), rows=rows)
+        rows.append([stage, units.voltage_cell(eye), f"{errors} of {measured}"])
+    return Table(headers=("Measured After", f"Eye Height{units.voltage_unit}", "Bit Errors"), rows=rows)
 
 
-def _statistical_table(eye, names):
+def _statistical_table(eye, names, units):
     """Height and width of every eye at every target, and the error rate at the sampling point."""
     rows = []
     for index, name in enumerate(names):
         cells = [
-            " x ".join(opening_texts(found)) if (found := eye.opening(index, target)).height > 0.0 else "closed"
+            " x ".join(units.opening_cells(found)) if (found := eye.opening(index, target)).height > 0.0 else "closed"
             for target in TARGETS.values()
         ]
         rows.append([name, *cells, format_rate(found.error_rate)])
@@ -105,6 +108,7 @@ class ReportExporter(QObject):
         self._phase = window.pam4_t_center_phase if is_pam4 else config.sampling_phase
         table = window.pam4_preset_table if is_pam4 else window.nrz_preset_table
         self._target = table.target_combo.currentText()
+        self._units = window.units.for_tab(is_pam4)
         self._settings = settings_rows(window, is_pam4, self._config)
         self._time = datetime.now().strftime("%Y-%m-%d %H:%M")
         plots = (
@@ -175,7 +179,9 @@ class ReportExporter(QObject):
     def _parts(self, results):
         names = [name for name, _, _ in (PAM4_EYES if self._is_pam4 else NRZ_EYES)]
         openings = [smallest_opening(eye, TARGETS[self._target]) for eye in results.preset_eyes]
-        best = best_opening(openings)
+        best, units = best_opening(openings), self._units
+        target = units.target
+        verdict = units.verdict(smallest_opening(results.eye, target), target)
         return [
             Text(f"Created {self._time} with the PCIe TX/RX EQ Teaching Simulator."),
             Text(LIMITS),
@@ -183,14 +189,15 @@ class ReportExporter(QObject):
             Table(rows=self._settings),
             Heading("Simulation"),
             Text("Measured in one short sequence. An eye of 0 or less is closed. The plots show what the program showed."),
-            _simulation_table(results.simulation, self._config, self._is_pam4),
+            _simulation_table(results.simulation, self._config, self._is_pam4, units),
             *self._plots,
             Heading("Statistical Eye"),
             Text(
-                f"Measured after: {self._stage}. Height x width (UI) for endless random data, where decisions are wrong "
+                f"Measured after: {self._stage}. Height{units.voltage_unit} x width{units.time_unit} for endless random data, where decisions are wrong "
                 "at most as often as the target error rate says. The last column is the error rate at the sampling point."
             ),
-            _statistical_table(results.eye, names),
+            _statistical_table(results.eye, names, units),
+            *([Text(f"{verdict} These limits are for an error rate of {target:.0e}.")] if verdict else []),
             *self._statistical_plots(results.eye),
             Heading("Preset Comparison"),
             Text(
@@ -200,9 +207,9 @@ class ReportExporter(QObject):
                 + ("" if best is not None else " No preset reaches this error rate.")
             ),
             Table(
-                headers=preset_headers(self._stage, self._is_pam4), best=best,
+                headers=preset_headers(self._stage, self._is_pam4, units), best=best,
                 rows=[
-                    preset_texts(result, opening_texts(opening), self._is_pam4)
+                    preset_texts(result, units.opening_cells(opening), self._is_pam4, units)
                     for result, opening in zip(results.presets, openings)
                 ],
             ),
@@ -213,7 +220,7 @@ class ReportExporter(QObject):
         window = StatisticalWindow(self._window, "", self._is_pam4, None)
         try:
             window.setAttribute(Qt.WA_DontShowOnScreen)
-            window.show_result(eye, self._stage)
+            window.show_result(eye, self._stage, self._units)
             window.resize(*STATISTICAL_SIZE)
             window.show()
             return [

@@ -620,6 +620,8 @@ class Pam4ControllerMixin:
         if rx_wave is not None:
             ymax = max(ymax, self.pam4_y_limit(rx_wave[:length]))
         self.pam4_wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
+        for plot in (self.pam4_wave_plot, self.pam4_eye_plot):
+            self.units.for_tab(is_pam4=True).show_on(plot)
 
     def update_pam4_eye(self, wave):
         if self.pam4_eye_mode == "centered":
@@ -710,8 +712,12 @@ class Pam4ControllerMixin:
         set_tip(self.pam4_status_items[(0, 3)][1], PAM4_TIME_TIP)
 
         set_item(1, 0, "Taps:", f"{self.pam4_cm2_current:.3f} / {self.pam4_cm1_current:.3f} / {c0:.3f} / {self.pam4_cp1_current:.3f}")
-        set_item(1, 1, "U/M/L:", f"{self.pam4_eye_metrics['upper_eye']:.3f} / {self.pam4_eye_metrics['middle_eye']:.3f} / {self.pam4_eye_metrics['lower_eye']:.3f}")
-        set_item(1, 2, "Min Eye:", f"{self.pam4_eye_metrics['minimum_eye']:.4f}")
+        units = self.units.for_tab(is_pam4=True)
+        heights = [self.pam4_eye_metrics[f"{name}_eye"] for name in ("upper", "middle", "lower")]
+        # Without the unit, three relative values need one decimal less to fit.
+        texts = map(units.voltage_cell, heights) if units.is_physical else (f"{height:.3f}" for height in heights)
+        set_item(1, 1, "U/M/L:", " / ".join(texts) + (" mV" if units.is_physical else ""))
+        set_item(1, 2, "Min Eye:", units.voltage(self.pam4_eye_metrics["minimum_eye"]))
         self.pam4_status_panel.set_alert((1, 2), self.pam4_eye_metrics["minimum_eye"] <= 0.0)
         set_tip(self.pam4_status_items[(1, 2)][1], PAM4_MIN_EYE_TIP)
-        set_item(1, 3, "Spread:", f"{self.pam4_eye_metrics['center_spread']:.4f}")
+        set_item(1, 3, "Spread:", units.voltage(self.pam4_eye_metrics["center_spread"]))

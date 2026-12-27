@@ -105,6 +105,9 @@ WINDOW_SETUP = {
         "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
         "Symbols."
     ),
+    "Units and Eye Limits": (
+        "Choose the unit, and enter how large the eye must be. Every window and the report then use it."
+    ),
 }
 _ENDLESS = (
     "Calculated for endless random data, so the test pattern has no influence. Jitter is not limited here, "
@@ -146,6 +149,8 @@ MENU_DETAILS = {
         "this area, the better.",
         "Lower plot: the error rate for each sampling time. Where the curve is below the dashed line, the target "
         "is reached.",
+        "Thick bars: the limits of View > Units and Eye Limits, for height and width. Green bars fit into the eye, "
+        "red bars do not.",
         _ENDLESS,
     )),
     "Compare with Reference": "\n".join((
@@ -159,8 +164,8 @@ MENU_DETAILS = {
     "Parameter Sweep": "\n".join((
         "How to use it: choose the Setting. The others stay as in the main window, except for those with a "
         "checked Auto box.",
-        "How to read it: each point is one value that was tried. At 0, the eye is closed. The dashed line is your "
-        "present value.",
+        "How to read it: each point is one value that was tried. At 0, the eye is closed. The upright dashed line "
+        "is your present value, and the level one is the limit of View > Units and Eye Limits.",
         "The result is written below the plots. For example, Line Loss shows how much more loss the line can "
         "have.",
         _ENDLESS,
@@ -168,8 +173,8 @@ MENU_DETAILS = {
     "Compare Data Rates": "\n".join((
         "How to use it: first choose Lossy Line as the Channel Model in the main window. The calculation can take "
         "a minute.",
-        "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, red "
-        "a closed one.",
+        "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, "
+        "yellow one below the limits of View > Units and Eye Limits, and red a closed one.",
         "Click a row to use its line and all of its settings in the main window. A bold row is in use there.",
         "Each data rate uses the same line, so a higher rate has more loss. It gets the best TX preset and the "
         "best Adc of its PCIe reference CTLE, with Auto sampling phase and Auto DFE taps, and is measured after "
@@ -199,5 +204,18 @@ MENU_DETAILS = {
         "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
         "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
         "symbols. There is no error correction. This is a teaching model and not a compliance result.",
+    )),
+    "Units and Eye Limits": "\n".join((
+        "How to use it: enter the TX swing of your transmitter, and for each data rate the smallest height and width "
+        "that you accept. 0 means no limit.",
+        "TX Swing is the full signal from lowest to highest, so half of it is the full level of 1. It only converts "
+        "results into mV, and changes no result.",
+        "The limits are compared with the smallest statistical eye, at an error rate of 1e-12 for NRZ and 1e-6 for "
+        "PAM4. Simulated eyes are not compared.",
+        "They are meant for the eye after the equalization of the receiver, so choose the DFE view.",
+        "The limits at the start come from published receiver tests: 15 mV and 0.3 UI at 16 and 32 GT/s, 6 mV and "
+        "0.1 UI at 64 GT/s. No reliable values were found for the other data rates.",
+        "The swing and the limits are saved in the settings file. The unit is kept for the next start.",
+        "This is a teaching model. An eye that passes here can still fail a real compliance test.",
     )),
 }

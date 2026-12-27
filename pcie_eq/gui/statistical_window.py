@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.screen_fit import resize_within_screen
+from pcie_eq.preset_compare import smallest_opening
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
 
 __all__ = [
@@ -17,6 +18,8 @@ __all__ = [
     "StatisticalWindow", "format_rate", "make_target_combo",
 ]
 
+TIME_LABEL = "Time from Sampling Point"
+PASSED_COLOR, FAILED_COLOR = (90, 220, 90), (255, 80, 80)
 UPDATE_DELAY_MS = 200
 POLL_MS = 20
 # Some settings need seconds, so the calculation runs outside the interface thread. It must not touch
@@ -125,6 +128,11 @@ class FollowingWindow(QDialog):
         if not self._timer.isActive():
             self._set_status(f"{type(error).__name__}: {error}" if error else "")
 
+    def on_units_changed(self):
+        """Show the result in another unit, or with other limits."""
+        if self.layout() is not None:
+            self._draw()
+
     def _on_calculated(self, inputs, result):
         """Called for every finished calculation, also if the settings have changed since."""
 
@@ -134,18 +142,20 @@ class StatisticalEyePlot(pg.PlotWidget):
 
     def __init__(self, eyes, title):
         super().__init__(title=title)
-        self.setLabel("bottom", "Time from Sampling Point (UI)")
-        self.setLabel("left", "Voltage")
         self.image = pg.ImageItem()
         self.image.setLookupTable(np.stack([np.linspace(0, 235, 256)] * 3, axis=1).astype(np.uint8))
         self.addItem(self.image)
         self.contours = [self.plot(pen=pg.mkPen(color, width=2, style=style)) for _, color, style in eyes]
+        self.limit_bars = [self.plot(connect="pairs") for _ in eyes]
         prepare_plot(self)
 
-    def draw(self, eye, target):
+    def draw(self, eye, target, units):
         """Show an eye, or nothing for None. Returns the voltage that has to be visible."""
+        units.show_on(self, TIME_LABEL)
         for item in (self.image, *self.contours):
             item.setVisible(eye is not None)
+        for bars in self.limit_bars:
+            bars.setVisible(eye is not None and units.is_checked(target))
         if eye is None:
             return 0.0
         # From the smallest probability that the target can notice to the largest one.
@@ -159,10 +169,26 @@ class StatisticalEyePlot(pg.PlotWidget):
         )
         for index, contour in enumerate(self.contours):
             contour.setData(*eye.contour(index, target))
+            self._draw_limits(self.limit_bars[index], eye.opening(index, target), units)
         self.setXRange(eye.offset_ui[0], eye.offset_ui[-1], padding=0)
         limit = 1.05 * np.abs(eye.voltage[eye.density.max(axis=0) > target / 10]).max()
         self.show_voltage(limit)
         return limit
+
+    @staticmethod
+    def _draw_limits(bars, opening, units):
+        """
+        Draw the limits as an upright and a level bar in the middle of the measured height and width.
+
+        Height and width are measured along these two lines, so a bar fits into the contour if its limit is kept.
+        """
+        time, voltage = np.mean(opening.offsets_ui), np.mean(opening.voltages)
+        width, height = units.limit_ui / 2, units.limit_level / 2
+        bars.setData(
+            [0.0, 0.0, time - width, time + width],
+            [voltage - height, voltage + height, opening.threshold, opening.threshold],
+        )
+        bars.setPen(pg.mkPen(PASSED_COLOR if units.passes(opening) else FAILED_COLOR, width=4))
 
     def show_voltage(self, limit):
         self.setYRange(-limit, limit, padding=0)
@@ -188,6 +214,7 @@ class StatisticalWindow(FollowingWindow):
         super().__init__(main_window, title)
         self._take_inputs = inputs
         self._eyes = PAM4_EYES if is_pam4 else NRZ_EYES
+        self._fixed_units = None
 
     @staticmethod
     def _calculate(inputs):
@@ -209,7 +236,6 @@ class StatisticalWindow(FollowingWindow):
 
         self.eye_plot = StatisticalEyePlot(self._eyes, "Statistical Eye (brighter is more likely, logarithmic)")
         self.bathtub_plot = pg.PlotWidget(title="Bathtub Curve")
-        self.bathtub_plot.setLabel("bottom", "Time from Sampling Point (UI)")
         self.bathtub_plot.setLabel("left", "Error Rate (power of 10)")
         self.bathtub_plot.addLegend(offset=(0, 10))
         self.bathtubs = [
@@ -234,8 +260,9 @@ class StatisticalWindow(FollowingWindow):
         layout.addWidget(self.summary)
         resize_within_screen(self, 760, 820, self.parent().screen())
 
-    def show_result(self, eye, stage):
-        """Draw an eye that was calculated elsewhere."""
+    def show_result(self, eye, stage, units):
+        """Draw an eye that was calculated elsewhere, always with these units."""
+        self._fixed_units = units
         if self.layout() is None:
             self._build()
         self.inputs, self.result = (None, stage), eye
@@ -243,7 +270,11 @@ class StatisticalWindow(FollowingWindow):
 
     def _draw(self):
         eye, target = self.eye, TARGETS[self.target_combo.currentText()]
-        self.eye_plot.draw(eye, target)
+        units = self._fixed_units or self.parent().units.for_tab(self._eyes is PAM4_EYES)
+        self.eye_plot.draw(eye, target, units)
+        time_axis = self.bathtub_plot.getAxis("bottom")
+        time_axis.setScale(units.time_scale)
+        self.bathtub_plot.setLabel("bottom", TIME_LABEL + units.time_unit)
         for item in (self.target_line, *self.bathtubs):
             item.setVisible(eye is not None)
         if eye is None:
@@ -255,11 +286,12 @@ class StatisticalWindow(FollowingWindow):
             self.bathtubs[index].setData(eye.offset_ui, np.log10(eye.bathtub(index)))
             found = eye.opening(index, target)
             if found.height > 0.0:
-                size = f"height {found.height:.4f}   width {found.width_ui:.3f} UI"
+                size = f"height {units.voltage(found.height)}   width {units.time(found.width_ui)}"
             else:
                 elsewhere = eye.nearest_open_time(index, target)
                 size = "closed" if elsewhere is None else f"closed here, but open at {elsewhere:+.2f} UI"
             lines.append(f"{name}:   {size}   Error rate at the sampling point: {format_rate(found.error_rate)}")
-        self.summary.setText("\n".join(lines))
+        lines.append(units.verdict(smallest_opening(eye, target), target))
+        self.summary.setText("\n".join(filter(None, lines)))
         self.target_line.setValue(np.log10(target))
         self.bathtub_plot.setYRange(np.log10(FLOOR), 0.0, padding=0.02)

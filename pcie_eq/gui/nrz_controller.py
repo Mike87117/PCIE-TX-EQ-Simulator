@@ -772,6 +772,7 @@ class NrzControllerMixin:
 
         ymax *= 1.1
         self.wave_zoom.show("wave", (0, PLOT_BITS), (-ymax, ymax))
+        self.units.for_tab(is_pam4=False).show_on(self.wave_plot)
 
     def update_eye(self, wave, sampling_phase, max_traces=MAX_EYE_TRACES):
         self.dfe_plot.hide()
@@ -790,7 +791,7 @@ class NrzControllerMixin:
         self.eye_curve.hide()
         self.eye_sample_line.show()
         self.eye_plot.setLabel("bottom", "UI")
-        self.eye_plot.setLabel("left", "Voltage")
+        self.units.for_tab(is_pam4=False).show_on(self.eye_plot)
         ymax = max(1.3, float(np.max(np.abs(wave)))) * 1.1
         self.eye_density.show_traces(wave, starts, ymax)
         self.eye_zoom.show("eye", (0, EYE_UI), (-ymax, ymax))
@@ -799,7 +800,7 @@ class NrzControllerMixin:
         self.eye_curve.show()
         self.eye_sample_line.show()
         self.eye_plot.setLabel("bottom", "UI")
-        self.eye_plot.setLabel("left", "Voltage")
+        self.units.for_tab(is_pam4=False).show_on(self.eye_plot)
         self.eye_curve.setPen(pg.mkPen((50, 150, 255, 100)))
         self.eye_curve.setSymbol(None)
 
@@ -835,7 +836,7 @@ class NrzControllerMixin:
         self.eye_density.hide()
         self.eye_sample_line.hide()
         self.eye_plot.setLabel("bottom", "Bit / UI")
-        self.eye_plot.setLabel("left", "Voltage")
+        self.units.for_tab(is_pam4=False).show_on(self.eye_plot)
         self.dfe_plot.draw(
             res, self.symbols, SPB, self.sampling_phase_current, NRZ_WARMUP_SYMBOLS, thresholds=[0.0], levels=[-1.0, 1.0]
         )
@@ -888,6 +889,8 @@ class NrzControllerMixin:
             set_item(1, 2, "C+1:", f"{self.cp1_current:.4f}")
 
         # The same quantity in every view, so that the stages can be compared.
-        set_item(1, 3, "Eye:", f"{self.eye_metrics.get('eye_height', 0.0):.4f} / {self.eye_metrics.get('center_spread', 0.0):.4f}")
+        units = self.units.for_tab(is_pam4=False)
+        height, spread = (self.eye_metrics.get(name, 0.0) for name in ("eye_height", "center_spread"))
+        set_item(1, 3, "Eye:", f"{units.voltage_cell(height)} / {units.voltage(spread)}")
         self.status_panel.set_alert((1, 3), self.is_nrz_eye_closed())
         set_tip(self.status_items[(1, 3)][1], EYE_TIP)

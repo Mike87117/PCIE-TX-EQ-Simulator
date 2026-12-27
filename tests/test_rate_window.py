@@ -18,7 +18,7 @@ from pcie_eq.eq_search import search_equalization
 from pcie_eq.gui import rate_window
 from pcie_eq.gui.channel_menu import LINE_REFLECTION, LOSSY_LINE, LOWPASS, build_line_reflection_channel
 from pcie_eq.gui.constants import SPB
-from pcie_eq.gui.preset_table import opening_texts
+
 from pcie_eq.gui.rate_window import MAX_NOISE_RMS
 from pcie_eq.gui.undo import _VIEW, _differences
 from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise
@@ -124,9 +124,10 @@ def test_the_line_is_the_same_at_every_rate(win, searched):
     assert _column(window, 3) == ["none"] * 4
     assert _column(window, 4) == ["Preset 5"] * 3 + ["Q1"]
     assert _column(window, 6) == ["0.2500"] * 3 + ["closed"]
-    assert _column(window, 8) == ["Open at 1e-12"] * 3 + ["Closed at 1e-6"]
+    assert _column(window, 8) == ["Open at 1e-12", "Passes at 1e-12", "Passes at 1e-12", "Closed at 1e-6"]
     assert window.table.item(3, 8).toolTip() == (
-        "Error rate at the sampling phase: 2.0e-03\nClick to use it in the PAM4 tab."
+        "Error rate at the sampling phase: 2.0e-03\n"
+        "Limits at 64 GT/s: height 0.0150, width 0.100 UI. Not passed, because the eye is closed.\nClick to use it in the PAM4 tab."
     )
 
 
@@ -177,7 +178,7 @@ def test_only_changed_rows_are_calculated_again(win, searched):
     _wait(window)
     assert [text == "" for text in _column(window, 6)] == [False, False, False, True]
     assert "Press Calculate" in window.summary.text()
-    assert "PAM4 tab at 64 GT/s: noise 0.003 (4.2 nV/sqrt(Hz)), jitter 0.000 UI (0.000 ps), no crosstalk, 3 DFE taps" in window.settings_label.text()
+    assert "PAM4 tab at 64 GT/s: noise 0.003 (1.7 nV/sqrt(Hz)), jitter 0.000 UI (0.000 ps), no crosstalk, 3 DFE taps" in window.settings_label.text()
     window.start_button.click()
     _wait(window)
     assert [config.noise_rms for config, _ in searched] == [0.003]
@@ -246,7 +247,7 @@ def test_noise_can_keep_its_density(win, searched):
     noise = [config.noise_rms for config, _ in searched]
     assert noise == pytest.approx([0.01 * 0.5 ** 0.5, 0.01 * 2 ** 0.5, 0.004 * 0.5 ** 0.5])
     assert _column(window, 2) == ["0.0071", "0.0100", "0.0141", "0.0028"]
-    assert "NRZ tab at 16 GT/s: noise 0.010 (19.8 nV/sqrt(Hz)), " in window.settings_label.text()
+    assert "NRZ tab at 16 GT/s: noise 0.010 (7.9 nV/sqrt(Hz)), " in window.settings_label.text()
 
     # The two options are separate, and the results of each choice stay.
     win.slider_jitter["slider"].setValue(10)
@@ -354,7 +355,7 @@ def test_a_click_uses_the_row_in_its_tab(win, monkeypatch, tab, is_kept):
         assert "In use in the" in window.table.item(row, 0).toolTip()
         config = win.pam4_config() if is_pam4 else win.nrz_config()
         opening = smallest_opening(calculate_statistical_eye(config, "DFE"), 1e-6 if is_pam4 else 1e-12)
-        assert opening_texts(opening) == (texts[6][row], texts[7][row])
+        assert win.units.at(RATES[row]).opening_cells(opening) == (texts[6][row], texts[7][row])
     assert _bold(window) == [False, True, False, True]
     assert win.rx_view_mode == win.pam4_rx_view_mode == "DFE (Sample Margin)"
 

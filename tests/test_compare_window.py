@@ -11,6 +11,7 @@ from pcie_eq.gui import compare_window
 from pcie_eq.gui.channel_menu import CUSTOM
 from pcie_eq.gui.compare_window import Measured, result_rows
 from pcie_eq.gui.settings_file import collect_settings
+from pcie_eq.gui.units import EyeUnits
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.statistical_eye import calculate_statistical_eye
 
@@ -58,7 +59,8 @@ def _rows(monkeypatch, before, after, errors=(0, 0)):
     openings = iter([SmallestOpening(*before), SmallestOpening(*after)])
     monkeypatch.setattr(compare_window, "smallest_opening", lambda eye, target: next(openings))
     first, second = (Measured(None, simulated, count, 492) for simulated, count in zip((0.5, 0.4), errors))
-    return result_rows(first, second, 1e-6, False)
+    units = EyeUnits("8 GT/s", False, 800.0)
+    return result_rows(first, second, 1e-6, False, units, units)
 
 
 def test_difference_and_verdict(monkeypatch):
@@ -98,7 +100,8 @@ def test_first_opening_keeps_the_reference(win, tab):
     other = win.nrz_compare if tab else win.pam4_compare
     assert window.isVisible() and not other.isVisible()
     results, settings = _table(window)
-    assert settings == [] and [row[3] for row in results] == [""] * 5
+    assert settings == [] and [row[3] for row in results] == [""] * 6
+    assert results[-1] == ["Eye Limits", "Passed", "Passed", ""]
     assert all(row[1] == row[2] for row in results)
     assert not window.keep_button.isEnabled() and not window.return_button.isEnabled()
 
@@ -116,7 +119,7 @@ def test_nrz_results_agree_with_the_program(win):
     assert results[3][1:3] == [f"{old_height:.4f}", f"{win.eye_metrics['eye_height']:.4f}"]
     assert settings == [
         ["Measured After", "Channel", "CTLE", ""],
-        ["RX Noise (RMS)", "0.000", "0.020", ""],
+        ["RX Noise (RMS)", "0.000", "0.020 = 8.0 mV", ""],
         ["CTLE", "Simplified, boost 0.000", "Simplified, boost 0.200", ""],
     ]
 

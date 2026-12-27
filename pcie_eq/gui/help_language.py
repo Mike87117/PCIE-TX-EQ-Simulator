@@ -14,7 +14,7 @@ from pcie_eq.gui.help_zh import CHINESE_TEXTS
 
 __all__ = [
     "CHINESE", "ENGLISH", "english_tip", "explanation_label", "language", "link_label", "load_language",
-    "save_language", "set_explanation", "set_language", "set_tip", "translate",
+    "preferences", "save_language", "set_explanation", "set_language", "set_tip", "translate",
 ]
 
 ENGLISH, CHINESE = "en", "zh"
@@ -58,6 +58,11 @@ def set_language(name):
 
 def _settings():
     return QSettings(QSettings.IniFormat, QSettings.UserScope, "PCIE-TX-EQ-Simulator", "preferences")
+
+
+def preferences():
+    """What the program keeps for the next start. It belongs to the user, and not to a settings file."""
+    return _settings()
 
 
 def load_language():

@@ -241,7 +241,8 @@ def test_summary_and_current_value(win, calls):
     window = _choose(_open(win), NOISE)
     assert window.summary.text().split("\n") == [
         "Measured after: Channel, at an error rate of 1e-12", "Largest height: 1.0000 at 0.000, with a width of 0.500 UI",
-        "The eye closes between 0.045 and 0.050.", "Current value: 0.000",
+        "The eye closes between 0.045 and 0.050.", "Limits at 16 GT/s: height 0.0375, width 0.300 UI.",
+        "The eye falls below the limits between 0.045 and 0.050.", "Current value: 0.000",
     ]
     count = len(calls)
     # The swept setting only moves the line.
@@ -371,7 +372,11 @@ def test_line_loss_needs_a_lossy_line(win, calls, tab):
     )
     lines = window.summary.text().split("\n")
     assert lines[1].startswith("Largest height: 1.0000 at 3.0 dB")
-    assert lines[2:] == ["The eye closes between 20.0 dB and 22.0 dB.", "Current value: 15.0 dB"]
+    limits = "Limits at 64 GT/s: height 0.0150, width 0.100 UI." if tab else "Limits at 16 GT/s: height 0.0375, width 0.300 UI."
+    assert lines[2:] == [
+        "The eye closes between 20.0 dB and 22.0 dB.", limits,
+        "The eye falls below the limits between 20.0 dB and 22.0 dB.", "Current value: 15.0 dB",
+    ]
     slider = menu.loss_row["slider"]
     slider.setSliderDown(True)
     slider.setValue(57)

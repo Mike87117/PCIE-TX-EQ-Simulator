@@ -152,6 +152,7 @@ def test_map_and_summary(win, calls):
     assert window.summary.text().split("\n") == [
         "Measured after: Channel, at an error rate of 1e-12",
         "Largest height: 0.5000 at C-1 -0.100, C+1 -0.200. 5 of 202 cells reach at least 90% of it.",
+        "178 of 202 cells reach the limit of 0.0375 at 16 GT/s. The width is not checked here.",
         "Best preset: P8, 0.3183", "Current taps: C-1 0.000, C+1 0.000, 0.0000 in this cell",
     ]
     assert (window.best_mark.getData()[0][0], window.best_mark.getData()[1][0]) == BEST

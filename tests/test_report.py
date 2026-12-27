@@ -123,7 +123,7 @@ def test_nrz_report_agrees_with_the_program(win, tmp_path):
     assert values["TX Preset"] == win.current_preset
     assert values["Data Rate"] == win.channel_menu.rate
     assert values["Channel"] == "Low-pass, alpha 0.080"
-    assert (values["RX Noise (RMS)"], values["TX Jitter (RMS)"]) == ("0.020", "0.015 UI")
+    assert (values["RX Noise (RMS)"], values["TX Jitter (RMS)"]) == ("0.020 = 8.0 mV", "0.015 UI = 0.938 ps")
     assert values["CTLE"] == "Simplified, boost 0.250"
     assert values["DFE Taps"] == "0.040 / 0.000 / 0.000"
     assert values["Sampling Phase"] == "0.500 UI"

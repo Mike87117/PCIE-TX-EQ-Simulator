@@ -9,6 +9,8 @@ Verifies:
 5. Eye rendering alignment proof for NrzControllerMixin.update_eye_line().
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -152,6 +154,7 @@ def test_eye_rendering_alignment_harness():
             self.eye_curve = DummyCurve()
             self.eye_sample_line = DummyCurve()
             self.eye_plot = self.eye_zoom = DummyPlot()
+            self.units = SimpleNamespace(for_tab=lambda is_pam4: SimpleNamespace(show_on=lambda plot: None))
 
     ctrl = MockController()
     symbols = np.tile([1.0, -1.0], 15)  # 30 symbols
@@ -268,6 +271,7 @@ def test_eye_rendering_delegation_spy(monkeypatch):
             self.eye_curve = DummyCurve()
             self.eye_sample_line = DummyCurve()
             self.eye_plot = self.eye_zoom = DummyPlot()
+            self.units = SimpleNamespace(for_tab=lambda is_pam4: SimpleNamespace(show_on=lambda plot: None))
 
     ctrl = MockController()
     wave = np.repeat([1.0, -1.0], 30 * SPB)

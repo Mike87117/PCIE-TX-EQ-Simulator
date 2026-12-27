@@ -95,6 +95,8 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.density_eye", "build_view_menu"),
         ("pcie_eq.gui.undo", "UndoHistory"),
         ("pcie_eq.gui.undo", "build_edit_menu"),
+        ("pcie_eq.gui.units", "Units"),
+        ("pcie_eq.gui.units_window", "UnitsWindow"),
         ("pcie_eq.gui.wheel_guard", "WheelGuard"),
         ("pcie_eq.gui.compare_window", "CompareWindow"),
         ("pcie_eq.gui.eq_search_window", "EqSearchWindow"),
