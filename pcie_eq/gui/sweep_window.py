@@ -1,6 +1,7 @@
 """Window with the statistical eye height and width for many values of one setting."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pyqtgraph as pg
@@ -31,7 +32,7 @@ _MISSING = {
     LINE_LOSS: "The channel is not a lossy line. Choose a channel model with Lossy Line in the main window.",
     CROSSTALK: "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.",
 }
-_COLOR = (80, 170, 255)
+_COLOR, _LIMIT_COLOR = (80, 170, 255), (255, 120, 120)
 
 
 @dataclass(frozen=True)
@@ -95,22 +96,26 @@ class SweepWindow(KeyedWindow):
         top.addWidget(self._make_progress(), stretch=1)
 
         smallest = "Smallest " if self._is_pam4 else ""
-        self.plots, self.lines, self.points, self.markers = [], [], [], []
-        for title, axis in ((f"{smallest}Eye Height", "Height"), (f"{smallest}Eye Width", "Width (UI)")):
+        self.plots, self.lines, self.points, self.markers, self.limit_lines = [], [], [], [], []
+        for is_width, title in enumerate((f"{smallest}Eye Height", f"{smallest}Eye Width")):
             plot = pg.PlotWidget(title=title)
-            plot.setLabel("left", axis)
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
             for side in ("left", "bottom"):
                 plot.getAxis(side).enableAutoSIPrefix(False)
             self.lines.append(plot.plot(pen=pg.mkPen(_COLOR, width=2)))
             points = pg.ScatterPlotItem(size=8, pen=pg.mkPen(None), brush=pg.mkBrush(_COLOR), hoverable=True,
-                                        hoverSize=12, tip=self._point_tip)
+                                        hoverSize=12, tip=partial(self._point_tip, is_width=bool(is_width)))
             marker = pg.InfiniteLine(
                 pen=pg.mkPen((200, 200, 200), style=Qt.DashLine), label="Current",
                 labelOpts={"position": 0.95, "color": (200, 200, 200)},
             )
-            for item in (points, marker):
+            limit_line = pg.InfiniteLine(
+                angle=0, pen=pg.mkPen(_LIMIT_COLOR, style=Qt.DashLine), label="Limit",
+                labelOpts={"position": 0.03, "color": _LIMIT_COLOR},
+            )
+            self.limit_lines.append(limit_line)
+            for item in (points, marker, limit_line):
                 item.hide()
                 plot.addItem(item)
             self.plots.append(plot)
@@ -156,6 +161,16 @@ class SweepWindow(KeyedWindow):
     def _draw(self):
         # The sweep of the CTLE sets it to every value.
         self.auto_ctle_box.setEnabled(self.setting_combo.currentData() != CTLE)
+        self._units = units = self.parent().units.for_tab(self._is_pam4)
+        target = TARGETS[self.target_combo.currentText()]
+        for plot, name, unit, scale, line, limit in zip(
+            self.plots, ("Height", "Width"), (units.voltage_unit, units.time_unit), (units.voltage_scale, units.time_scale),
+            self.limit_lines, (units.limit_level, units.limit_ui),
+        ):
+            plot.getAxis("left").setScale(scale)
+            plot.setLabel("left", name + unit)
+            line.setValue(limit)
+            line.setVisible(self.result is not None and limit > 0.0 and units.is_checked(target))
         has_result = self.result is not None
         for item in (*self.lines, *self.points, *self.markers):
             item.setVisible(has_result)
@@ -170,7 +185,7 @@ class SweepWindow(KeyedWindow):
         latest = self._take_inputs()
         shown = latest if latest.key == self.inputs.key else self.inputs
         current = shown.sweep.current
-        found = self.result[TARGETS[self.target_combo.currentText()]]
+        found = self.result[target]
         openings, chosen = [point.opening for point in found], [point.ctle for point in found]
         for plot, line, points, marker, values in zip(
             self.plots, self.lines, self.points, self.markers,
@@ -209,8 +224,8 @@ class SweepWindow(KeyedWindow):
         best = int(np.argmax(heights))
         if heights[best] > 0.0:
             lines.append(
-                f"Largest height: {heights[best]:.4f} at {self._format(sweep.values[best])}, "
-                f"with a width of {openings[best].width_ui:.3f} UI"
+                f"Largest height: {self._units.voltage(heights[best])} at {self._format(sweep.values[best])}, "
+                f"with a width of {self._units.time(openings[best].width_ui)}"
             )
         else:
             lines.append("The eye is closed at every value.")
@@ -218,6 +233,7 @@ class SweepWindow(KeyedWindow):
             verb = "closes" if heights[index] > 0.0 else "opens"
             first, second = (self._format(sweep.values[index + step]) for step in (0, 1))
             lines.append(f"The eye {verb} between {first} and {second}.")
+        lines += self._describe_limits(sweep, openings, heights)
         used = [setting for setting, height in zip(chosen, heights) if setting is not None and height > 0.0]
         if used:
             name = "boost" if self._is_boost() else "Adc"
@@ -228,8 +244,22 @@ class SweepWindow(KeyedWindow):
         lines.append(f"Current value: {self._format(current)}" + (", outside the plot" if is_outside else ""))
         return "\n".join(lines)
 
-    def _point_tip(self, x, y, data):
-        text = f"{self._format(x)}: {y:.4f}"
+    def _describe_limits(self, sweep, openings, heights):
+        """Tell where the eye is large enough. The eye is open at one value at least, if this returns something."""
+        if not self._units.is_checked(TARGETS[self.target_combo.currentText()]) or not np.any(heights > 0.0):
+            return []
+        passed = np.array([self._units.passes(opening) for opening in openings])
+        if passed.all() or not passed.any():
+            return [f"{self._units.describe_limits()}. The eye {'passes' if passed.all() else 'is below them'} at every value."]
+        lines = [f"{self._units.describe_limits()}."]
+        for index in np.flatnonzero(np.diff(passed)):
+            verb = "falls below" if passed[index] else "reaches"
+            first, second = (self._format(sweep.values[index + step]) for step in (0, 1))
+            lines.append(f"The eye {verb} the limits between {first} and {second}.")
+        return lines
+
+    def _point_tip(self, x, y, data, is_width=False):
+        text = f"{self._format(x)}: {(self._units.time if is_width else self._units.voltage)(y)}"
         if data is None:
             return text
         return f"{text}\nCTLE {'Boost' if self._is_boost() else 'Adc'}: {self._format_ctle(data)}"

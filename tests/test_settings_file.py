@@ -314,6 +314,23 @@ def test_version_12_file_keeps_the_line(win, tmp_path):
     assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3724007010279257, abs=1e-9)
 
 
+def test_version_13_file_gets_the_usual_swing_and_limits(win, tmp_path):
+    """The values were shown by the release that wrote the file."""
+    _change_everything(win, tmp_path)
+    win.units.swing_mv = 1000.0
+    win.units.limits["8 GT/s"] = (20.0, 0.5)
+    win.load_settings(str(Path(__file__).parent / "data" / "settings_v13.json"))
+    menu = win.channel_menu
+    assert (menu.model, menu.loss_db, menu.rate, menu.line_rate) == (LOSSY_LINE, 8.5, "32 GT/s", "16 GT/s")
+    assert win.eye_metrics["eye_height"] == pytest.approx(0.3012584401598878, abs=1e-9)
+    assert win.pam4_eye_metrics["minimum_eye"] == pytest.approx(0.3724007010279257, abs=1e-9)
+    assert win.units.swing_mv == 800.0
+    assert win.units.limits == {
+        "2.5 GT/s": (0.0, 0.0), "5 GT/s": (0.0, 0.0), "8 GT/s": (0.0, 0.0), "16 GT/s": (15.0, 0.3),
+        "32 GT/s": (15.0, 0.3), "64 GT/s": (6.0, 0.1), "128 GT/s": (0.0, 0.0),
+    }
+
+
 def test_a_line_of_the_other_tab_can_be_saved(make_window, tmp_path):
     """Compare Data Rates can use the NRZ line in the PAM4 tab, and the other way round."""
     source, target = make_window(), make_window()
@@ -468,7 +485,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=14), "newer version"),
+    "newer version": (_set("version", value=15), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),

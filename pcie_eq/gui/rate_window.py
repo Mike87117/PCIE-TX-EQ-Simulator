@@ -19,7 +19,7 @@ from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB
 from pcie_eq.gui.help_language import explanation_label, set_explanation, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
-from pcie_eq.gui.preset_table import BEST_COLOR, make_item, opening_texts
+from pcie_eq.gui.preset_table import BEST_COLOR, make_item
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, UPDATE_DELAY_MS, format_rate
 from pcie_eq.gui.value_edit import format_rms
@@ -34,7 +34,7 @@ __all__ = ["RateWindow"]
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="data-rates")
 # The largest noise that a tab can have.
 MAX_NOISE_RMS = 0.2
-CLOSED_COLOR = QColor(250, 218, 218)
+CLOSED_COLOR, BELOW_LIMITS_COLOR = QColor(250, 218, 218), QColor(255, 236, 179)
 HEADERS = [
     "Data Rate", "Line Loss (dB)", "Noise (RMS)", "Jitter (RMS)", "Best Preset", "CTLE", "Height", "Width (UI)", "Eye",
 ]
@@ -64,18 +64,19 @@ def _picoseconds(jitter_rms, symbol_rate):
     return f"{jitter_rms / symbol_rate * 1e12:.3f} ps"
 
 
-def _noise_density(noise_rms, symbol_rate):
-    """The noise is spread evenly up to half of the sample rate. The full transmitter level counts as 1 V."""
-    return f"{noise_rms / sqrt(symbol_rate * SPB / 2) * 1e9:.1f} nV/sqrt(Hz)"
+def _noise_density(noise_rms, symbol_rate, level_mv):
+    """The noise is spread evenly up to half of the sample rate."""
+    return f"{noise_rms * level_mv / sqrt(symbol_rate * SPB / 2) * 1e6:.1f} nV/sqrt(Hz)"
 
 
-def _describe_tab(name, config, menu):
+def _describe_tab(name, config, menu, level_mv):
     crosstalk = "no crosstalk"
     if config.crosstalk is not None:
         kind = "near-end" if config.crosstalk.kind == NEAR_END else "far-end"
         crosstalk = f"{kind} crosstalk {config.crosstalk.strength:.3f}"
+    density = _noise_density(config.noise_rms, menu.symbol_rate, level_mv)
     return (
-        f"{name} tab at {menu.rate}: noise {format_rms(config.noise_rms)} ({_noise_density(config.noise_rms, menu.symbol_rate)}), "
+        f"{name} tab at {menu.rate}: noise {format_rms(config.noise_rms)} ({density}), "
         f"jitter {format_rms(config.jitter_rms)} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {crosstalk}, "
         f"{len(config.dfe_taps)} DFE taps"
     )
@@ -291,7 +292,16 @@ class RateWindow(QDialog):
 
     # ---------- Drawing ----------
 
+    def on_units_changed(self):
+        """Show the results in another unit, or with other limits."""
+        self._draw()
+
     def _draw(self):
+        units = self.parent().units
+        first = units.for_tab(self._is_pam4)
+        self.table.setHorizontalHeaderLabels([
+            {"Height": f"Height{first.voltage_unit}", "Width (UI)": f"Width{first.time_unit}"}.get(name, name) for name in HEADERS
+        ])
         self.table.setRowCount(len(self._cases))
         for row, case in enumerate(self._cases):
             found = self._result(case)
@@ -305,14 +315,19 @@ class RateWindow(QDialog):
                 tip = f"More than {MAX_JITTER_RMS_UI:g} UI of jitter closes the eye with every setting, so none was tried."
                 color = CLOSED_COLOR
             elif found is not None:
-                is_open = found.opening.height > 0.0
+                is_open, at_rate = found.opening.height > 0.0, units.at(case.rate)
                 preset, config = found.result.preset, found.result.config
                 texts += [
                     preset if case.is_pam4 else f"Preset {preset}",
-                    f"Adc {config.reference_ctle.adc_db} dB", *opening_texts(found.opening),
-                    f"{'Open' if is_open else 'Closed'} at {_target_name(case.target)}",
+                    f"Adc {config.reference_ctle.adc_db} dB", *at_rate.opening_cells(found.opening),
+                    f"Closed at {_target_name(case.target)}" if not is_open
+                    else f"Open at {_target_name(case.target)}" if not at_rate.has_limits
+                    else f"{'Passes' if at_rate.passes(found.opening) else 'Below limits'} at {_target_name(case.target)}",
                 ]
-                tip = f"Error rate at the sampling phase: {format_rate(found.opening.error_rate)}"
+                tip = "\n".join(filter(None, (
+                    f"Error rate at the sampling phase: {format_rate(found.opening.error_rate)}",
+                    at_rate.verdict(found.opening, case.target),
+                )))
                 tab = "PAM4" if case.is_pam4 else "NRZ"
                 if is_in_use:
                     tip += f"\nIn use in the {tab} tab."
@@ -320,7 +335,10 @@ class RateWindow(QDialog):
                     tip += f"\nClick to use it in the {tab} tab."
                 else:
                     tip += f"\nThe {tab} tab can have a noise of at most {MAX_NOISE_RMS:g}, so this row cannot be used there."
-                color = BEST_COLOR if is_open else CLOSED_COLOR
+                color = (
+                    CLOSED_COLOR if not is_open
+                    else BELOW_LIMITS_COLOR if at_rate.is_below_limits(found.opening, case.target) else BEST_COLOR
+                )
             limit = self._channel_menus()[self._is_pam4].explain_reflection_limit(case.symbol_rate)
             tip = "\n".join(filter(None, (tip, limit)))
             for column in range(len(HEADERS)):
@@ -336,7 +354,7 @@ class RateWindow(QDialog):
         self.start_button.setEnabled(bool(self._cases) and not self.is_busy())
         set_explanation(self.summary, "\n".join(self._describe()))
         tabs = self._tabs() if self._cases else ()
-        self.settings_label.setText("\n".join(_describe_tab(*tab) for tab in tabs))
+        self.settings_label.setText("\n".join(_describe_tab(*tab, first.level_mv) for tab in tabs))
 
     def _describe(self):
         if not self._cases:
@@ -354,7 +372,13 @@ class RateWindow(QDialog):
         ]
         closed = [case.rate for case in self._cases if case.rate not in opened]
         parts = [f"{word} at {', '.join(rates)}" for word, rates in (("open", opened), ("closed", closed)) if rates]
-        return [*lines, f"The eye is {', and '.join(parts)}."]
+        lines.append(f"The eye is {', and '.join(parts)}.")
+        units = self.parent().units
+        below = [
+            case.rate for case in self._cases
+            if case.rate in opened and units.at(case.rate).is_below_limits(self._result(case).opening, case.target)
+        ]
+        return [*lines, f"It is below the limits at {', '.join(below)}."] if below else lines
 
 
 def _find_best(config, target, report):

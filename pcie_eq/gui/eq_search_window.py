@@ -12,7 +12,7 @@ from pcie_eq.gui.background_job import BackgroundJob
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
-from pcie_eq.gui.preset_table import dfe_taps_text, format_numbers, make_item, opening_texts
+from pcie_eq.gui.preset_table import dfe_taps_text, format_numbers, make_item, mark_limits
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
 
@@ -37,7 +37,7 @@ class EqSearchWindow(QDialog):
         self._is_pam4 = is_pam4
         self._config, self._apply, self._is_current = config, apply, is_current
         self.found = []
-        self._key = self._search = None
+        self._key = self._search = self._units = None
 
         self.summary = QLabel()
         self.target_combo = make_target_combo(is_pam4)
@@ -81,6 +81,8 @@ class EqSearchWindow(QDialog):
         self.activateWindow()
         if not self.is_busy() and not (self.found and self._is_up_to_date()):
             self.start_search()
+        elif self._units != self._units_now():
+            self._draw()
 
     def is_busy(self):
         return self._search is not None
@@ -100,9 +102,18 @@ class EqSearchWindow(QDialog):
             return
         if self.is_busy() and not self._is_up_to_date():
             self._stop()
-        if not self.is_busy():
+        if self._units != self._units_now():
+            self._draw()  # The data rate can change the unit and the limits, but not the results.
+        elif not self.is_busy():
             self._write_status()
             self._select_current()
+
+    def on_units_changed(self):
+        """Show the results in another unit, or with other limits."""
+        self._draw()
+
+    def _units_now(self):
+        return self.parent().units.for_tab(self._is_pam4)
 
     def _target(self):
         return TARGETS[self.target_combo.currentText()]
@@ -130,9 +141,10 @@ class EqSearchWindow(QDialog):
             self.summary.setText(f"{type(error).__name__}: {error}")
 
     def _draw(self):
+        self._units = units = self._units_now()
         headers = [
-            "Preset", "TX Taps (C-2 / C-1 / C+1)" if self._is_pam4 else "Pre / De (dB)", "CTLE", "Height", "Width (UI)",
-            "Simulated Eye", "Errors", "Phase (UI)",
+            "Preset", "TX Taps (C-2 / C-1 / C+1)" if self._is_pam4 else "Pre / De (dB)", "CTLE",
+            f"Height{units.voltage_unit}", f"Width{units.time_unit}", f"Simulated Eye{units.voltage_unit}", "Errors", "Phase (UI)",
             "DFE Taps",
         ]
         self.table.setColumnCount(len(headers))
@@ -143,14 +155,17 @@ class EqSearchWindow(QDialog):
             is_open = opening.height > 0.0
             texts = [
                 self._preset(result), format_numbers(result.tx, 3 if self._is_pam4 else 2), self._ctle(result),
-                *opening_texts(opening),
-                format_numbers([result.eye], 4), f"{result.errors} of {result.measured}", format_numbers([result.phase / SPB], 3),
+                *units.opening_cells(opening),
+                units.voltage_cell(result.eye), f"{result.errors} of {result.measured}", format_numbers([result.phase / SPB], 3),
                 dfe_taps_text(result.dfe_taps),
             ]
             for column, text in enumerate(texts):
                 item = make_item(text, is_best=row == 0 and is_open)
                 if column in (3, 4):
-                    set_tip(item, f"Error rate at the sampling phase: {format_rate(opening.error_rate)}")
+                    set_tip(item, "\n".join(filter(None, (
+                        f"Error rate at the sampling phase: {format_rate(opening.error_rate)}",
+                        mark_limits(item, opening, self._target(), units),
+                    ))))
                 elif column == 8:
                     item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
@@ -177,7 +192,8 @@ class EqSearchWindow(QDialog):
             target = self.target_combo.currentText()
             if opening.height > 0.0:
                 lines.append(
-                    f"Best at {target}: {name}, height {opening.height:.4f}, width {opening.width_ui:.3f} UI"
+                    f"Best at {target}: {name}, height {self._units.voltage(opening.height)}, "
+                    f"width {self._units.time(opening.width_ui)}"
                 )
             else:
                 lines.append(f"Nothing reaches {target}. Lowest error rate: {name}, {format_rate(opening.error_rate)}")

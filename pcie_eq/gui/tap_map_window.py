@@ -95,6 +95,7 @@ class TapMapWindow(KeyedWindow):
         for label in (self.legend, self.pointed, self.summary):
             layout.addWidget(label)
         self._show_range(16, 13)
+        self._units = self.parent().units.for_tab(self._is_pam4)
         self._point_at(None)
         resize_within_screen(self, 760, 780, self.parent().screen())
 
@@ -112,6 +113,7 @@ class TapMapWindow(KeyedWindow):
         return measured.openings[TARGETS[self.target_combo.currentText()]].height
 
     def _draw(self):
+        self._units = units = self.parent().units.for_tab(self._is_pam4)
         for item in self._items:
             item.setVisible(self.result is not None)
         for label in self._labels:
@@ -126,7 +128,9 @@ class TapMapWindow(KeyedWindow):
         heights = np.full([round(-min(getattr(cell, tap) for cell in cells) / MAP_STEP) + 1 for tap in ("cm1", "cp1")], np.nan)
         for cell in cells:
             heights[self._index(cell.cm1, cell.cp1)] = self._height(cell)
-        largest = max(np.nanmax(heights), 1e-3)
+        heights = heights * units.voltage_scale
+        largest = max(np.nanmax(heights), 1e-3 * units.voltage_scale)
+        self.color_bar.getAxis("left").setLabel(f"Height{units.voltage_unit}")
         self.image.setImage(np.where(heights > 0.0, heights, np.nan), autoLevels=False)
         self.color_bar.setLevels((0.0, largest))
         self.closed_image.setImage(np.where(heights == 0.0, 0.5, np.nan), autoLevels=False, levels=(0.0, 1.0))
@@ -162,19 +166,25 @@ class TapMapWindow(KeyedWindow):
         if largest > 0.0:
             near = sum(self._height(cell) >= 0.9 * largest for cell in cells)
             lines.append(
-                f"Largest height: {largest:.4f} at {_format_taps(best.cm1, best.cp1)}. "
+                f"Largest height: {self._units.voltage(largest)} at {_format_taps(best.cm1, best.cp1)}. "
                 f"{near} of {len(cells)} cells reach at least 90% of it."
             )
+            if self._units.limit_mv > 0.0 and self._units.is_checked(TARGETS[self.target_combo.currentText()]):
+                enough = sum(self._height(cell) >= self._units.limit_level for cell in cells)
+                lines.append(
+                    f"{enough} of {len(cells)} cells reach the limit of {self._units.voltage(self._units.limit_level)} at "
+                    f"{self._units.rate}. The width is not checked here."
+                )
         else:
             lines.append("The eye is closed everywhere on the map.")
         if presets:
             preset = max(presets, key=self._height)
             if self._height(preset) > 0.0:
-                lines.append(f"Best preset: {self._preset_name(preset)}, {self._height(preset):.4f}")
+                lines.append(f"Best preset: {self._preset_name(preset)}, {self._units.voltage(self._height(preset))}")
             else:
                 lines.append("The eye is closed with every shown preset.")
         nearest = next((cell for cell in cells if self._index(cell.cm1, cell.cp1) == self._index(*current)), None)
-        height = "" if nearest is None else f", {self._height(nearest):.4f} in this cell"
+        height = "" if nearest is None else f", {self._units.voltage(self._height(nearest))} in this cell"
         lines.append(f"Current taps: {_format_taps(*current)}{height}")
         if isinstance(self.inputs.config, Pam4SimulationConfig):
             lines.append(no_negative_zero(
@@ -213,7 +223,7 @@ class TapMapWindow(KeyedWindow):
         name = "" if measured.preset is None else f"{self._preset_name(measured)}: "
         set_explanation(
             self.pointed,
-            f"{name}{_format_taps(measured.cm1, measured.cp1)}, height {self._height(measured):.4f}"
+            f"{name}{_format_taps(measured.cm1, measured.cp1)}, height {self._units.voltage(self._height(measured))}"
         )
 
     def _on_mouse_moved(self, position):

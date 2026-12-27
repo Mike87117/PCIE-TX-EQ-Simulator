@@ -187,7 +187,8 @@ def step_9(win, picture=_no_picture):
 
 
 def _pam4_heights(window):
-    return [line.split("height ")[1].split()[0] for line in window.summary.text().split("\n")[1:]]
+    lines = window.summary.text().split("\n")[1:]
+    return [line.split("height ")[1].split()[0] for line in lines if not line.startswith("Limits")]
 
 
 # The data rates need only the line, the noise and the jitter from the steps before them.

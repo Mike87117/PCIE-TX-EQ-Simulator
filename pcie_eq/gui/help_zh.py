@@ -369,9 +369,10 @@ CHINESE_TEXTS = {
     "checked Auto box.": (
         "怎麼用：在 Setting 選一個設定。其他設定維持主視窗的值，只有勾選 Auto 的會自動調整。"
     ),
-    "How to read it: each point is one value that was tried. At 0, the eye is closed. The dashed line is your "
-    "present value.": (
-        "怎麼看：每一點是試過的一個值，降到 0 就是 eye 閉合，虛線是你目前的值。"
+    "How to read it: each point is one value that was tried. At 0, the eye is closed. The upright dashed line "
+    "is your present value, and the level one is the limit of View > Units and Eye Limits.": (
+        "怎麼看：每一點是試過的一個值，降到 0 就是 eye 閉合。直的虛線是你目前的值，"
+        "橫的虛線是 View > Units and Eye Limits 的合格線。"
     ),
     "The result is written below the plots. For example, Line Loss shows how much more loss the line can "
     "have.": (
@@ -381,9 +382,10 @@ CHINESE_TEXTS = {
     "a minute.": (
         "怎麼用：先在主視窗把 Channel Model 選成 Lossy Line。計算可能需要一分鐘。"
     ),
-    "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, red "
-    "a closed one.": (
-        "怎麼看：每一列是一個資料速率，並使用替它找到的最好設定。綠色是 eye 打開，紅色是閉合。"
+    "How to read it: each row is one data rate with the best settings found for it. Green is an open eye, "
+    "yellow one below the limits of View > Units and Eye Limits, and red a closed one.": (
+        "怎麼看：每一列是一個資料速率，並使用替它找到的最好設定。綠色是 eye 打開，"
+        "黃色是未達 View > Units and Eye Limits 的合格線，紅色是閉合。"
     ),
     "Click a row to use its line and all of its settings in the main window. A bold row is in use there.": (
         "點一列，就會在主視窗使用該列的線路和所有設定。粗體的那一列是目前使用的設定。"
@@ -446,6 +448,54 @@ CHINESE_TEXTS = {
     "Lower plot: the error rate for each sampling time. Where the curve is below the dashed line, the target "
     "is reached.": (
         "下圖：每個取樣時間的錯誤率。曲線低於虛線的地方，就達到目標。"
+    ),
+    "Thick bars: the limits of View > Units and Eye Limits, for height and width. Green bars fit into the eye, "
+    "red bars do not.": (
+        "粗線：View > Units and Eye Limits 的高度和寬度合格線。綠色代表 eye 放得下，紅色代表放不下。"
+    ),
+    "Show results in mV and ps, and choose how large the eye must be at each data rate.": (
+        "用 mV 和 ps 顯示結果，並設定每個資料速率的 eye 至少要多大。"
+    ),
+    "Choose the unit, and enter how large the eye must be. Every window and the report then use it.": (
+        "選擇單位，並輸入 eye 至少要多大。所有視窗和報告都會跟著使用。"
+    ),
+    "How to use it: enter the TX swing of your transmitter, and for each data rate the smallest height and width "
+    "that you accept. 0 means no limit.": (
+        "怎麼用：輸入發送端的 TX swing，以及每個資料速率可接受的最小高度和寬度。0 代表不設合格線。"
+    ),
+    "TX Swing is the full signal from lowest to highest, so half of it is the full level of 1. It only converts "
+    "results into mV, and changes no result.": (
+        "TX Swing 是訊號從最低到最高的電壓，所以它的一半就是相對值 1。它只用來把結果換算成 mV，不會改變模擬結果。"
+    ),
+    "The limits are compared with the smallest statistical eye, at an error rate of 1e-12 for NRZ and 1e-6 for "
+    "PAM4. Simulated eyes are not compared.": (
+        "合格線是和最小的 statistical eye 比較，NRZ 用 1e-12 的錯誤率，PAM4 用 1e-6。Simulated Eye 不會拿來比較。"
+    ),
+    "They are meant for the eye after the equalization of the receiver, so choose the DFE view.": (
+        "合格線是給接收端等化之後的 eye 用的，所以要選 DFE view。"
+    ),
+    "The limits at the start come from published receiver tests: 15 mV and 0.3 UI at 16 and 32 GT/s, 6 mV and "
+    "0.1 UI at 64 GT/s. No reliable values were found for the other data rates.": (
+        "預設的合格線來自公開的接收端測試資料：16 和 32 GT/s 是 15 mV、0.3 UI，64 GT/s 是 6 mV、0.1 UI。"
+        "其他速率找不到可靠的數值，所以沒有預設。"
+    ),
+    "The swing and the limits are saved in the settings file. The unit is kept for the next start.": (
+        "TX Swing 和合格線會存在設定檔裡。單位則會保留到下次開啟程式。"
+    ),
+    "This is a teaching model. An eye that passes here can still fail a real compliance test.": (
+        "這是教學用的模型。在這裡通過，不代表真正的 compliance 測試也會通過。"
+    ),
+    "Relative: voltages are parts of the full transmitter level, and times are parts of a UI.\n"
+    "mV and ps: as on an oscilloscope. The program keeps this choice for the next start.": (
+        "Relative：電壓以發送端的最大電壓為 1，時間以 UI 表示。\n"
+        "mV and ps：和示波器一樣的單位。程式會記住這個選擇，下次開啟時繼續使用。"
+    ),
+    "Differential, peak to peak. PCIe transmitters use about 800 to 1200 mV.": (
+        "差動訊號的 peak to peak 電壓。PCIe 發送端大約是 800 到 1200 mV。"
+    ),
+    "0 means no limit.": "0 代表不設合格線。",
+    "Use a swing of 800 mV and the published limits again. The unit stays.": (
+        "TX Swing 回到 800 mV，合格線回到公開資料的數值。單位不變。"
     ),
     "How to use it: the settings at the first opening become the reference. Then change something in the main "
     "window. Return to Reference brings the old settings back.": (

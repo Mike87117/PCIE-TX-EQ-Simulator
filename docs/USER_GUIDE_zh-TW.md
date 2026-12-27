@@ -129,6 +129,7 @@ DFE 記得前三個位元判斷成 0 還是 1，直接把它們留下的影響�
 
 上半部的橘色線圍出錯誤率低於 1e-12 的範圍。下半部是浴缸曲線：橫軸是取樣時間，縱軸是錯誤率，-12 就是 1e-12。
 取樣點左右都是平坦的底部，表示取樣時間偏一點也沒關係。
+中間的綠色十字是合格線：直的是最小眼高，橫的是最小眼寬。未達合格線時會變成紅色。
 
 為什麼不能直接數錯誤？錯誤率 1e-12 是平均一兆個位元才錯一個。模擬 492 個位元沒有錯誤，只能說明錯誤率大概低於 1%。
 統計眼圖把所有位元組合、雜訊和抖動的機率算在一起，才能回答這個問題。
@@ -181,9 +182,11 @@ DFE 記得前三個位元判斷成 0 還是 1，直接把它們留下的影響�
 | Data Rate | Line Loss (dB) | Noise (RMS) | Jitter (RMS) | Best Preset | CTLE | Height | Width (UI) | Eye |
 |---|---|---|---|---|---|---|---|---|
 | 8 GT/s | 12.1 | 0.0035 | 0.0050 UI = 0.625 ps | Preset 5 | Adc -9 dB | 0.4954 | 0.852 | Open at 1e-12 |
-| 16 GT/s | 20.0 | 0.0050 | 0.0100 UI = 0.625 ps | Preset 5 | Adc -7 dB | 0.2690 | 0.728 | Open at 1e-12 |
-| 32 GT/s | 34.1 | 0.0071 | 0.0200 UI = 0.625 ps | Preset 5 | Adc -12 dB | 0.0826 | 0.602 | Open at 1e-12 |
-| 64 GT/s | 34.1 | 0.0010 | 0.0050 UI = 0.156 ps | Q1 | Adc -13 dB | 0.0342 | 0.233 | Open at 1e-6 |
+| 16 GT/s | 20.0 | 0.0050 | 0.0100 UI = 0.625 ps | Preset 5 | Adc -7 dB | 0.2690 | 0.728 | Passes at 1e-12 |
+| 32 GT/s | 34.1 | 0.0071 | 0.0200 UI = 0.625 ps | Preset 5 | Adc -12 dB | 0.0826 | 0.602 | Passes at 1e-12 |
+| 64 GT/s | 34.1 | 0.0010 | 0.0050 UI = 0.156 ps | Q1 | Adc -13 dB | 0.0342 | 0.233 | Passes at 1e-6 |
+
+`Passes` 代表眼高和眼寬都達到合格線。8 GT/s 沒有預設的合格線，所以只寫 `Open`。
 
 線路沒有換，速率提高時卻有三件事同時變差：
 
@@ -241,9 +244,10 @@ tap 變多，眼圖為什麼反而變小？PCIe 6.0 參考接收端限制了 tap
 | 旁邊的線路會干擾嗎 | **Crosstalk** 選 **Near-end (NEXT)** 或 **Far-end (FEXT)** |
 | 三個 TX tap 怎麼互相影響 | **View** → **TX Tap Map** （`Ctrl+M`） |
 | DFE 判斷錯誤會不會連續出錯 | **View** → **PAM4 Error Bursts** （`Ctrl+U`） |
+| 眼圖是多少 mV 和 ps，離合格線還有多少 | **View** → **Units and Eye Limits** （`Ctrl+I`） |
 | 改一個設定，前後差多少 | **View** → **Compare with Reference** （`Ctrl+K`） |
 
 用 **File** → **Save Settings** （`Ctrl+S`）保存目前的設定，用 **File** → **Export Report** （`Ctrl+R`）匯出包含圖表和數字的報告。
 
 想了解計算方法和資料來源，可以看這些英文說明：[Lossy line](LOSSY_LINE.md)、[Reference CTLE](REFERENCE_CTLE.md)、
-[Statistical eye](STATISTICAL_EYE.md)、[PAM4 receiver](PAM4_RECEIVER.md)、[Crosstalk](CROSSTALK.md)、[Error bursts](ERROR_BURSTS.md)。
+[Statistical eye](STATISTICAL_EYE.md)、[Eye limits](EYE_LIMITS.md)、[PAM4 receiver](PAM4_RECEIVER.md)、[Crosstalk](CROSSTALK.md)、[Error bursts](ERROR_BURSTS.md)。

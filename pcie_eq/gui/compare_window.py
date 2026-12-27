@@ -1,6 +1,6 @@
 """Window that compares the current settings of one tab with a reference that was kept earlier."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pyqtgraph as pg
@@ -12,12 +12,12 @@ from PyQt5.QtWidgets import (
 
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
-from pcie_eq.gui.preset_table import format_numbers, opening_texts
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.settings_summary import settings_rows
 from pcie_eq.gui.statistical_window import (
     NRZ_EYES, OPENING_TIP, PAM4_EYES, TARGETS, FollowingWindow, StatisticalEyePlot, format_rate, make_target_combo,
 )
+from pcie_eq.gui.units import EyeUnits
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import measure_nrz_stage, smallest_opening
 from pcie_eq.statistical_eye import FLOOR, StatisticalEye, calculate_statistical_eye
@@ -35,6 +35,7 @@ class _Settings:
     stage: str
     texts: tuple    # (name, value) pairs
     state: dict     # For returning to these settings.
+    units: EyeUnits
 
 
 @dataclass(frozen=True)
@@ -66,9 +67,9 @@ def _change(before, after, digits, is_larger_better=True):
     return f"{change:+.{digits}f}", 1 if (change > 0) == is_larger_better else -1
 
 
-def _opening_change(before, after, value, digits):
+def _opening_change(before, after, change):
     if before.height > 0.0 and after.height > 0.0:
-        return _change(getattr(before, value), getattr(after, value), digits)
+        return change
     if before.height > 0.0:
         return "now closed", -1
     return ("now open", 1) if after.height > 0.0 else ("", 0)
@@ -85,20 +86,41 @@ def _rate_change(before, after):
     return (f"{limit}{shown} times lower", 1) if after < before else (f"{limit}{shown} times higher", -1)
 
 
-def result_rows(reference, current, target, is_pam4):
-    """Return (name, reference, current, difference, verdict) for every result."""
+def _limit_row(before, after, target, old, new):
+    """Tell whether each eye reaches the limits of its own data rate."""
+    texts = [
+        "Not checked" if not units.is_checked(target) else "Passed" if units.passes(opening) else "Not passed"
+        for opening, units in ((before, old), (after, new))
+    ]
+    verdict = {("Not passed", "Passed"): 1, ("Passed", "Not passed"): -1}.get(tuple(texts), 0)
+    return ("Eye Limits", *texts, {1: "now passed", -1: "now not passed"}.get(verdict, ""), verdict)
+
+
+def result_rows(reference, current, target, is_pam4, old, new):
+    """
+    Return (name, reference, current, difference, verdict) for every result.
+
+    old and new are the EyeUnits of the reference and of the current settings.
+    """
     before, after = smallest_opening(reference.eye, target), smallest_opening(current.eye, target)
     smallest, errors = ("Smallest Eye ", "Symbol") if is_pam4 else ("Eye ", "Bit")
-    heights, widths = zip(opening_texts(before), opening_texts(after))
+    heights, widths = zip(old.opening_cells(before), new.opening_cells(after))
+
+    def voltage_change(first, second):
+        return _change(first * old.voltage_scale, second * new.voltage_scale, new.voltage_digits)
+
+    width_change = _change(before.width_ui * old.time_scale, after.width_ui * new.time_scale, new.time_digits)
     return [
-        (f"Statistical {smallest}Height", *heights, *_opening_change(before, after, "height", 4)),
-        (f"Statistical {smallest}Width (UI)", *widths, *_opening_change(before, after, "width_ui", 3)),
+        (f"Statistical {smallest}Height{new.voltage_unit}", *heights,
+         *_opening_change(before, after, voltage_change(before.height, after.height))),
+        (f"Statistical {smallest}Width{new.time_unit}", *widths, *_opening_change(before, after, width_change)),
         ("Error Rate at the Sampling Point", format_rate(before.error_rate), format_rate(after.error_rate),
          *_rate_change(before.error_rate, after.error_rate)),
-        (f"Simulated {smallest}Height", format_numbers([reference.simulated_eye], 4),
-         format_numbers([current.simulated_eye], 4), *_change(reference.simulated_eye, current.simulated_eye, 4)),
+        (f"Simulated {smallest}Height{new.voltage_unit}", old.voltage_cell(reference.simulated_eye),
+         new.voltage_cell(current.simulated_eye), *voltage_change(reference.simulated_eye, current.simulated_eye)),
         (f"Simulated {errors} Errors", f"{reference.errors} of {reference.symbols}",
          f"{current.errors} of {current.symbols}", *_change(reference.errors, current.errors, 0, is_larger_better=False)),
+        *([_limit_row(before, after, target, old, new)] if old.is_checked(target) or new.is_checked(target) else []),
     ]
 
 
@@ -134,7 +156,8 @@ class CompareWindow(FollowingWindow):
     def _take_inputs(self):
         window, (config, stage) = self.parent(), self._config()
         texts = ("Measured After", stage), *settings_rows(window, self._is_pam4, config)
-        return _Settings(config, self._is_pam4, stage, texts, window.undo_history.current_state())
+        units = window.units.for_tab(self._is_pam4)
+        return _Settings(config, self._is_pam4, stage, texts, window.undo_history.current_state(), units)
 
     def _on_calculated(self, inputs, result):
         if self.reference is None:
@@ -202,20 +225,25 @@ class CompareWindow(FollowingWindow):
         self._restore(self.reference[0].state)
 
     def _draw(self):
+        # The limits and the swing can have changed since the last calculation.
+        new = self.parent().units.for_tab(self._is_pam4)
         if self.reference is None or self.result is None:
             for plot in (self.reference_plot, self.current_plot):
-                plot.draw(None, None)
+                plot.draw(None, None, new)
             for line in self.reference_contours:
                 line.setData([], [])
             self.table.setRowCount(0)
             return
         (settings, measured), target = self.reference, TARGETS[self.target_combo.currentText()]
-        limits = self.reference_plot.draw(measured.eye, target), self.current_plot.draw(self.result.eye, target)
+        # The reference keeps its own data rate and swing, but both eyes have to reach the present limits.
+        old = replace(self.parent().units.at(settings.units.rate), swing_mv=settings.units.swing_mv)
+        limits = self.reference_plot.draw(measured.eye, target, old), self.current_plot.draw(self.result.eye, target, new)
         self.reference_plot.show_voltage(max(limits))
         for index, line in enumerate(self.reference_contours):
-            line.setData(*measured.eye.contour(index, target))
+            times, voltages = measured.eye.contour(index, target)
+            line.setData(times * old.time_scale / new.time_scale, voltages * old.voltage_scale / new.voltage_scale)
         self._fill_table(
-            result_rows(measured, self.result, target, self._is_pam4), changed_settings(settings, self.inputs)
+            result_rows(measured, self.result, target, self._is_pam4, old, new), changed_settings(settings, self.inputs)
         )
 
     def _fill_table(self, results, settings):

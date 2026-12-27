@@ -33,8 +33,9 @@ decision from causing many more ([1]).
 | (\|d1\| + \|d2\| + 0.85 \|d3\| + 0.60 \|d4\| + 0.25 \|d5\| + 0.10 \|d6\| + 0.05 (\|d7\| + ... + \|d16\|)) / h0 < 0.85 | [3], [6] |
 | Tap 1: 0.4 V, tap 2: 0.2 V, taps 3 to 6: 0.125 V, taps 7 to 16: 0.04 V | Only [3], which calls them its interpretation of the specification |
 
-- **Assumption:** a level of 1 is 0.4 V. The transmitter voltage was not found in a public source. The largest taps are
-  then 0.5 for the first two (the range of the sliders), 0.312 for taps 3 to 6, and 0.1 for taps 7 to 16.
+- **Assumption:** a level of 1 is 0.4 V, which is a swing of 800 mV. This is the smallest full swing in public data
+  sheets ([EYE_LIMITS.md](EYE_LIMITS.md)). Another TX swing in **View > Units and Eye Limits** changes only the units of the
+  results, and not these limits. The largest taps are then 0.5 for the first two (the range of the sliders), 0.312 for taps 3 to 6, and 0.1 for taps 7 to 16.
 - Auto DFE keeps these limits. If the post-cursors are larger, it uses the allowed taps with the smallest sum of the
   squared errors. The sliders of the first three taps do not stop at the limits, but the text below them names the
   first and the second limit.

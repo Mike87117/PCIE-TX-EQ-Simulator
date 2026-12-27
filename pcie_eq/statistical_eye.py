@@ -43,11 +43,17 @@ _ALL = slice(None)
 
 @dataclass(frozen=True)
 class Opening:
-    """One eye at a target error rate. The width is measured at the threshold. 0 means closed."""
+    """
+    One eye at a target error rate. The width is measured at the threshold. 0 means closed.
+
+    voltages and offsets_ui are the ends of the height and of the width.
+    """
     threshold: float
     height: float
     width_ui: float
     error_rate: float
+    voltages: tuple[float, float] = (0.0, 0.0)
+    offsets_ui: tuple[float, float] = (0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -105,15 +111,18 @@ class StatisticalEye:
     def opening(self, eye, target):
         """Measure one eye at a target error rate."""
         index, center = self.threshold_index(eye), self._center
-        height = _open_range(self.voltage, self.errors[eye, center], index, target)
-        width = _open_range(self.offset_ui, self.bathtub(eye), center, target)
-        return Opening(float(self.voltage[index]), height, width, float(self.errors[eye, center, index]))
+        low, high = _open_range(self.voltage, self.errors[eye, center], index, target)
+        first, last = _open_range(self.offset_ui, self.bathtub(eye), center, target)
+        return Opening(
+            float(self.voltage[index]), high - low, last - first, float(self.errors[eye, center, index]),
+            (low, high), (first, last),
+        )
 
 
 def _open_range(axis, rates, start, target):
-    """Return the length of the unbroken range around start with rates up to target."""
+    """Return the ends of the unbroken range around start with rates up to target. They are equal if there is none."""
     if rates[start] > target:
-        return 0.0
+        return float(axis[start]), float(axis[start])
     logs = np.log10(rates) - np.log10(target)
     ends = []
     for direction in (-1, 1):
@@ -127,7 +136,7 @@ def _open_range(axis, rates, start, target):
             # Between two points, the logarithm of the rate is taken as a straight line.
             part = logs[i] / (logs[i] - logs[j]) if logs[j] != logs[i] else 0.0
             ends.append(axis[i] + part * (axis[j] - axis[i]))
-    return float(ends[1] - ends[0])
+    return float(ends[0]), float(ends[1])
 
 
 class _Grid:

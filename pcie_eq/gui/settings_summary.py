@@ -27,16 +27,22 @@ def settings_rows(window, is_pam4, config):
             ("TX Taps (C-1 / C0 / C+1)", format_numbers([window.cm1_current, c0, window.cp1_current], 4)),
         ]
         pattern, phase = window.pattern_combo.currentText(), config.sampling_phase
-    boost = config.ctle_gain
+    boost, units = config.ctle_gain, window.units.for_tab(is_pam4)
+    noise, jitter = format_rms(config.noise_rms), f"{format_rms(config.jitter_rms)} UI"
+    if config.noise_rms > 0.0:
+        noise += f" = {config.noise_rms * units.level_mv:.1f} mV"
+    if config.jitter_rms > 0.0:
+        jitter += f" = {config.jitter_rms * units.ui_ps:.3f} ps"
     after = "DFE" if is_pam4 and config.phase_stage == "DFE" else "CTLE"
     return [
         ("Data Rate", channel_menu.rate),
         ("Test Pattern", f"{pattern}, {len(config.symbols)} symbols"),
+        ("TX Swing", f"{units.swing_mv:g} mV peak to peak"),
         ("TX Preset", preset),
         *transmitter,
         ("Channel", channel_menu.full_description(config.channel_alpha)),
-        ("RX Noise (RMS)", format_rms(config.noise_rms)),
-        ("TX Jitter (RMS)", f"{format_rms(config.jitter_rms)} UI"),
+        ("RX Noise (RMS)", noise),
+        ("TX Jitter (RMS)", jitter),
         ("Crosstalk", crosstalk_menu.describe()),
         ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
         ("DFE Taps", format_numbers(config.dfe_taps, 3)),

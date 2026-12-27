@@ -24,6 +24,9 @@ from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.report_export import on_export_report
+from pcie_eq.gui.units import (
+    DEFAULT_LIMITS, DEFAULT_SWING_MV, MAX_HEIGHT_MV, MAX_WIDTH_UI, NO_LIMIT, RATES, SWING_LIMITS_MV,
+)
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
 from pcie_eq.lossy_line import LOSS_LIMITS_DB
 from pcie_eq.pcie6_dfe import PCIE6_TAPS
@@ -37,7 +40,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 13
+VERSION = 14
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 9 MB.
@@ -212,6 +215,10 @@ _CHECK_FILE = _section({
     "format": lambda value, _: value,
     "version": lambda value, _: value,
     "active_tab": _choice("NRZ", "PAM4"),
+    "tx_swing_mv": _number(*SWING_LIMITS_MV),
+    "eye_limits": _section({
+        rate: _section({"height_mv": _number(0.0, MAX_HEIGHT_MV), "width_ui": _number(0.0, MAX_WIDTH_UI)}) for rate in RATES
+    }),
     "nrz": _section({
         "preset": _choice(CUSTOM_PRESET, *(f"Preset {p}" for p in PCIE_PRESET_DB_TABLE)),
         "mode": _choice("db", "tap", "preset"),
@@ -287,6 +294,10 @@ def check_settings(data, window):
         for section in ("nrz", "pam4"):
             if data["version"] < since and type(data.get(section)) is dict:
                 data = {**data, section: {**data[section], **new}}
+    # The transmitter swing and the eye limits were added in version 14.
+    if data["version"] < 14:
+        limits = {rate: dict(zip(("height_mv", "width_ui"), DEFAULT_LIMITS.get(rate, NO_LIMIT))) for rate in RATES}
+        data = {**data, "tx_swing_mv": DEFAULT_SWING_MV, "eye_limits": limits}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -336,6 +347,7 @@ def collect_settings(window):
         "format": FORMAT,
         "version": VERSION,
         "active_tab": "PAM4" if window.tabs.currentWidget() is window.pam4_tab else "NRZ",
+        **window.units.settings(),
         "nrz": {
             "preset": window.current_preset,
             "mode": window.control_mode,
@@ -380,6 +392,7 @@ def apply_settings(window, settings):
     with window.ui_sync() as active:
         if not active:
             return
+        window.units.restore(settings)
         window.current_preset = nrz["preset"]
         window.control_mode = nrz["mode"]
         window.cm1_current, window.cp1_current = nrz["c_minus1"], nrz["c_plus1"]
@@ -417,8 +430,7 @@ def apply_settings(window, settings):
             hint.forget()
         window.pam4_symbols = PAM4_LEVELS[np.array(list(map(int, pam4["symbols"])))]
         window.tabs.setCurrentWidget(window.pam4_tab if settings["active_tab"] == "PAM4" else window.nrz_tab)
-    window.full_refresh()
-    window.pam4_full_refresh()
+    window.units.redraw()
 
 
 # ---------- File menu ----------
