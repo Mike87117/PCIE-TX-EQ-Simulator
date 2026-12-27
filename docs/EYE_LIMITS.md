@@ -41,7 +41,7 @@ What to keep in mind:
 
 - The sources are published by makers of test equipment and chips. The specification itself is not public and was not read.
 - For 64 GT/s, the source names the limit of the top eye. This program applies it to all three eyes.
-- The simplified channel has no separate model of the package, and only one crosstalk neighbor. A real test includes more.
+- The package is only modeled if it is one of the [cascaded parts](CASCADED_PARTS.md), and there is only one crosstalk neighbor. A real test includes more.
 - The limits belong to the error rates in the table. At another target error rate they are not checked.
 - The short simulation has no error rate, so **Simulated Eye** is not compared with the limits.
 - The TX Tap Map calculates no width, so it compares only the height.

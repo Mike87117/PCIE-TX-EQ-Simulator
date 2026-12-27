@@ -5,6 +5,7 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.channel_menu import CASCADE
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.plot_zoom import PlotZoom
@@ -18,6 +19,8 @@ RISE_TIMES_PS = (FASTEST, "10", "20", "35", "50", "100", "200")
 INPUT_PEN = pg.mkPen((80, 170, 255), width=2)
 OUTPUT_PEN = pg.mkPen((255, 165, 0), width=2, style=Qt.DashLine)
 MARK_PEN = pg.mkPen((190, 190, 190), style=Qt.DashLine)
+PART_COLOR = (150, 200, 150)
+PART_PEN = pg.mkPen(PART_COLOR, style=Qt.DotLine)
 LOWEST_DB = -60.0
 
 
@@ -76,6 +79,8 @@ class TdrWindow(QDialog):
             self.impedance_plot.addItem(line, ignoreBounds=True)
         self.reflection_plot.addItem(self.nyquist_line, ignoreBounds=True)
 
+        self.part_marks = []
+
         self.message = explanation_label("")
         self.summary = QLabel()
         layout = QVBoxLayout(self)
@@ -114,8 +119,8 @@ class TdrWindow(QDialog):
         self.result, message = None, ""
         if data is None:
             message = (
-                "The channel is not an S-parameter file. Choose S-parameters (.s2p, .s4p) as the Channel Model in the "
-                "main window, and load a file."
+                "The channel has no reflections to show. In the main window, choose S-parameters (.s2p, .s4p) as the "
+                "Channel Model and load a file, or choose Cascaded Parts."
             )
         elif data.reflection is None:
             message = (
@@ -131,6 +136,7 @@ class TdrWindow(QDialog):
         set_explanation(self.message, message)
         self.message.setVisible(bool(message))
         self._draw_impedance(data)
+        self._draw_parts(menu.part_ends)
         lines = self._draw_reflection(data, menu.symbol_rate / 2)
         if data is not None and data.reflection is not None:
             lines = [*self._describe(data, name), *lines]
@@ -154,6 +160,23 @@ class TdrWindow(QDialog):
             (min(both.min() - margin, 0.85 * data.reference_ohm), max(both.max() + margin, 1.15 * data.reference_ohm)), 0,
         )
 
+    def _draw_parts(self, ends):
+        """Name the parts of the channel. A line shows where each one starts."""
+        for mark in self.part_marks:
+            self.impedance_plot.removeItem(mark)
+        self.part_marks = []
+        if self.result is None:
+            return
+        starts = [0.0, *(end for _, end in ends)]
+        for index, ((name, _), start) in enumerate(zip(ends, starts)):
+            # Above the names of the ends, and below the legend. Two heights keep the names of short parts apart.
+            mark = pg.InfiniteLine(
+                pos=start * self.result.delay_s * 1e12, pen=PART_PEN, label=name.replace("{", "{{").replace("}", "}}"),
+                labelOpts={"position": 0.19 - 0.06 * (index % 2), "anchors": [(0, 0.5), (0, 0.5)], "color": PART_COLOR},
+            )
+            self.impedance_plot.addItem(mark, ignoreBounds=True)
+            self.part_marks.append(mark)
+
     def _draw_reflection(self, data, nyquist):
         """Draw the reflections, and return a line about their largest values."""
         has_data = data is not None and data.reflection is not None
@@ -174,6 +197,8 @@ class TdrWindow(QDialog):
     def _describe(self, data, name):
         shown = name if len(name) <= 40 else name[:37] + "..."
         kind = f"SDD11 and SDD22, ports {data.port_pairs}" if data.port_pairs else "S11 and S22"
+        if name == CASCADE:
+            kind = "SDD11 and SDD22"
         lines = [f"{shown}: {kind}, reference {data.reference_ohm:g} Ω"]
         if self.result is not None:
             result = self.result

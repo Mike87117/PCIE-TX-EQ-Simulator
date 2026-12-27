@@ -129,21 +129,24 @@ CHINESE_TEXTS = {
     "Lossy Line: a line with conductor and dielectric loss, set by its loss in dB.\n"
     "+ Reflection: adds one echo of the signal.\n"
     "Custom Impulse: an impulse response from a CSV file.\n"
-    "S-parameters: a measured or simulated channel from a Touchstone file.": (
+    "S-parameters: a measured or simulated channel from a Touchstone file.\n"
+    "Cascaded Parts: packages, boards and connectors behind each other.": (
         "訊號從發送端到接收端會經過什麼。\n"
         "Low-pass：簡單的濾波器，由 Low-pass Alpha 設定。\n"
         "Lossless：訊號原封不動到達。\n"
         "Lossy Line：有 conductor loss 和 dielectric loss 的線路，用 dB 設定 loss。\n"
         "+ Reflection：再加上一個訊號的回波。\n"
         "Custom Impulse：從 CSV 檔讀取 impulse response。\n"
-        "S-parameters：從 Touchstone 檔讀取量測或模擬的 channel。"
+        "S-parameters：從 Touchstone 檔讀取量測或模擬的 channel。\n"
+        "Cascaded Parts：把 package、電路板和 connector 依序接在一起。"
     ),
     "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
     "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
-    "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on.": (
+    "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on,\n"
+    "and Cascaded Parts always do.": (
         "資料速率。它決定訊號在 S-parameter 檔中看到多少 loss，以及使用哪個 PCIe reference CTLE。\n"
         "其他 channel model 和 Simplified CTLE 是以 UI 定義的，不受資料速率影響。\n"
-        "開啟 Keep Line 時，Lossy Line 也會隨資料速率改變。"
+        "Cascaded Parts 會隨資料速率改變。開啟 Keep Line 時，Lossy Line 也會。"
     ),
     "Show the impulse response, the gain against frequency, and the pulse cursors": (
         "顯示 impulse response、各頻率的 gain，以及 pulse cursor"
@@ -544,11 +547,12 @@ CHINESE_TEXTS = {
     "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.": (
         "目前沒有 crosstalk。請在主視窗把 Crosstalk 選成 Far-end 或 Near-end，強度要大於 0。"
     ),
-    "Load an S-parameter file as the channel in the main window, and choose here how fast the test edge rises.": (
-        "先在主視窗載入 S-parameter 檔當作 channel，並在這裡選擇測試 edge 上升得多快。"
+    "Load an S-parameter file or choose Cascaded Parts in the main window, and choose here how fast the test edge "
+    "rises.": (
+        "先在主視窗載入 S-parameter 檔或選 Cascaded Parts，並在這裡選擇測試 edge 上升得多快。"
     ),
-    "Show the impedance along the S-parameter channel of the shown tab, to find where the signal is reflected.": (
-        "顯示目前分頁的 S-parameter channel 沿路的阻抗，找出訊號在哪裡反射。"
+    "Show the impedance along the channel of the shown tab, to find where the signal is reflected.": (
+        "顯示目前分頁的 channel 沿路的阻抗，找出訊號在哪裡反射。"
     ),
     "How fast the test edge rises from 20% to 80%. A faster edge shows shorter parts of the channel.\n"
     "Fastest: as fast as the highest frequency in the file allows. A faster choice than that is not used.": (
@@ -560,9 +564,9 @@ CHINESE_TEXTS = {
         "把一個很快的 edge 送進 channel，阻抗一有變化，就會有一部分反射回來。"
         "從回來的時間可以知道位置，從大小可以知道阻抗。這個方法叫做 time domain reflectometry（TDR）。"
     ),
-    "How to use it: choose S-parameters as the Channel Model in the main window, and load a file. A slower Rise "
+    "How to use it: load an S-parameter file in the main window, or choose Cascaded Parts there. A slower Rise "
     "Time hides short parts of the channel, just as a slower signal hardly notices them.": (
-        "怎麼用：在主視窗把 Channel Model 選成 S-parameters 並載入檔案。Rise Time 越慢，短小的部分越看不出來，"
+        "怎麼用：在主視窗載入 S-parameter 檔，或選 Cascaded Parts。Rise Time 越慢，短小的部分越看不出來，"
         "就像速度慢的訊號幾乎不受它們影響。"
     ),
     "How to read it: a flat part of the curve is a line with one impedance. A short dip is a place with too much "
@@ -578,16 +582,104 @@ CHINESE_TEXTS = {
     "Lower plot: how much is reflected at each frequency. The lower, the better.": (
         "下圖：每個頻率有多少訊號被反射，越低越好。"
     ),
-    "The dashed level line is the reference resistance of the file. It is not the target of your design.": (
-        "橫的虛線是檔案的 reference resistance，不是你的設計目標。"
+    "The dashed level line is the reference resistance of the file, or the termination of Cascaded Parts. It is not "
+    "the target of your design.": (
+        "橫的虛線是檔案的 reference resistance，或 Cascaded Parts 的 Termination，不是你的設計目標。"
     ),
     "This window changes nothing in the simulation. The eye uses only what passes through the channel, with a "
     "transmitter and a receiver that match the reference resistance.": (
         "這個視窗不會改變模擬結果。Eye 只使用穿過 channel 的部分，並假設發送端和接收端都與 reference resistance 匹配。"
     ),
-    "The channel is not an S-parameter file. Choose S-parameters (.s2p, .s4p) as the Channel Model in the main window, "
-    "and load a file.": (
-        "目前的 channel 不是 S-parameter 檔。請在主視窗把 Channel Model 選成 S-parameters (.s2p, .s4p)，並載入檔案。"
+    "The channel has no reflections to show. In the main window, choose S-parameters (.s2p, .s4p) as the Channel Model "
+    "and load a file, or choose Cascaded Parts.": (
+        "目前的 channel 沒有反射可以顯示。請在主視窗把 Channel Model 選成 S-parameters (.s2p, .s4p) 並載入檔案，"
+        "或選 Cascaded Parts。"
+    ),
+    # Cascaded Parts
+    "Choose the parts of the channel, such as packages, boards, connectors and S-parameter files.": (
+        "選擇 channel 由哪些部分組成，例如 package、電路板、connector 和 S-parameter 檔。"
+    ),
+    "The file of a part ends below {} GHz, so the eye looks smaller here than with complete data.": (
+        "其中一段的檔案在 {} GHz 以下就結束，所以這裡的 eye 會比資料完整時小。"
+    ),
+    "List the parts from the transmitter (top) to the receiver (bottom). Click a cell twice to change it.": (
+        "從發送端（最上面）到接收端（最下面）依序列出每一段。點兩下格子就能修改。"
+    ),
+    "Puts the packages, boards and connectors of a link behind each other, to see how much each one adds to the loss and "
+    "what the whole link does to the eye.": (
+        "把一條 link 的 package、電路板和 connector 依序接起來，看每一段各占多少 loss，以及整條 link 對 eye 的影響。"
+    ),
+    "How to use it: choose Cascaded Parts as the Channel Model and press Edit Parts. Start with Load Example, then enter "
+    "the loss, impedance and delay of your own parts. A part can also be a .s2p or .s4p file.": (
+        "怎麼用：把 Channel Model 選成 Cascaded Parts，再按 Edit Parts。先用 Load Example 載入範例，"
+        "再改成你自己每一段的 loss、阻抗和延遲。其中一段也可以是 .s2p 或 .s4p 檔。"
+    ),
+    "How to read it: the last column is the loss of each part at the selected data rate. The line below adds them up. What "
+    "is left over comes from reflections between the parts and from capacitances.": (
+        "怎麼看：最後一欄是每一段在目前資料速率下的 loss，下方會把它們加總。多出來的部分來自各段之間的反射和電容。"
+    ),
+    "To see where the signal is reflected, open View > Impedance Profile (TDR).": (
+        "想知道訊號在哪裡反射，請開啟 View > Impedance Profile (TDR)。"
+    ),
+    "The examples have the largest loss that PCIe 3.0, 4.0 and 5.0 allow for each part. Their impedances, delays and "
+    "capacitances are only typical values, so enter your own.": (
+        "範例的 loss 是 PCIe 3.0、4.0、5.0 分配給每一段的上限。阻抗、延遲和電容只是常見的數值，請改成你自己的。"
+    ),
+    "The parts keep their length when the data rate changes, so a higher rate has more loss.": (
+        "改變資料速率時，每一段的長度不變，所以速率越高，loss 越大。"
+    ),
+    "Replace all parts with an example. It has the largest loss that a link of this PCIe generation may have.\n"
+    "Edit > Undo brings your parts back.": (
+        "用範例取代所有的部分。範例的 loss 是該代 PCIe 允許的上限。\n用 Edit > Undo 可以恢復原本的內容。"
+    ),
+    "Frequency that the losses in the table belong to. The loss at other frequencies follows from it.": (
+        "表格裡的 loss 是在這個頻率的數值。其他頻率的 loss 會由它推算。"
+    ),
+    "Differential resistance of the transmitter and of the receiver. Another impedance next to them reflects.": (
+        "發送端和接收端的 differential 電阻。旁邊的阻抗如果不同，就會產生反射。"
+    ),
+    "Any name, from the transmitter at the top to the receiver at the bottom.": (
+        "名稱可以自己取。最上面是發送端，最下面是接收端。"
+    ),
+    "Loss of the part alone, at the frequency in Loss Given at. Half comes from the conductor, and half from the "
+    "dielectric.": (
+        "這一段本身的 loss，頻率是 Loss Given at 的設定。一半來自 conductor，一半來自 dielectric。"
+    ),
+    "Differential impedance of the part. A change between parts reflects the signal.": (
+        "這一段的 differential 阻抗。前後兩段的阻抗不同，就會反射訊號。"
+    ),
+    "Time the signal needs through the part, one way. It decides when echoes arrive.": (
+        "訊號單程通過這一段的時間。它決定回波什麼時候到達。"
+    ),
+    "Capacitance from each line to ground at the input of the part, such as a die pad or a via.": (
+        "這一段輸入端，每條線對地的電容，例如 die pad 或 via。"
+    ),
+    "Capacitance from each line to ground at the output of the part, such as a die pad or a via.": (
+        "這一段輸出端，每條線對地的電容，例如 die pad 或 via。"
+    ),
+    "Loss of the part alone at the Nyquist frequency of the selected data rate.": (
+        "這一段本身在目前資料速率的 Nyquist frequency 的 loss。"
+    ),
+    "Add a line behind the selected part.": "在選取的那一段後面加上一段線路。",
+    "Use a .s2p or .s4p file for the selected part, instead of its loss, impedance and delay.": (
+        "選取的那一段改用 .s2p 或 .s4p 檔，取代它的 loss、阻抗和延遲。"
+    ),
+    "Use loss, impedance and delay for the selected part again.": "選取的那一段改回用 loss、阻抗和延遲設定。",
+    "Move the selected part towards the transmitter.": "把選取的那一段往發送端移動。",
+    "Move the selected part towards the receiver.": "把選取的那一段往接收端移動。",
+    "Delete the selected part.": "刪除選取的那一段。",
+    "The channel model is not Cascaded Parts now, so these parts are not used.": (
+        "目前的 Channel Model 不是 Cascaded Parts，所以沒有使用這些部分。"
+    ),
+    "The parts were not changed.": "沒有改變任何部分。",
+    "{} must be a number from {} to {}.": "{} 必須是 {} 到 {} 之間的數字。",
+    "{} cannot be used.": "無法使用 {}。",
+    "The delays of all parts add up to {} ps. At most {} ps are possible.": "所有部分的延遲加起來是 {} ps，最多只能有 {} ps。",
+    "The files of all parts together have more than {} frequency points.": "所有部分的檔案加起來超過 {} 個頻率點。",
+    "{}: the frequency step of {} MHz is too large for its delay.": "{}：以它的延遲來說，{} MHz 的頻率間隔太大。",
+    "{} starts at {} MHz. Its delay needs {} MHz or less.": "{} 從 {} MHz 開始，而它的延遲需要 {} MHz 以下。",
+    "- Cascaded Parts joins packages, boards and connectors, with the reflections between them.": (
+        "- Cascaded Parts 把 package、電路板和 connector 接在一起，也包含各段之間的反射。"
     ),
     "The settings file is from an older version, which did not save the reflections. Load the S-parameter file again.": (
         "這個設定檔是舊版程式存的，沒有保存反射資料。請重新載入 S-parameter 檔。"

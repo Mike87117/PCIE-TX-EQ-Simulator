@@ -33,6 +33,7 @@ from pcie_eq.gui.settings_file import SettingsFileMixin, build_file_menu
 from pcie_eq.gui.statistical_window import StatisticalWindow
 from pcie_eq.gui.sweep_window import SweepWindow
 from pcie_eq.gui.tap_map_window import TapMapWindow
+from pcie_eq.gui.parts_window import PartsWindow
 from pcie_eq.gui.tdr_window import TdrWindow
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.units import Units
@@ -144,6 +145,8 @@ class PCIeTxEqSimulator(
         )
         self.nrz_tdr = TdrWindow(self, "NRZ Impedance Profile (TDR)", lambda: self.channel_menu)
         self.pam4_tdr = TdrWindow(self, "PAM4 Impedance Profile (TDR)", lambda: self.pam4_channel_menu)
+        self.nrz_parts = PartsWindow(self, "NRZ Channel Parts", lambda: self.channel_menu)
+        self.pam4_parts = PartsWindow(self, "PAM4 Channel Parts", lambda: self.pam4_channel_menu)
         self.units_window = UnitsWindow(self)
         self.undo_history = UndoHistory(self)
         self.init_ui()
@@ -176,6 +179,7 @@ class PCIeTxEqSimulator(
             hint.schedule_check()
         for window in (
             self.nrz_eq_search, self.pam4_eq_search, self.nrz_rates, self.pam4_rates, self.nrz_tdr, self.pam4_tdr,
+            self.nrz_parts, self.pam4_parts,
         ):
             window.follow_settings()
 

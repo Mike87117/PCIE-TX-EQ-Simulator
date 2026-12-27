@@ -10,7 +10,9 @@ from PyQt5.QtWidgets import (
 from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, language, save_language, set_language, set_tip, translate,
 )
-from pcie_eq.gui.help_texts import INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PLOT_TEXTS, TABS_TIP
+from pcie_eq.gui.help_texts import (
+    INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PLOT_TEXTS, TABS_TIP,
+)
 from pcie_eq.gui.screen_fit import resize_within_screen
 
 __all__ = ["HelpWindow", "build_help_menu"]
@@ -19,7 +21,10 @@ TITLE = "Feature Guide"
 
 
 def _tips(*controls):
-    return [(name, english_tip(control)) for name, control in controls]
+    # The parts need more words than fit into a tooltip.
+    return [
+        (name, english_tip(control) + (f"\n{PARTS_DETAILS}" if name == "Edit Parts" else "")) for name, control in controls
+    ]
 
 
 def _menu_section(menu):
@@ -49,6 +54,7 @@ def _sections(window):
             ("Loss (dB)", channel.loss_row["slider"]), ("Keep Line", channel.keep_box),
             ("Reflection", channel.strength_row["slider"]), ("Refl. Delay (UI)", channel.delay_row["slider"]),
             ("Load CSV", channel.load_button), ("Load S-params", channel.s21_button), ("Port Pairs", channel.pairs_combo),
+            ("Edit Parts", channel.parts_button),
             ("Noise (RMS)", window.slider_noise["slider"]), ("Jitter (UI RMS)", window.slider_jitter["slider"]),
             ("Crosstalk", window.crosstalk_menu.combo), ("Crosstalk Strength", window.crosstalk_menu.strength_row["slider"]),
         )),

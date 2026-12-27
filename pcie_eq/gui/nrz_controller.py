@@ -635,6 +635,7 @@ class NrzControllerMixin:
             "- Lossy Line + Reflection adds one delayed echo of the line's output.\n"
             "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
             "- S-parameters uses a measured or simulated channel from a .s2p or .s4p file.\n"
+            "- Cascaded Parts joins packages, boards and connectors, with the reflections between them.\n"
             "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
             "- Crosstalk is what the transitions of one neighboring lane add. CTLE amplifies it, and DFE cannot remove it.\n"
             "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"

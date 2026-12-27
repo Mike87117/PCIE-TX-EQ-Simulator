@@ -13,16 +13,21 @@ import numpy as np
 from PyQt5.QtCore import QIODevice, QSaveFile
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
+from pcie_eq.cascade import (
+    CAPACITANCE_LIMITS_FF, DELAY_LIMITS_PS, FREQUENCY_LIMITS_GHZ, LOSS_LIMITS_DB as PART_LOSS_LIMITS_DB, MAX_PARTS,
+    OHM_LIMITS, calculate_cascade, cascade_channel,
+)
 from pcie_eq.crosstalk import MAX_STRENGTH
 from pcie_eq.gui.channel_menu import (
-    CUSTOM, DEFAULT_LOSS_DB, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION,
-    TOUCHSTONE, stored_s21,
+    CASCADE, CUSTOM, DEFAULT_LOSS_DB, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, LOWPASS, NRZ_RATES, PAM4_RATES, REFLECTION,
+    TOUCHSTONE, cascade_settings, default_cascade, stored_cascade, stored_s21,
 )
 from pcie_eq.gui.constants import BIT_COUNT, PAM4_SYMBOL_COUNT, SPB
 from pcie_eq.gui.crosstalk_menu import CROSSTALK_KINDS, DEFAULT_STRENGTH, NO_CROSSTALK
 from pcie_eq.gui.ctle_menu import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.parts_window import MAX_NAME
 from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.gui.units import (
     DEFAULT_LIMITS, DEFAULT_SWING_MV, MAX_HEIGHT_MV, MAX_WIDTH_UI, NO_LIMIT, RATES, SWING_LIMITS_MV,
@@ -40,10 +45,10 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 15
+VERSION = 16
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
-# Two four-port files with the most points need about 27 MB.
+# Two four-port files with the most points need about 27 MB, and the files of the parts of both tabs about 14 MB.
 MAX_FILE_BYTES = 60_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
@@ -189,9 +194,32 @@ def _s_parameters(value, name):
     return stored
 
 
+def _parts(value, name):
+    if type(value) is not list or not 1 <= len(value) <= MAX_PARTS:
+        raise ValueError(f"{name} must be a list of 1 to {MAX_PARTS} parts.")
+    for index, part in enumerate(value):
+        if type(part) is dict and type(part.get("name")) is not str:
+            raise ValueError(f"{name}[{index}].name must be a text.")
+    check = _section({
+        "name": lambda text, _: _plain(text, MAX_NAME),
+        "loss_db": _number(*PART_LOSS_LIMITS_DB),
+        "impedance_ohm": _number(*OHM_LIMITS),
+        "delay_ps": _number(*DELAY_LIMITS_PS),
+        "c_in_ff": _number(*CAPACITANCE_LIMITS_FF),
+        "c_out_ff": _number(*CAPACITANCE_LIMITS_FF),
+        "s_parameters": _s_parameters,
+    })
+    parts = [check(part, f"{name}[{index}]") for index, part in enumerate(value)]
+    for index, part in enumerate(parts):
+        file = part["s_parameters"]
+        if file is not None and (file["port_pairs"] is not None or file["reflections"] is None):
+            raise ValueError(f"{name}[{index}].s_parameters must have reflections and no port pairs.")
+    return parts
+
+
 def _channel(rates):
     section = _section({
-        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE),
+        "model": _choice(LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE, CASCADE),
         "lowpass_alpha": _number(0.001, 0.3),
         "reflection": _number(-0.5, 0.5),
         "reflection_delay_ui": _number(1.0, 16.0),
@@ -200,6 +228,11 @@ def _channel(rates):
         "custom_impulse": _impulse,
         "data_rate": _choice(*rates),
         "s_parameters": _s_parameters,
+        "cascade": _section({
+            "loss_frequency_ghz": _number(*FREQUENCY_LIMITS_GHZ),
+            "termination_ohm": _number(*OHM_LIMITS),
+            "parts": _parts,
+        }),
     })
 
     def check(value, name):
@@ -210,6 +243,13 @@ def _channel(rates):
                 s21_to_impulse(stored_s21(stored), rates[channel["data_rate"]], SPB)
             except ValueError as error:
                 raise ValueError(f"{name}.s_parameters: {error}") from None
+        try:
+            cascade = stored_cascade(channel["cascade"])
+            calculate_cascade(cascade)
+            if channel["model"] == CASCADE:
+                cascade_channel(cascade, rates[channel["data_rate"]], SPB)
+        except ValueError as error:
+            raise ValueError(f"{name}.cascade: {error}") from None
         return channel
     return check
 
@@ -287,7 +327,7 @@ def check_settings(data, window):
     # S-parameter channels were added in version 5, four-port files in version 6, and lossy lines in version 10.
     # Version 11 added only the lossy line with a reflection, so older files need no change for it.
     # A line that is kept at other data rates was added in version 12, and one of the other tab in version 13.
-    for section, rate in (("nrz", "16 GT/s"), ("pam4", "64 GT/s")):
+    for section, rate, rates in (("nrz", "16 GT/s", NRZ_RATES), ("pam4", "64 GT/s", PAM4_RATES)):
         tab = data.get(section)
         if type(tab) is dict and type(tab.get("channel")) is dict:
             channel = dict(tab["channel"])
@@ -302,6 +342,9 @@ def check_settings(data, window):
             # The reflections of an S-parameter file were added in version 15.
             if data["version"] < 15 and type(channel.get("s_parameters")) is dict:
                 channel["s_parameters"] = {**channel["s_parameters"], "reflections": None, "reference_ohm": None}
+            # Cascaded parts were added in version 16.
+            if data["version"] < 16:
+                channel["cascade"] = cascade_settings(default_cascade(rates))
             data = {**data, section: {**tab, "channel": channel}}
     # The PCIe reference CTLE was added in version 7, and crosstalk in version 8.
     for since, new in (

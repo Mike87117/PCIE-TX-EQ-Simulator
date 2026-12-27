@@ -168,7 +168,7 @@ Auto CTLE and Auto DFE at 64 GT/s, noise 0.001, jitter 0.005 UI and an error rat
 
 ## What is left out
 
-- The many reflections of real connectors, vias and packages. There is at most one, and it is the same at every frequency.
+- The many reflections of real connectors, vias and packages. There is at most one, and it is the same at every frequency. [Cascaded parts](CASCADED_PARTS.md) include them.
 - The conductor loss at very low frequencies, where the current fills the whole conductor.
 - Surface roughness, which adds loss at high frequencies.
 - The corner frequencies of a real dielectric. The logarithm above has none.

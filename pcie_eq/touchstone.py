@@ -17,8 +17,8 @@ from pcie_eq.impulse_csv import MAX_SAMPLES
 from pcie_eq.impulse_source import ImpulseSourceConfig
 
 __all__ = [
-    "FULL_STOP", "MAX_POINTS", "PORT_PAIRS", "S21Data", "check_s21", "load_touchstone", "resample", "s21_to_impulse",
-    "transmission_delay",
+    "FULL_STOP", "MAX_POINTS", "PORT_PAIRS", "S21Data", "check_s21", "extrapolate_transmission", "interpolate",
+    "load_touchstone", "resample", "s21_to_impulse", "transmission_delay",
 ]
 
 MAX_FILE_BYTES = 20_000_000
@@ -438,9 +438,7 @@ def _uniform_spectrum(frequency, s21):
         raise ValueError(f"The frequency step of {steps.max() / 1e6:.4g} MHz is too large for this channel's delay.")
 
     # Without its delay S21 changes slowly, so it can be interpolated.
-    slow = s21 * np.exp(2j * np.pi * frequency * delay)
-    start = slow[0].real if frequency[0] == 0 else _extrapolate_to_dc(frequency, slow)
-    return resample(frequency, s21, delay, start, step)
+    return resample(frequency, s21, delay, extrapolate_transmission(frequency, s21, delay), step)
 
 
 def resample(frequency, values, delay, start, step):
@@ -449,20 +447,31 @@ def resample(frequency, values, delay, start, step):
 
     start is the value at 0 Hz. The values must change slowly once the delay is taken out of them.
     """
+    size = min(int(round(frequency[-1] / step)), 2 * MAX_POINTS)
+    step = frequency[-1] / size
+    return step, interpolate(frequency, values, delay, start, np.arange(size + 1) * step)
+
+
+def interpolate(frequency, values, delay, start, grid):
+    """Return the values at the frequencies of grid, which end where the data ends. See resample()."""
     slow = values * np.exp(2j * np.pi * frequency * delay)
     if frequency[0] > 0:
         frequency = np.concatenate([[0.0], frequency])
         slow = np.concatenate([[start], slow])
     else:
         slow = np.concatenate([[start], slow[1:]])
-    size = min(int(round(frequency[-1] / step)), 2 * MAX_POINTS)
-    step = frequency[-1] / size
-    grid = np.arange(size + 1) * step
-    return step, _interpolate(grid, frequency, slow) * np.exp(-2j * np.pi * grid * delay)
+    return _interpolate(grid, frequency, slow) * np.exp(-2j * np.pi * grid * delay)
 
 
-def _extrapolate_to_dc(frequency, slow):
-    """Continue the loss to 0 Hz as a line over the square root of frequency, which suits conductor loss."""
+def extrapolate_transmission(frequency, s21, delay):
+    """
+    Return the real value of a transmission at 0 Hz.
+
+    The loss is continued as a line over the square root of frequency, which suits conductor loss.
+    """
+    slow = s21 * np.exp(2j * np.pi * frequency * delay)
+    if frequency[0] == 0:
+        return slow[0].real
     second = min(int(np.searchsorted(frequency, 4 * frequency[0])), frequency.size - 1)
     first_db, second_db = 20 * np.log10(np.maximum(np.abs(slow[[0, second]]), 1e-9))
     ratio = np.sqrt(frequency[second] / frequency[0])

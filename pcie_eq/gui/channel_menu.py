@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 )
 
+from pcie_eq.cascade import EXAMPLES, Cascade, Part, calculate_cascade, cascade_channel, part_ends
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.channel_chart import ChannelChart
 from pcie_eq.gui.constants import SPB
@@ -25,9 +26,9 @@ from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line, loss_at_ratio
 from pcie_eq.touchstone import FULL_STOP, PORT_PAIRS, check_s21, load_touchstone, s21_to_impulse
 
 __all__ = [
-    "LOWPASS", "LOSSLESS", "REFLECTION", "LOSSY_LINE", "LINE_REFLECTION", "CUSTOM", "TOUCHSTONE", "NRZ_RATES",
-    "PAM4_RATES", "DEFAULT_LOSS_DB", "ChannelMenu", "build_line_reflection_channel", "build_reflection_channel",
-    "stored_s21",
+    "CASCADE", "LOWPASS", "LOSSLESS", "REFLECTION", "LOSSY_LINE", "LINE_REFLECTION", "CUSTOM", "TOUCHSTONE",
+    "NRZ_RATES", "PAM4_RATES", "DEFAULT_LOSS_DB", "ChannelMenu", "build_line_reflection_channel",
+    "build_reflection_channel", "cascade_settings", "default_cascade", "stored_cascade", "stored_s21",
 ]
 
 LOWPASS = "Low-pass"
@@ -37,6 +38,7 @@ LOSSY_LINE = "Lossy Line"
 LINE_REFLECTION = "Lossy Line + Reflection"
 CUSTOM = "Custom Impulse (CSV)"
 TOUCHSTONE = "S-parameters (.s2p, .s4p)"
+CASCADE = "Cascaded Parts"
 
 # Data rates and their symbols per second. PAM4 sends two bits with each symbol.
 NRZ_RATES = {"2.5 GT/s": 2.5e9, "5 GT/s": 5e9, "8 GT/s": 8e9, "16 GT/s": 16e9, "32 GT/s": 32e9}
@@ -99,6 +101,53 @@ def _stored_curve(curve):
     return {"real": curve.real.tolist(), "imag": curve.imag.tolist()}
 
 
+def _stored_file(data, name):
+    return {
+        "file_name": name,
+        "frequency_hz": data.frequency_hz.tolist(),
+        "port_pairs": data.port_pairs,
+        "curves": [_stored_curve(curve) for curve in data.curves],
+        # Older settings files have no reflections.
+        "reflections": [[_stored_curve(curve) for curve in ends] for ends in data.reflections] or None,
+        "reference_ohm": data.reference_ohm,
+    }
+
+
+def default_cascade(rates):
+    """The parts that a new window starts with. The PAM4 rates have no published budget for each part."""
+    return EXAMPLES["PCIe 4.0 Budget, 28 dB" if rates is NRZ_RATES else "PCIe 5.0 Budget, 36 dB"]
+
+
+# The settings of a part that are stored as they are.
+_PART_VALUES = ("name", "loss_db", "impedance_ohm", "delay_ps", "c_in_ff", "c_out_ff")
+
+
+def cascade_settings(cascade):
+    """Return the parts as JSON-ready values, including the loaded files' data."""
+    return {
+        "loss_frequency_ghz": cascade.loss_frequency_ghz,
+        "termination_ohm": cascade.termination_ohm,
+        "parts": [
+            {
+                **{name: getattr(part, name) for name in _PART_VALUES},
+                "s_parameters": None if part.data is None else _stored_file(part.data, part.file_name),
+            } for part in cascade.parts
+        ],
+    }
+
+
+def stored_cascade(stored):
+    """Return the Cascade of checked settings, or raise ValueError."""
+    parts = []
+    for part in stored["parts"]:
+        file = part["s_parameters"]
+        parts.append(Part(
+            **{name: part[name] for name in _PART_VALUES}, file_name=file["file_name"] if file else "",
+            data=stored_s21(file) if file else None,
+        ))
+    return Cascade(tuple(parts), stored["loss_frequency_ghz"], stored["termination_ohm"])
+
+
 class ChannelMenu(QWidget):
     """Channel model selector with reflection and line loss settings, and loading of CSV and S-parameter files."""
 
@@ -114,12 +163,14 @@ class ChannelMenu(QWidget):
         self._s21 = None
         self._s21_name = self._s21_origin = ""
         self._s21_channel = None
+        self._cascade = default_cascade(rates)
+        self._used_model = LOWPASS
         self._line_rate = None
         self._chart = None
         self._title = title
 
         self.combo = QComboBox()
-        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE])
+        self.combo.addItems([LOWPASS, LOSSLESS, REFLECTION, LOSSY_LINE, LINE_REFLECTION, CUSTOM, TOUCHSTONE, CASCADE])
         set_tip(
             self.combo,
             "What the signal goes through between the transmitter and the receiver.\n"
@@ -128,7 +179,8 @@ class ChannelMenu(QWidget):
             "Lossy Line: a line with conductor and dielectric loss, set by its loss in dB.\n"
             "+ Reflection: adds one echo of the signal.\n"
             "Custom Impulse: an impulse response from a CSV file.\n"
-            "S-parameters: a measured or simulated channel from a Touchstone file."
+            "S-parameters: a measured or simulated channel from a Touchstone file.\n"
+            "Cascaded Parts: packages, boards and connectors behind each other."
         )
         label = QLabel("Channel Model")
         label.setFixedWidth(120)
@@ -142,7 +194,8 @@ class ChannelMenu(QWidget):
             self.rate_combo,
             "Data rate. It sets how much loss of an S-parameter file the signal sees,\n"
             "and which PCIe reference CTLE is used. The other channel models and the simplified CTLE\n"
-            "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on."
+            "are defined per UI, so the data rate does not change them. A lossy line does if Keep Line is on,\n"
+            "and Cascaded Parts always do."
         )
         self.rate_combo.currentIndexChanged.connect(self._on_s21_option_changed)
         combo_row.addWidget(self.rate_combo)
@@ -222,11 +275,22 @@ class ChannelMenu(QWidget):
         layout.addWidget(self.reflection_rows)
         layout.addWidget(self.custom_row)
         layout.addWidget(self._build_s21_row())
+        self.parts_button = QPushButton("Edit Parts...")
+        self.parts_button.setFixedWidth(120)
+        set_tip(self.parts_button, "Choose the parts of the channel, such as packages, boards, connectors and S-parameter files.")
+        self.parts_label = QLabel()
+        self.parts_row = QWidget()
+        rows = QVBoxLayout(self.parts_row)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(4)
+        rows.addWidget(self.parts_button)
+        rows.addWidget(self.parts_label)
+        layout.addWidget(self.parts_row)
 
         self._set_custom(None, "", "")
         self._set_s21(None, "", "")
         self._sync()
-        self.combo.currentIndexChanged.connect(self._on_changed)
+        self.combo.currentIndexChanged.connect(self._on_model_changed)
         for row, scale in self._slider_rows():
             row["slider"].valueChanged.connect(self._on_changed)
             row["slider"].sliderReleased.connect(self.released)
@@ -286,8 +350,30 @@ class ChannelMenu(QWidget):
 
     @property
     def s_parameters(self):
-        """Return (S21Data, file name) if the channel in use is an S-parameter file, or None."""
+        """Return (S21Data, name) if the channel in use is an S-parameter file or has several parts, or None."""
+        if self.model == CASCADE:
+            return calculate_cascade(self._cascade), CASCADE
         return (self._s21, self._s21_name) if self.model == TOUCHSTONE and self._s21 is not None else None
+
+    @property
+    def cascade(self):
+        """The Cascade of the model Cascaded Parts. It is kept while another model is in use."""
+        return self._cascade
+
+    @property
+    def part_ends(self):
+        """Return (name, end as a fraction of the channel's delay) of each part in use."""
+        if self.model != CASCADE:
+            return []
+        return [(part.name, end) for part, end in zip(self._cascade.parts, part_ends(self._cascade))]
+
+    def set_cascade(self, cascade):
+        """Use other parts. If they do not work at this data rate, keep the present ones and raise ValueError."""
+        if cascade == self._cascade:
+            return
+        cascade_channel(cascade, self.symbol_rate, SPB)
+        self._cascade = cascade
+        self._on_changed()
 
     @property
     def model(self):
@@ -444,6 +530,8 @@ class ChannelMenu(QWidget):
             return self._custom_channel
         if self.model == TOUCHSTONE:
             return self._s21_channel
+        if self.model == CASCADE:
+            return cascade_channel(self._cascade, self.symbol_rate, SPB)
         return None
 
     def describe(self, alpha):
@@ -461,7 +549,25 @@ class ChannelMenu(QWidget):
             return "Custom CSV"
         if self.model == TOUCHSTONE and self._s21_channel is not None:
             return f"{'S4P' if self._s21.port_pairs else 'S2P'}, {self.rate}"
+        if self.model == CASCADE:
+            return f"Parts, {self._cascade_loss():.1f} dB"
         return f"{alpha:.3f}"
+
+    def _cascade_loss(self):
+        return calculate_cascade(self._cascade).loss_db(self.symbol_rate / 2)
+
+    def _describe_parts(self):
+        cascade, texts = self._cascade, []
+        for part in cascade.parts:
+            pads = [f"{size:g} fF at its {end}" for size, end in ((part.c_in_ff, "input"), (part.c_out_ff, "output")) if size]
+            values = [part.file_name] if part.data is not None else [
+                f"{part.loss_db:g} dB", f"{part.impedance_ohm:g} Ω", f"{part.delay_ps:g} ps",
+            ]
+            texts.append(f"{part.name} ({', '.join([*values, *pads])})")
+        return (
+            f"{self._cascade_loss():.1f} dB at {self.symbol_rate / 2e9:g} GHz, termination {cascade.termination_ohm:g} Ω, "
+            f"part losses at {cascade.loss_frequency_ghz:g} GHz: {'; '.join(texts)}"
+        )
 
     def full_description(self, alpha):
         """Everything that decides the channel, for a report. A file is given by its name, without its folder."""
@@ -482,6 +588,8 @@ class ChannelMenu(QWidget):
             limit = self._reflection_limit()[0]
             reflection += f" ({limit}, because the simulation has only {_MAX_UI} UI)" if limit else ""
             return f"{LINE_REFLECTION}, {line}, {reflection}"
+        if self.model == CASCADE:
+            return f"{CASCADE}, {self._describe_parts()}"
         if self.model in (CUSTOM, TOUCHSTONE):
             if self.channel_config(alpha) is None:
                 return f"{self.model} without a file, so {LOWPASS}, {lowpass}"
@@ -566,8 +674,27 @@ class ChannelMenu(QWidget):
         self.s21_label.setText(f"{shown} ({details})")
         set_tip(self.s21_label, tip)
 
+    def _on_model_changed(self):
+        """Use the chosen model. Parts that were kept from another data rate may not work at this one."""
+        if self.model == CASCADE:
+            try:
+                cascade_channel(self._cascade, self.symbol_rate, SPB)
+            except ValueError as error:
+                self._select_silently(self.combo, self._used_model)
+                QMessageBox.warning(self, CASCADE, f"The parts cannot be used at {self.rate}.\n\n{error}")
+                return
+        self._on_changed()
+
     def _on_s21_option_changed(self):
         """Use the loaded file with the selected data rate and port pairs, or go back to the previous ones."""
+        if self.model == CASCADE:
+            try:
+                cascade_channel(self._cascade, self.symbol_rate, SPB)
+            except ValueError as error:
+                wanted = self.rate
+                self._select_silently(self.rate_combo, self._used_rate)
+                QMessageBox.warning(self, CASCADE, f"The parts cannot be used at {wanted}.\n\n{error}")
+                return
         data = self._s21
         try:
             if data is not None and data.port_pairs is not None:
@@ -612,10 +739,11 @@ class ChannelMenu(QWidget):
         return (
             self.model, tuple(row["slider"].value() for row, _ in self._slider_rows()), self.rate, self._line_rate,
             (source, self._custom_name, self._custom_origin), (self._s21, self._s21_name, self._s21_origin),
+            self._cascade,
         )
 
     def restore_state(self, state):
-        model, values, rate, line_rate, custom, s21 = state
+        model, values, rate, line_rate, custom, s21, self._cascade = state
         self._set_custom(*custom)
         self._select_silently(self.rate_combo, rate)
         self._set_line_rate(line_rate)
@@ -638,15 +766,7 @@ class ChannelMenu(QWidget):
             }
         s_parameters = None
         if self._s21 is not None:
-            s_parameters = {
-                "file_name": self._s21_name,
-                "frequency_hz": self._s21.frequency_hz.tolist(),
-                "port_pairs": self._s21.port_pairs,
-                "curves": [_stored_curve(curve) for curve in self._s21.curves],
-                # Older settings files have no reflections.
-                "reflections": [[_stored_curve(curve) for curve in ends] for ends in self._s21.reflections] or None,
-                "reference_ohm": self._s21.reference_ohm,
-            }
+            s_parameters = _stored_file(self._s21, self._s21_name)
         return {
             "model": self.model,
             "reflection": self.strength,
@@ -656,10 +776,12 @@ class ChannelMenu(QWidget):
             "custom_impulse": impulse,
             "data_rate": self.rate,
             "s_parameters": s_parameters,
+            "cascade": cascade_settings(self._cascade),
         }
 
     def restore(self, settings):
         """Apply checked values from settings()."""
+        self._cascade = stored_cascade(settings["cascade"])
         impulse = settings["custom_impulse"]
         if impulse is None:
             self._set_custom(None, "", "")
@@ -699,6 +821,7 @@ class ChannelMenu(QWidget):
             QMessageBox.warning(self, title, f"Could not load {os.path.basename(path)}.\n\n{error}")
 
     def _sync(self):
+        self._used_model = self.model
         self.strength_row["edit"].show_value(f"{self.strength:.3f}")
         self.delay_row["edit"].show_value(f"{self.delay_ui:.2f}")
         self.loss_row["edit"].show_value(f"{self.loss_db:.1f}")
@@ -714,11 +837,21 @@ class ChannelMenu(QWidget):
         self.line_row.setVisible(self.line_loss_db is not None)
         self.custom_row.setVisible(self.model == CUSTOM)
         self.s21_row.setVisible(self.model == TOUCHSTONE)
+        self.parts_row.setVisible(self.model == CASCADE)
+        if self.model == CASCADE:
+            count = len(self._cascade.parts)
+            text = f"{count} part{'s' if count > 1 else ''}, {self._cascade_loss():.1f} dB at {self.symbol_rate / 2e9:g} GHz"
+            is_limited = calculate_cascade(self._cascade).frequency_hz[-1] < FULL_STOP * self.symbol_rate
+            self.parts_label.setText(text + (", limited data" if is_limited else ""))
+            set_tip(self.parts_label, (
+                f"The file of a part ends below {FULL_STOP * self.symbol_rate / 1e9:g} GHz, "
+                "so the eye looks smaller here than with complete data."
+            ) if is_limited else "")
         # A file model without a file still uses the low-pass channel.
         has_file = (self.model == CUSTOM and self._custom_channel is not None) or (
             self.model == TOUCHSTONE and self._s21_channel is not None
         )
-        uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE, LINE_REFLECTION) and not has_file
+        uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE, LINE_REFLECTION, CASCADE) and not has_file
         for name in ("slider", "edit"):
             self._alpha_row[name].setEnabled(uses_alpha)
 

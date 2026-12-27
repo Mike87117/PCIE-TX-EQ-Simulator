@@ -1,7 +1,7 @@
 """Explanations of things that have no tooltip of their own, or whose meaning changes with the view."""
 
 __all__ = [
-    "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
+    "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PARTS_DETAILS", "PARTS_SETUP", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
     "PAM4_TIME_TIP", "PLOT_TEXTS", "RATES_TIP", "SWEEP_TIP", "TABS_TIP", "WINDOW_SETUP",
 ]
 
@@ -106,12 +106,27 @@ WINDOW_SETUP = {
         "Symbols."
     ),
     "Impedance Profile (TDR)": (
-        "Load an S-parameter file as the channel in the main window, and choose here how fast the test edge rises."
+        "Load an S-parameter file or choose Cascaded Parts in the main window, and choose here how fast the test edge "
+        "rises."
     ),
     "Units and Eye Limits": (
         "Choose the unit, and enter how large the eye must be. Every window and the report then use it."
     ),
 }
+# The same for the window of Cascaded Parts, which opens from the channel menu.
+PARTS_SETUP = "List the parts from the transmitter (top) to the receiver (bottom). Click a cell twice to change it."
+PARTS_DETAILS = "\n".join((
+    "Puts the packages, boards and connectors of a link behind each other, to see how much each one adds to the loss and "
+    "what the whole link does to the eye.",
+    "How to use it: choose Cascaded Parts as the Channel Model and press Edit Parts. Start with Load Example, then enter "
+    "the loss, impedance and delay of your own parts. A part can also be a .s2p or .s4p file.",
+    "How to read it: the last column is the loss of each part at the selected data rate. The line below adds them up. What "
+    "is left over comes from reflections between the parts and from capacitances.",
+    "To see where the signal is reflected, open View > Impedance Profile (TDR).",
+    "The examples have the largest loss that PCIe 3.0, 4.0 and 5.0 allow for each part. Their impedances, delays and "
+    "capacitances are only typical values, so enter your own.",
+    "The parts keep their length when the data rate changes, so a higher rate has more loss.",
+))
 _ENDLESS = (
     "Calculated for endless random data, so the test pattern has no influence. Jitter is not limited here, "
     "and all earlier DFE decisions count as correct. This is a teaching model and not a compliance result."
@@ -211,14 +226,15 @@ MENU_DETAILS = {
     "Impedance Profile (TDR)": "\n".join((
         "A fast edge is sent into the channel. Wherever the impedance changes, a part of it comes back. Its time shows "
         "where that is, and its size shows the impedance. This is called time domain reflectometry (TDR).",
-        "How to use it: choose S-parameters as the Channel Model in the main window, and load a file. A slower Rise "
+        "How to use it: load an S-parameter file in the main window, or choose Cascaded Parts there. A slower Rise "
         "Time hides short parts of the channel, just as a slower signal hardly notices them.",
         "How to read it: a flat part of the curve is a line with one impedance. A short dip is a place with too much "
         "capacitance, and a short peak one with too much inductance. A via or a connector can cause either.",
         "Blue is measured from the input, orange from the output. Trust the curve whose end is closer: loss lets a "
         "curve drift, and earlier reflections disturb what lies behind them.",
         "Lower plot: how much is reflected at each frequency. The lower, the better.",
-        "The dashed level line is the reference resistance of the file. It is not the target of your design.",
+        "The dashed level line is the reference resistance of the file, or the termination of Cascaded Parts. It is not "
+        "the target of your design.",
         "This window changes nothing in the simulation. The eye uses only what passes through the channel, with a "
         "transmitter and a receiver that match the reference resistance.",
     )),
