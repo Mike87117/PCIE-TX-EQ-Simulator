@@ -109,6 +109,7 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.statistical_window", "StatisticalWindow"),
         ("pcie_eq.gui.sweep_window", "SweepWindow"),
         ("pcie_eq.gui.tap_map_window", "TapMapWindow"),
+        ("pcie_eq.gui.tdr_window", "TdrWindow"),
         ("pcie_eq.gui.window_helpers", "WindowUiHelpersMixin"),
         ("pcie_eq.gui.random_data", "pam4_symbols_from_random"),
         ("pcie_eq.patterns", "generate_random_nrz_bits"),

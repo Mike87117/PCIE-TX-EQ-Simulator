@@ -40,11 +40,11 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 14
+VERSION = 15
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
-# Two four-port files with the most points need about 9 MB.
-MAX_FILE_BYTES = 20_000_000
+# Two four-port files with the most points need about 27 MB.
+MAX_FILE_BYTES = 60_000_000
 CUSTOM_PRESET = "Custom"
 RX_VIEWS = ("Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)")
 # Symbols are stored as the digits 0 to 3, from the lowest level to the highest.
@@ -163,15 +163,29 @@ def _s_parameters(value, name):
         "frequency_hz": _number_list(0.0, 1e13),
         "port_pairs": lambda pairs, field: None if pairs is None else _choice(*PORT_PAIRS)(pairs, field),
         "curves": lambda curves, _: curves,
+        "reflections": lambda ends, _: ends,
+        "reference_ohm": _optional(_number(1e-3, 1e6)),
     })(value, name)
     count = 1 if stored["port_pairs"] is None else 2
-    if type(stored["curves"]) is not list or len(stored["curves"]) != count:
-        raise ValueError(f"{name}.curves must be a list of {count}.")
-    check = _section({"real": _number_list(-2.0, 2.0), "imag": _number_list(-2.0, 2.0)})
-    stored["curves"] = [check(curve, f"{name}.curves[{i}]") for i, curve in enumerate(stored["curves"])]
     size = len(stored["frequency_hz"])
-    if any(len(part) != size for curve in stored["curves"] for part in curve.values()):
-        raise ValueError(f"The lists in {name} must have equal lengths.")
+    check = _section({"real": _number_list(-2.0, 2.0), "imag": _number_list(-2.0, 2.0)})
+
+    def curves(values, length, field):
+        if type(values) is not list or len(values) != length:
+            raise ValueError(f"{field} must be a list of {length}.")
+        checked = [check(curve, f"{field}[{i}]") for i, curve in enumerate(values)]
+        if any(len(part) != size for curve in checked for part in curve.values()):
+            raise ValueError(f"The lists in {name} must have equal lengths.")
+        return checked
+
+    stored["curves"] = curves(stored["curves"], count, f"{name}.curves")
+    ends = stored["reflections"]
+    if (ends is None) != (stored["reference_ohm"] is None):
+        raise ValueError(f"{name}.reflections and {name}.reference_ohm belong together.")
+    if ends is not None:
+        if type(ends) is not list or len(ends) != count:
+            raise ValueError(f"{name}.reflections must be a list of {count}.")
+        stored["reflections"] = [curves(pair, 2, f"{name}.reflections[{i}]") for i, pair in enumerate(ends)]
     return stored
 
 
@@ -285,6 +299,9 @@ def check_settings(data, window):
                 channel["line_loss_db"] = DEFAULT_LOSS_DB
             if data["version"] < 12:
                 channel["line_rate"] = None
+            # The reflections of an S-parameter file were added in version 15.
+            if data["version"] < 15 and type(channel.get("s_parameters")) is dict:
+                channel["s_parameters"] = {**channel["s_parameters"], "reflections": None, "reference_ohm": None}
             data = {**data, section: {**tab, "channel": channel}}
     # The PCIe reference CTLE was added in version 7, and crosstalk in version 8.
     for since, new in (

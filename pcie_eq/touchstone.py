@@ -1,6 +1,7 @@
 """
 Read a two-port (.s2p) or four-port (.s4p) Touchstone file and turn its transmission into a
-channel impulse response. A four-port file is used as a differential pair.
+channel impulse response. A four-port file is used as a differential pair. The reflections of the
+file are kept for the impedance profile in tdr.py.
 
 The rules follow the Touchstone specifications 1.1, 2.0 and 2.1 of the IBIS Open Forum.
 See docs/TOUCHSTONE_CHANNEL.md for the conversion and its limits.
@@ -15,7 +16,10 @@ import numpy as np
 from pcie_eq.impulse_csv import MAX_SAMPLES
 from pcie_eq.impulse_source import ImpulseSourceConfig
 
-__all__ = ["FULL_STOP", "MAX_POINTS", "PORT_PAIRS", "S21Data", "check_s21", "load_touchstone", "s21_to_impulse"]
+__all__ = [
+    "FULL_STOP", "MAX_POINTS", "PORT_PAIRS", "S21Data", "check_s21", "load_touchstone", "resample", "s21_to_impulse",
+    "transmission_delay",
+]
 
 MAX_FILE_BYTES = 20_000_000
 MAX_POINTS = 20_001
@@ -44,10 +48,14 @@ class S21Data:
 
     A two-port file has one curve, S21, and no port pairs. A four-port file has two curves:
     the differential transmission SDD21 for the first and the second entry of PORT_PAIRS.
+    reflections holds S11 and S22, or SDD11 and SDD22, for each curve. It is empty if they are not known.
+    reference_ohm belongs to these, so it is the differential resistance for a four-port file.
     """
     frequency_hz: np.ndarray
     curves: tuple[np.ndarray, ...]
     port_pairs: str | None = None
+    reflections: tuple[tuple[np.ndarray, np.ndarray], ...] = ()
+    reference_ohm: float | None = None
 
     @property
     def s21(self):
@@ -56,6 +64,20 @@ class S21Data:
             # Swapping the two output ports of the second entry only changes the sign.
             return -self.curves[1]
         return self.curves[1 if self.port_pairs == PORT_PAIRS[1] else 0]
+
+    @property
+    def reflection(self):
+        """(S11, S22) of the port pairs in use, or None. Swapping two output ports does not change SDD22."""
+        if not self.reflections:
+            return None
+        return self.reflections[0 if self.port_pairs in (None, PORT_PAIRS[0]) else 1]
+
+    def with_port_pairs(self, port_pairs):
+        """Return the same file with other port pairs, or raise ValueError."""
+        return check_s21(
+            self.frequency_hz, *self.curves, port_pairs=port_pairs, reflections=self.reflections,
+            reference_ohm=self.reference_ohm,
+        )
 
     def loss_db(self, frequency_hz):
         """Return the insertion loss at one frequency inside the file's range."""
@@ -74,7 +96,7 @@ def load_touchstone(path):
         raise ValueError(f"This is a {extension} file. Only .s2p and .s4p files are supported.")
     # Only comments can hold non-ASCII text, so its encoding does not matter.
     with open(path, encoding="utf-8-sig", errors="replace") as file:
-        unit, form, ports, order, rows = _parse(file, 4 if extension == ".s4p" else 2)
+        unit, form, resistance, ports, order, rows = _parse(file, 4 if extension == ".s4p" else 2)
 
     data = np.array(rows, dtype=float)
     if not np.all(np.isfinite(data)):
@@ -88,11 +110,17 @@ def load_touchstone(path):
         else:
             pairs = (10 ** (a / 20) if form == "DB" else a) * np.exp(1j * np.radians(b))
         if ports == 2:
-            return check_s21(frequency, np.round(pairs[:, 1 if order == "21_12" else 2], 9))
+            s21, s11, s22 = (np.round(pairs[:, column], 9) for column in (1 if order == "21_12" else 2, 0, 3))
+            return check_s21(frequency, s21, reflections=((s11, s22),), reference_ohm=resistance)
         s = pairs.reshape(-1, 4, 4)
         _check_power(frequency, s)
-        curves = (_differential(s, (1, 3), (2, 4)), _differential(s, (1, 2), (3, 4)))
-        return check_s21(frequency, *(np.round(curve, 9) for curve in curves), port_pairs=_find_port_pairs(frequency, s))
+        ends = (((1, 3), (2, 4)), ((1, 2), (3, 4)))
+        return check_s21(
+            frequency, *(np.round(_differential(s, near, far), 9) for near, far in ends),
+            port_pairs=_find_port_pairs(frequency, s),
+            reflections=tuple(tuple(np.round(_differential(s, end, end), 9) for end in pair) for pair in ends),
+            reference_ohm=2 * resistance,
+        )
 
 
 def _check_power(frequency, s):
@@ -111,7 +139,7 @@ def _check_power(frequency, s):
 
 
 def _differential(s, inputs, outputs):
-    """SDD21 of a four-port network. The first port of each pair is the positive one."""
+    """SDD21 of a four-port network, or SDD11 if both pairs are equal. The first port of each pair is the positive one."""
     (in_p, in_n), (out_p, out_n) = inputs, outputs
     return (
         s[:, out_p - 1, in_p - 1] - s[:, out_p - 1, in_n - 1] - s[:, out_n - 1, in_p - 1] + s[:, out_n - 1, in_n - 1]
@@ -126,25 +154,28 @@ def _find_port_pairs(frequency, s):
     return PORT_PAIRS[int(np.argmax(through))]
 
 
-def check_s21(frequency_hz, *curves, port_pairs=None):
+def check_s21(frequency_hz, *curves, port_pairs=None, reflections=(), reference_ohm=None):
     """Return S21Data, or raise ValueError if the values cannot describe a passive channel."""
     frequency = np.asarray(frequency_hz, dtype=float)
     curves = tuple(np.asarray(curve, dtype=complex) for curve in curves)
+    reflections = tuple(tuple(np.asarray(curve, dtype=complex) for curve in ends) for ends in reflections)
     if not MIN_POINTS <= frequency.size <= MAX_POINTS:
         raise ValueError(f"The file has {frequency.size} frequency points. It needs {MIN_POINTS} to {MAX_POINTS}.")
-    if not (np.all(np.isfinite(frequency)) and np.all(np.isfinite(curves))):
+    if not all(np.all(np.isfinite(values)) for values in (frequency, curves, reflections)):
         raise ValueError("The file contains a value that is not finite.")
     if frequency[0] < 0 or np.any(np.diff(frequency) <= 0):
         raise ValueError("The frequencies must be 0 or more and must increase from line to line.")
-    data = S21Data(frequency, curves, port_pairs)
-    name = "SDD21" if port_pairs else "S21"
-    size = np.max(np.abs(curves), axis=0)
-    if size.max() > MAX_GAIN:
-        where = frequency[size.argmax()] / 1e9
-        raise ValueError(
-            f"{name} is {size.max():.3g} at {where:.4g} GHz, which is more than 1. A passive channel cannot amplify. "
-            "Check the format (DB, MA or RI) in the file's # line."
-        )
+    data = S21Data(frequency, curves, port_pairs, reflections, reference_ohm)
+    kind = "SDD" if port_pairs else "S"
+    sizes = [(f"{kind}21", np.max(np.abs(curves), axis=0))]
+    sizes += [(f"{kind}{end}{end}", np.abs(curve)) for ends in reflections for end, curve in enumerate(ends, 1)]
+    for name, size in sizes:
+        if size.max() > MAX_GAIN:
+            where = frequency[size.argmax()] / 1e9
+            raise ValueError(
+                f"{name} is {size.max():.3g} at {where:.4g} GHz, which is more than 1. A passive channel cannot amplify. "
+                "Check the format (DB, MA or RI) in the file's # line."
+            )
     if np.abs(data.s21).max() < 1e-6:
         if port_pairs:
             raise ValueError(f"No signal passes with the port pairs {port_pairs}.")
@@ -154,7 +185,8 @@ def check_s21(frequency_hz, *curves, port_pairs=None):
 
 def _parse(lines, ports):
     """
-    Return the frequency unit, number format, number of ports, two-port order, and one row for each frequency.
+    Return the frequency unit, number format, reference resistance, number of ports, two-port order, and one row for
+    each frequency.
 
     ports is the number in the file extension. A version 2 file states it again.
     """
@@ -189,7 +221,10 @@ def _parse(lines, ports):
                 if name == "version":
                     version = 2
                 elif name == "network data":
-                    ports, order = _check_keywords(seen)
+                    ports, order, reference = _check_keywords(seen)
+                    if reference is not None:
+                        # It replaces the resistance of the option line.
+                        option = option and (*option[:2], reference)
             continue
         if in_information:
             continue
@@ -247,7 +282,7 @@ def _parse(lines, ports):
 
 
 def _parse_option_line(line):
-    unit, kind, form = "GHZ", "S", "MA"
+    unit, kind, form, resistance = "GHZ", "S", "MA", 50.0
     cells = line[1:].upper().split()
     while cells:
         cell = cells.pop(0)
@@ -261,15 +296,16 @@ def _parse_option_line(line):
             resistances = []
             while cells and re.match(r"[\d.+-]", cells[0]):
                 resistances.append(cells.pop(0))
-            _check_resistances(resistances)
+            resistance = _check_resistances(resistances)
         else:
             raise ValueError(f"The option line contains {cell[:20]!r}, which is not known: {line[:60]}")
     if kind != "S":
         raise ValueError(f"The file contains {kind}-parameters. Only S-parameters are supported.")
-    return UNITS[unit], form
+    return UNITS[unit], form, resistance
 
 
 def _check_resistances(cells):
+    """Return the resistance that all ports have, or raise ValueError."""
     try:
         values = [float(cell) for cell in cells]
     except ValueError:
@@ -278,10 +314,11 @@ def _check_resistances(cells):
         raise ValueError("The reference resistance must be a positive number.")
     if len(set(values)) > 1:
         raise ValueError("The ports have different reference resistances, which is not supported.")
+    return values[0]
 
 
 def _check_keywords(seen):
-    """Check the keywords of a version 2 file and return its number of ports and two-port order."""
+    """Check the keywords of a version 2 file and return its number of ports, two-port order, and [Reference] or None."""
     def text(name, default):
         return " ".join(seen.get(name, [default])).strip()
 
@@ -292,14 +329,13 @@ def _check_keywords(seen):
         raise ValueError("Only [Matrix Format] Full is supported.")
     if "mixed-mode order" in seen:
         raise ValueError("Mixed-mode files are not supported.")
-    if "reference" in seen:
-        _check_resistances(text("reference", "").split())
+    reference = _check_resistances(text("reference", "").split()) if "reference" in seen else None
     order = text("two-port data order", "")
     if ports == "4":
-        return 4, None
+        return 4, None, reference
     if order not in ("21_12", "12_21"):
         raise ValueError("[Two-Port Data Order] must be 21_12 or 12_21.")
-    return 2, order
+    return 2, order, reference
 
 
 # ---------- Conversion ----------
@@ -367,13 +403,29 @@ def s21_to_impulse(data, symbol_rate_hz, spb=32):
     )
 
 
+def transmission_delay(frequency, s21):
+    """Return the average delay of a transmission in seconds."""
+    steps = np.diff(frequency)
+    if _is_uniform(steps):
+        step = float((frequency[-1] - frequency[0]) / steps.size)
+        return float(-np.angle(np.sum(s21[1:] * np.conj(s21[:-1]))) / (2 * np.pi * step))
+    turns = np.angle(s21[1:] * np.conj(s21[:-1]))
+    weights = np.abs(s21[1:] * s21[:-1])
+    return float(-np.sum(weights * turns) / (2 * np.pi * np.sum(weights * steps)))
+
+
+def _is_uniform(steps):
+    step = np.median(steps)
+    return bool(np.all(np.abs(steps - step) < 0.01 * step))
+
+
 def _uniform_spectrum(frequency, s21):
     """Return S21 on the grid 0, step, 2 * step, ... and its step."""
     steps = np.diff(frequency)
     step = float(np.median(steps))
     turns = np.angle(s21[1:] * np.conj(s21[:-1]))
     weights = np.abs(s21[1:] * s21[:-1])
-    is_uniform = bool(np.all(np.abs(steps - step) < 0.01 * step))
+    is_uniform = _is_uniform(steps)
     multiples = frequency[0] / step
     on_grid = is_uniform and abs(multiples - round(multiples)) < 0.01 and round(multiples) <= 1
     if not on_grid and not np.any(weights):
@@ -381,19 +433,28 @@ def _uniform_spectrum(frequency, s21):
     if is_uniform:
         # The average step is less sensitive to rounded frequencies.
         step = float((frequency[-1] - frequency[0]) / steps.size)
-        delay = -np.angle(np.sum(s21[1:] * np.conj(s21[:-1]))) / (2 * np.pi * step)
-    else:
-        delay = -np.sum(weights * turns) / (2 * np.pi * np.sum(weights * steps))
+    delay = transmission_delay(frequency, s21)
     if not on_grid and np.average(np.abs(turns), weights=weights) > 2.0:
         raise ValueError(f"The frequency step of {steps.max() / 1e6:.4g} MHz is too large for this channel's delay.")
 
     # Without its delay S21 changes slowly, so it can be interpolated.
     slow = s21 * np.exp(2j * np.pi * frequency * delay)
+    start = slow[0].real if frequency[0] == 0 else _extrapolate_to_dc(frequency, slow)
+    return resample(frequency, s21, delay, start, step)
+
+
+def resample(frequency, values, delay, start, step):
+    """
+    Return the grid step and the values on the grid 0, step, 2 * step, ...
+
+    start is the value at 0 Hz. The values must change slowly once the delay is taken out of them.
+    """
+    slow = values * np.exp(2j * np.pi * frequency * delay)
     if frequency[0] > 0:
         frequency = np.concatenate([[0.0], frequency])
-        slow = np.concatenate([[_extrapolate_to_dc(frequency[1:], slow)], slow])
+        slow = np.concatenate([[start], slow])
     else:
-        slow = np.concatenate([[slow[0].real], slow[1:]])
+        slow = np.concatenate([[start], slow[1:]])
     size = min(int(round(frequency[-1] / step)), 2 * MAX_POINTS)
     step = frequency[-1] / size
     grid = np.arange(size + 1) * step

@@ -544,6 +544,61 @@ CHINESE_TEXTS = {
     "Crosstalk is off. Choose Far-end or Near-end in the main window, with a strength above 0.": (
         "目前沒有 crosstalk。請在主視窗把 Crosstalk 選成 Far-end 或 Near-end，強度要大於 0。"
     ),
+    "Load an S-parameter file as the channel in the main window, and choose here how fast the test edge rises.": (
+        "先在主視窗載入 S-parameter 檔當作 channel，並在這裡選擇測試 edge 上升得多快。"
+    ),
+    "Show the impedance along the S-parameter channel of the shown tab, to find where the signal is reflected.": (
+        "顯示目前分頁的 S-parameter channel 沿路的阻抗，找出訊號在哪裡反射。"
+    ),
+    "How fast the test edge rises from 20% to 80%. A faster edge shows shorter parts of the channel.\n"
+    "Fastest: as fast as the highest frequency in the file allows. A faster choice than that is not used.": (
+        "測試 edge 從 20% 上升到 80% 的時間。越快，越能看到 channel 裡短小的部分。\n"
+        "Fastest：檔案的最高頻率所允許的最快時間。選得比它更快時，仍使用這個時間。"
+    ),
+    "A fast edge is sent into the channel. Wherever the impedance changes, a part of it comes back. Its time shows "
+    "where that is, and its size shows the impedance. This is called time domain reflectometry (TDR).": (
+        "把一個很快的 edge 送進 channel，阻抗一有變化，就會有一部分反射回來。"
+        "從回來的時間可以知道位置，從大小可以知道阻抗。這個方法叫做 time domain reflectometry（TDR）。"
+    ),
+    "How to use it: choose S-parameters as the Channel Model in the main window, and load a file. A slower Rise "
+    "Time hides short parts of the channel, just as a slower signal hardly notices them.": (
+        "怎麼用：在主視窗把 Channel Model 選成 S-parameters 並載入檔案。Rise Time 越慢，短小的部分越看不出來，"
+        "就像速度慢的訊號幾乎不受它們影響。"
+    ),
+    "How to read it: a flat part of the curve is a line with one impedance. A short dip is a place with too much "
+    "capacitance, and a short peak one with too much inductance. A via or a connector can cause either.": (
+        "怎麼看：曲線平坦的一段，是阻抗固定的線路。短短的凹陷代表那裡電容太多，短短的凸起代表電感太多。"
+        "Via 和 connector 都可能造成這兩種情況。"
+    ),
+    "Blue is measured from the input, orange from the output. Trust the curve whose end is closer: loss lets a "
+    "curve drift, and earlier reflections disturb what lies behind them.": (
+        "藍色是從輸入端量，橘色是從輸出端量。看某個位置時，以離它較近那一端的曲線為準："
+        "loss 會讓曲線越走越偏，前面的反射也會影響後面的結果。"
+    ),
+    "Lower plot: how much is reflected at each frequency. The lower, the better.": (
+        "下圖：每個頻率有多少訊號被反射，越低越好。"
+    ),
+    "The dashed level line is the reference resistance of the file. It is not the target of your design.": (
+        "橫的虛線是檔案的 reference resistance，不是你的設計目標。"
+    ),
+    "This window changes nothing in the simulation. The eye uses only what passes through the channel, with a "
+    "transmitter and a receiver that match the reference resistance.": (
+        "這個視窗不會改變模擬結果。Eye 只使用穿過 channel 的部分，並假設發送端和接收端都與 reference resistance 匹配。"
+    ),
+    "The channel is not an S-parameter file. Choose S-parameters (.s2p, .s4p) as the Channel Model in the main window, "
+    "and load a file.": (
+        "目前的 channel 不是 S-parameter 檔。請在主視窗把 Channel Model 選成 S-parameters (.s2p, .s4p)，並載入檔案。"
+    ),
+    "The settings file is from an older version, which did not save the reflections. Load the S-parameter file again.": (
+        "這個設定檔是舊版程式存的，沒有保存反射資料。請重新載入 S-parameter 檔。"
+    ),
+    "The impedance cannot be calculated: the channel has no delay.": "無法計算阻抗：這個 channel 沒有延遲。",
+    "The impedance cannot be calculated: the frequency step of {} MHz is too large for this channel's delay.": (
+        "無法計算阻抗：以這個 channel 的延遲來說，{} MHz 的頻率間隔太大。"
+    ),
+    "The impedance cannot be calculated: the file starts at {} MHz. This channel's delay needs {} MHz or less.": (
+        "無法計算阻抗：檔案從 {} MHz 開始，而這個 channel 的延遲需要 {} MHz 以下。"
+    ),
     "The channel of the {} tab is not a lossy line.": (
         "{} 分頁的 channel 不是 Lossy Line。"
     ),

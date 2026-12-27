@@ -19,6 +19,10 @@ Not supported: Y, Z, G and H parameters, files with other port counts, mixed-mod
 
 Some tools write version 1 files in the order S11, S12, S21, S22. The file does not show this, but for a passive channel S12 equals S21, so the result is the same.
 
+## Reflections
+
+S11 and S22, or SDD11 and SDD22, are kept together with the reference resistance for **View > Impedance Profile (TDR)**. See [the method and its limits](TDR.md). They are refused above 1.05, like S21.
+
 ## Four-port files
 
 A four-port file is used as a differential pair. The simulation uses SDD21, the differential signal at the output for a differential signal at the input. Each choice of port pairs names the positive line first:
@@ -84,6 +88,6 @@ Below 1.25 times the symbol rate, the window shows "limited data" next to the fi
 
 ## Limits
 
-- Source and load are matched to the file's reference resistance. S11 and S22 are not used, so reflections between the channel and a mismatched transmitter or receiver are missing.
+- Source and load are matched to the file's reference resistance. The simulation does not use S11 and S22, which only the [impedance profile](TDR.md) shows, so reflections between the channel and a mismatched transmitter or receiver are missing.
 - One channel only: no crosstalk from the file, and no package model.
 - Files are not corrected for causality or passivity.

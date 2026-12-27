@@ -133,6 +133,12 @@ def build_view_menu(window):
     bursts.triggered.connect(window.on_error_bursts)
     window.action_error_bursts = bursts
 
+    tdr = menu.addAction("Impedance Pro&file (TDR)...")
+    tdr.setShortcut("Ctrl+P")
+    set_tip(tdr, "Show the impedance along the S-parameter channel of the shown tab, to find where the signal is reflected.")
+    tdr.triggered.connect(window.on_tdr)
+    window.action_tdr = tdr
+
     menu.addSeparator()
     units = menu.addAction("U&nits and Eye Limits...")
     units.setShortcut("Ctrl+I")
