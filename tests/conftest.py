@@ -1,14 +1,17 @@
 """Shared setup of all tests."""
 
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
 from PyQt5 import sip
 from PyQt5.QtCore import QSettings
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QMainWindow, QMessageBox
 
-from pcie_eq.gui import help_language, settings_file
+from pcie_eq.gui import help_language, overview_plots, settings_file
 
 # Windows that are released after the application can crash Python. This keeps the application until the end.
 _APPLICATION = QApplication.instance() or QApplication(sys.argv[:1])
@@ -53,6 +56,23 @@ def delete_main_windows():
     for widget in QApplication.topLevelWidgets():
         if not sip.isdeleted(widget) and isinstance(widget, QMainWindow):
             sip.delete(widget)
+
+
+@pytest.fixture
+def own_border_worker(monkeypatch):
+    """The border of the eye must not wait for the borders that earlier tests have asked for and no longer need."""
+    worker = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(overview_plots, "_WORKER", worker)
+    yield
+    worker.shutdown(wait=False, cancel_futures=True)
+
+
+def wait_for_border(page):
+    """Wait until the border of the eye is drawn. The time is only a limit for a mistake, because a CI computer can be slow."""
+    end = time.monotonic() + 120
+    while page.contour_finder.is_busy():
+        assert time.monotonic() < end, "The border was not found."
+        QTest.qWait(10)
 
 
 # ---------- Channel files for the web page ----------

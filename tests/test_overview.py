@@ -1,10 +1,10 @@
 """The NRZ tab of the overview: all stages at once, the lessons, and Auto results that follow the settings."""
 
-import time
 from dataclasses import replace
 
 import numpy as np
 import pytest
+from conftest import wait_for_border
 from PyQt5.QtCore import QEvent, QPoint, Qt
 from PyQt5.QtGui import QMouseEvent
 from PyQt5.QtTest import QTest
@@ -521,9 +521,30 @@ def test_the_eye_fits_beside_the_settings(win, index):
     for stage in ("dfe", None, "ctle"):
         page.show_settings_of(stage)
         QApplication.processEvents()
-        plot = page.controls.eye_plot
-        # Without a font, as in these tests, even the short title can be wider than the plot.
-        assert plot.plotItem.width() <= max(plot.width(), plot.plotItem.layout.minimumWidth()) + 1
+        for plot in (page.bit_plot, page.controls.eye_plot):
+            assert plot.plotItem.width() <= plot.width() + 1
+
+
+def test_a_long_title_stays_inside_of_the_plot(win):
+    win.pam4_page.show_settings_of("channel")
+    plot = win.pam4_page.bit_plot
+    label, room = plot.plotItem.titleLabel, plot.width()
+
+    def place(title):
+        plot.setTitle(title)
+        QApplication.processEvents()
+        assert plot.plotItem.width() <= room + 1
+        text = label.item.mapRectToScene(label.item.boundingRect())
+        return text.left(), text.right()
+
+    short = place("i")
+    letters = 1
+    while place("i" * letters)[1] - place("i" * letters)[0] < 0.95 * room:
+        letters += 1
+    left, right = place("i" * letters)  # Longer than the space between the axes, but not than the plot.
+    assert left >= -1 and right <= room + 1
+    assert place("i" * 3 * letters)[0] == pytest.approx(0.0, abs=2.0)  # At least its beginning can be read.
+    assert place("i") == pytest.approx(short)
 
 
 @pytest.mark.parametrize("index", [0, 1])
@@ -548,11 +569,9 @@ def test_density_eye_and_waveform(win):
     assert not win.eye_density.isVisible()  # The DFE is off.
 
 
-def test_the_border_of_the_eye_appears_after_a_pause(win):
+def test_the_border_of_the_eye_appears_after_a_pause(own_border_worker, win):
     win.nrz_page.use_setup(LESSONS[4].setup)
-    end = time.monotonic() + 20
-    while win.nrz_page.contour_finder.is_busy() and time.monotonic() < end:
-        QApplication.processEvents()
+    wait_for_border(win.nrz_page)
     times, voltages = win.nrz_page.opening_marks.contour.getData()
     at_sample = voltages[np.isclose(times, 1.0)]
     assert np.ptp(at_sample) == pytest.approx(_height(win), rel=0.1)
