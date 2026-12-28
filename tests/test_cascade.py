@@ -289,9 +289,29 @@ def test_common_values_and_examples(win, parts):
     parts.example_combo.setCurrentIndex(3)
     parts.example_combo.activated.emit(3)
     assert win.channel_menu.cascade == EXAMPLES["PCIe 5.0 Budget, 36 dB"]
-    assert parts.example_combo.currentIndex() == 0
+    assert parts.example_combo.currentText() == "PCIe 5.0 Budget, 36 dB"
     win.action_undo.trigger()
+    assert parts.example_combo.currentText() == "Load Example"
     assert win.channel_menu.cascade is cascade and parts.termination_edit.text() == "100"
+
+
+def test_the_name_of_the_example_is_shown_until_a_part_changes(win, parts):
+    def choose(index):
+        parts.example_combo.setCurrentIndex(index)
+        parts.example_combo.activated.emit(index)
+
+    combo, name = parts.example_combo, "PCIe 3.0 Budget, 22 dB"
+    choose(1)
+    assert combo.currentText() == name
+    choose(0)  # Not an example, so nothing changes.
+    assert combo.currentText() == name and win.channel_menu.cascade == EXAMPLES[name]
+    parts.table.item(1, 1).setText("3")
+    assert combo.currentText() == "Load Example"
+    win.action_undo.trigger()
+    assert combo.currentText() == name
+    parts.table.item(1, 1).setText("3")
+    choose(1)
+    assert combo.currentText() == name and win.channel_menu.cascade == EXAMPLES[name]
 
 
 def test_every_change_is_one_undo_step(win, parts):

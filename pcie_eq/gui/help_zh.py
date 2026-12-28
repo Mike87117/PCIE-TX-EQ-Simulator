@@ -687,8 +687,9 @@ CHINESE_TEXTS = {
         "改變資料速率時，每一段的長度不變，所以速率越高，loss 越大。"
     ),
     "Replace all parts with an example. It has the largest loss that a link of this PCIe generation may have.\n"
-    "Edit > Undo brings your parts back.": (
-        "用範例取代所有的部分。範例的 loss 是該代 PCIe 允許的上限。\n用 Edit > Undo 可以恢復原本的內容。"
+    "The name of the example is shown until you change a part. Edit > Undo brings your parts back.": (
+        "用範例取代所有的部分。範例的 loss 是該代 PCIe 允許的上限。\n"
+        "選完會顯示範例的名稱，直到你改動任何一段。用 Edit > Undo 可以恢復原本的內容。"
     ),
     "Frequency that the losses in the table belong to. The loss at other frequencies follows from it.": (
         "表格裡的 loss 是在這個頻率的數值。其他頻率的 loss 會由它推算。"
@@ -1117,11 +1118,14 @@ CHINESE_TEXTS = {
     "Left: a part of the waveform. White circles are the samples before the DFE, blue dots after it.\n"
     "An orange line shows how far the DFE moves a sample. The number below is the symbol that the receiver decides.\n"
     "Right: all samples, before and after the DFE. The gap in the middle should become larger.\n"
+    "The dots of one symbol should come closer together. Their largest distance is the spread, which is "
+    "written below them. It comes from ISI, which the DFE reduces, and from noise, which it cannot reduce.\n"
     "Move a DFE tap to see how the orange lines change. A red X is a wrong decision.": (
         "前面的 symbol 會殘留一點電壓。DFE 已經知道它們是什麼，所以能把殘留的部分扣掉。\n"
         "左邊：一小段波形。白圈是 DFE 之前的 sample，藍點是 DFE 之後的 sample。\n"
         "橘線是 DFE 把 sample 移動了多少。下方的數字是接收端判斷出來的 symbol。\n"
         "右邊：所有 sample 在 DFE 前後的對照。中間的空隙應該會變大。\n"
+        "同一種 symbol 的點應該會靠得更近。下方的 spread 是它們之間最大的距離，來自 ISI 和 noise。DFE 能減少 ISI，但不能減少 noise。\n"
         "拖動 DFE tap，就能看到橘線怎麼改變。紅色 X 是判斷錯誤。"
     ),
     "Turn the mouse wheel over a plot to zoom, and drag to move it. The range is then kept while settings "

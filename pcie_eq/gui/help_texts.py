@@ -26,6 +26,8 @@ PLOT_TEXTS = (
         "Left: a part of the waveform. White circles are the samples before the DFE, blue dots after it.\n"
         "An orange line shows how far the DFE moves a sample. The number below is the symbol that the receiver decides.\n"
         "Right: all samples, before and after the DFE. The gap in the middle should become larger.\n"
+        "The dots of one symbol should come closer together. Their largest distance is the spread, which is "
+        "written below them. It comes from ISI, which the DFE reduces, and from noise, which it cannot reduce.\n"
         "Move a DFE tap to see how the orange lines change. A red X is a wrong decision."
     )),
     ("Reset Zoom", (

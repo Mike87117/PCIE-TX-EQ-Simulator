@@ -18,6 +18,7 @@ from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
 from pcie_eq.gui import help_language
+from pcie_eq.gui.screen_fit import use_interface_font
 from user_guide_walk import _click, _row, wait
 
 IMAGES = Path(__file__).resolve().parents[1] / "docs" / "images" / "manual"
@@ -102,5 +103,6 @@ if __name__ == "__main__":
     import os
 
     application = QApplication(sys.argv)
+    use_interface_font()
     _save_pictures()
     os._exit(0)  # The windows need no orderly end.

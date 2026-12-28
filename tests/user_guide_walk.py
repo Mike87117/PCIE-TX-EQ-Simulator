@@ -17,6 +17,8 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
+from pcie_eq.gui.screen_fit import use_interface_font
+
 IMAGES = Path(__file__).resolve().parents[1] / "docs" / "images" / "user_guide"
 
 
@@ -216,5 +218,6 @@ if __name__ == "__main__":
     import os
 
     application = QApplication(sys.argv[:1])
+    use_interface_font()
     _save_pictures()
     os._exit(0)  # Closing the window would ask whether to save the settings.

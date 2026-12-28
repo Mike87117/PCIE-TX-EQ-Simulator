@@ -13,6 +13,7 @@ from pcie_eq.error_bursts import burst_key, calculate_error_bursts
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import format_rate
 from pcie_eq.models import Pam4SimulationConfig
@@ -88,7 +89,7 @@ class ErrorBurstWindow(KeyedWindow):
             ("Wrong Symbols per Burst", "Wrong Symbols"),
             ("Burst Length", "Symbols from the First to the Last Error"),
         ):
-            plot = pg.PlotWidget(title=title)
+            plot = Plot(title=title)
             plot.setLabel("left", "At Least This Many, per Symbol (power of 10)")
             plot.setLabel("bottom", axis)
             plot.showGrid(x=True, y=True)

@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 from PyQt5.QtCore import QRect
+from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import QApplication, QWidget
 
 from main import PCIeTxEqSimulator
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.status_panel import SMALLEST_PX, VALUE_PX, StatusPanel
 
@@ -55,6 +57,24 @@ def test_display_scaling_is_used_exactly(scale):
     )
     assert result.returncode == 0, result.stderr
     assert float(result.stdout) == float(scale)
+
+
+def test_every_control_uses_the_font_of_the_interface():
+    """Qt uses an old font for most controls, but the font of the Windows interface for tooltips."""
+    code = (
+        "from pcie_eq.gui.screen_fit import use_interface_font\n"
+        "from PyQt5.QtGui import QFont\n"
+        "from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget, QToolTip\n"
+        "app = QApplication([]); QToolTip.setFont(QFont('Interface', 13)); use_interface_font()\n"
+        "from pcie_eq.gui.help_language import explanation_label\n"
+        "widgets = QLabel(), QPushButton(), QTableWidget(), explanation_label('Text')\n"
+        "print({(item.font().family(), item.font().pointSize()) for item in widgets})\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60, cwd=Path(__file__).parents[1],
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "{('Interface', 13)}"
 
 
 def _panel(qapp, width):
@@ -127,3 +147,21 @@ def test_legend_does_not_cover_the_title(qapp, name):
         assert legend.sceneBoundingRect().right() > title.sceneBoundingRect().right() - 20
     finally:
         window.close()
+
+
+def test_the_label_below_a_plot_does_not_touch_its_edge(qapp):
+    plot = Plot()
+    try:
+        font = QFont(qapp.font())
+        font.setPixelSize(15)
+        label = plot.getAxis("bottom").label
+        label.setFont(font)
+        plot.setLabel("bottom", "Sampling Point")
+        plot.resize(400, 300)
+        plot.show()
+        for _ in range(5):
+            qapp.processEvents()
+        text = label.mapRectToScene(label.boundingRect()).bottom() - label.document().documentMargin()
+        assert text <= plot.height() - 2
+    finally:
+        plot.close()

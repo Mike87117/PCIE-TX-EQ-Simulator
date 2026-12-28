@@ -8,7 +8,7 @@ any time. A text without a translation stays English.
 import re
 
 from PyQt5.QtCore import QLocale, QSettings, Qt
-from PyQt5.QtWidgets import QAction, QApplication, QLabel, QTableWidget, QTableWidgetItem, QToolTip
+from PyQt5.QtWidgets import QAction, QApplication, QLabel, QTableWidget, QTableWidgetItem
 
 from pcie_eq.gui.help_zh import CHINESE_TEXTS
 
@@ -125,7 +125,6 @@ def explanation_label(text):
     """A label with an explanation that is always visible."""
     label = QLabel()
     set_explanation(label, text)
-    label.setFont(QToolTip.font())  # The usual font has hardly readable Chinese characters on some computers.
     label.setWordWrap(True)
     return label
 

@@ -20,6 +20,7 @@ from pcie_eq.gui.dfe_plot import DfePlot
 from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.help_texts import DCD_TIP, DJ_TIP
 from pcie_eq.gui.nrz_patterns import MENU_PATTERNS
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
@@ -37,13 +38,13 @@ def build_nrz_tab(owner):
     """
     pg.setConfigOptions(antialias=False)
 
-    owner.wave_plot = pg.PlotWidget(title="PCIe TX EQ Waveform")
+    owner.wave_plot = Plot(title="PCIe TX EQ Waveform")
     owner.wave_plot.setLabel("bottom", "Bit / UI")
     owner.wave_plot.setLabel("left", "Voltage")
     owner.wave_plot.showGrid(x=True, y=True)
     owner.wave_plot.hideButtons()
 
-    owner.eye_plot = pg.PlotWidget(title="Eye Diagram after Channel")
+    owner.eye_plot = Plot(title="Eye Diagram after Channel")
     owner.eye_plot.setLabel("bottom", "UI")
     owner.eye_plot.setLabel("left", "Voltage")
     owner.eye_plot.showGrid(x=True, y=True)

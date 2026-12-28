@@ -11,6 +11,7 @@ from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayo
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import OPENING_TIP, TARGETS, make_target_combo
 from pcie_eq.sweep import (
@@ -99,7 +100,7 @@ class SweepWindow(KeyedWindow):
         smallest = "Smallest " if self._is_pam4 else ""
         self.plots, self.lines, self.points, self.markers, self.limit_lines = [], [], [], [], []
         for is_width, title in enumerate((f"{smallest}Eye Height", f"{smallest}Eye Width")):
-            plot = pg.PlotWidget(title=title)
+            plot = Plot(title=title)
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
             for side in ("left", "bottom"):

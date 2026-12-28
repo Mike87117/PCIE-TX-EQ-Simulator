@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 from pcie_eq.gui.help_language import english_tip, explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import TARGETS, make_target_combo
 from pcie_eq.gui.value_edit import no_negative_zero
@@ -60,7 +61,7 @@ class TapMapWindow(KeyedWindow):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
-        self.plot = pg.PlotWidget(title="Smallest Eye Height" if self._is_pam4 else "Eye Height")
+        self.plot = Plot(title="Smallest Eye Height" if self._is_pam4 else "Eye Height")
         self.plot.setLabel("bottom", "C-1")
         self.plot.setLabel("left", "C+1")
         self.plot.hideButtons()

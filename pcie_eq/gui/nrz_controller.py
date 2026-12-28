@@ -854,9 +854,11 @@ class NrzControllerMixin:
         self.eye_density.hide()
         self.eye_sample_line.hide()
         self.eye_plot.setLabel("bottom", "Bit / UI")
-        self.units.for_tab(is_pam4=False).show_on(self.eye_plot)
+        units = self.units.for_tab(is_pam4=False)
+        units.show_on(self.eye_plot)
         self.dfe_plot.draw(
-            res, self.symbols, SPB, self.sampling_phase_current, NRZ_WARMUP_SYMBOLS, thresholds=[0.0], levels=[-1.0, 1.0]
+            res, self.symbols, SPB, self.sampling_phase_current, NRZ_WARMUP_SYMBOLS,
+            thresholds=[0.0], levels=[-1.0, 1.0], units=units,
         )
 
     def update_eye_metrics(self, wave, sampling_phase, rx_results=None):

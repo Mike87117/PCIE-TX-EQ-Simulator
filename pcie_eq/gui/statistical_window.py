@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.preset_compare import smallest_opening
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
@@ -137,7 +138,7 @@ class FollowingWindow(QDialog):
         """Called for every finished calculation, also if the settings have changed since."""
 
 
-class StatisticalEyePlot(pg.PlotWidget):
+class StatisticalEyePlot(Plot):
     """The density of a StatisticalEye, with the contour of each eye at the target error rate."""
 
     def __init__(self, eyes, title):
@@ -235,7 +236,7 @@ class StatisticalWindow(FollowingWindow):
         top.addWidget(self.status, stretch=1)
 
         self.eye_plot = StatisticalEyePlot(self._eyes, "Statistical Eye (brighter is more likely, logarithmic)")
-        self.bathtub_plot = pg.PlotWidget(title="Bathtub Curve")
+        self.bathtub_plot = Plot(title="Bathtub Curve")
         self.bathtub_plot.setLabel("left", "Error Rate (power of 10)")
         self.bathtub_plot.addLegend(offset=(0, 10))
         self.bathtubs = [

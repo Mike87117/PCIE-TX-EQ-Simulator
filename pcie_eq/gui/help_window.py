@@ -4,7 +4,7 @@ from html import escape
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QDialog, QHBoxLayout, QRadioButton, QSplitter, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QDialog, QHBoxLayout, QRadioButton, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
 from pcie_eq.gui.help_language import (
@@ -94,8 +94,7 @@ class HelpWindow(QDialog):
         super().__init__(main_window)
         self.setWindowTitle(TITLE)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        # The usual font of the program has hardly readable Chinese characters on some computers.
-        font = QToolTip.font()
+        font = self.font()  # One size larger, because there is more to read.
         font.setPointSize(font.pointSize() + 1)
         self.setFont(font)
         self.sections = sections

@@ -8,10 +8,11 @@ import main
 
 
 def test_window_is_deleted_before_the_application(monkeypatch):
-    windows = []
+    windows, fonts = [], []
 
     class Window(main.PCIeTxEqSimulator):
         def __init__(self):
+            assert fonts == [True]  # The sizes of the window depend on the font.
             super().__init__()
             windows.append(self)
 
@@ -29,6 +30,7 @@ def test_window_is_deleted_before_the_application(monkeypatch):
     monkeypatch.setattr(main, "PCIeTxEqSimulator", Window)
     monkeypatch.setattr(main, "QApplication", Application)
     monkeypatch.setattr(main, "enable_display_scaling", lambda: None)
+    monkeypatch.setattr(main, "use_interface_font", lambda: fonts.append(True))
     assert QApplication.instance() is not None
     with pytest.raises(SystemExit) as stopped:
         main.main()

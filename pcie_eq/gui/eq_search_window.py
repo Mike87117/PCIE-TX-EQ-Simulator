@@ -172,7 +172,7 @@ class EqSearchWindow(QDialog):
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
             header.setSectionResizeMode(
-                column, QHeaderView.ResizeToContents if column in (1, 8) else QHeaderView.Stretch
+                column, QHeaderView.ResizeToContents if column in (1, 5, 8) else QHeaderView.Stretch
             )
         self._write_status()
         self._select_current()
