@@ -20,7 +20,8 @@ from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.dfe_plot import DfePlot
 from pcie_eq.gui.help_language import link_label, preferences, set_tip
-from pcie_eq.help_texts import NRZ_STATUS_TIPS, RESET_TIP, STAGE_TIPS, WAVEFORM_TIP
+from pcie_eq.help_texts import LINK_TIPS, NRZ_STATUS_TIPS, RESET_TIP, STAGE_TIPS, WAVEFORM_TIP
+from pcie_eq.link_result import LinkHistory
 from pcie_eq.nrz_patterns import MENU_PATTERNS
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
@@ -29,7 +30,9 @@ from pcie_eq.gui.signal_chain import SignalChain
 from pcie_eq.gui.stage_chart import StageChart
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_chain_tab
 from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
+from pcie_eq.result_texts import target_name
 from pcie_eq.sampling import sampling_phase_count
+from pcie_eq.statistical_eye import DEFAULT_TARGET
 from pcie_eq.tx_eq import NRZ_LOWEST_CM1
 
 __all__ = ["build_nrz_tab"]
@@ -41,10 +44,11 @@ _STAGES = (
 )
 
 
-def _value_row(name, tip):
+def _value_row(name, tip, name_width=None):
     """A result that belongs to the controls above it. Returns the row, its label and the label of its value."""
     row, label, value = QWidget(), QLabel(name), QLabel()
-    label.setFixedWidth(120)
+    if name_width is not None:
+        label.setFixedWidth(name_width)
     layout = QHBoxLayout(row)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.addWidget(label)
@@ -127,7 +131,7 @@ def build_nrz_tab(owner):
     )
 
     # Results
-    owner.result_cards = ResultCards({name: NRZ_STATUS_TIPS[name] for name in ("Eye Height", "Center Spread", "Wrong Bits")})
+    owner.result_cards = ResultCards(LINK_TIPS)
     owner.status_items = {
         name: (card.name_label, card.value_label) for name, card in owner.result_cards.cards.items()
     }
@@ -187,9 +191,11 @@ def build_nrz_tab(owner):
 
     tx_layout.addLayout(owner.slider_cm1["layout"])
     tx_layout.addLayout(owner.slider_cp1["layout"])
-    for name in ("Pre / De", "C0"):
-        row, *owner.status_items[name] = _value_row(name, NRZ_STATUS_TIPS[name])
-        tx_layout.addWidget(row)
+    value_layout = QHBoxLayout()
+    for name, width, stretch in (("Pre / De", 120, 1), ("C0", None, 0)):
+        row, *owner.status_items[name] = _value_row(name, NRZ_STATUS_TIPS[name], width)
+        value_layout.addWidget(row, stretch=stretch)
+    tx_layout.addLayout(value_layout)
     tx_layout.addLayout(pattern_layout)
 
     # Channel
@@ -312,23 +318,27 @@ def build_nrz_tab(owner):
     owner.signal_chain.add_button(_reset_menu(owner))
     owner.signal_chain.add_button(owner.btn_nrz_detail)
 
-    # Above the lower plots
+    # Above the plots
     owner.waveform_box = QCheckBox("Waveform")
     set_tip(owner.waveform_box, WAVEFORM_TIP)
     owner.waveform_box.setChecked(preferences().value(_WAVEFORM_PREFERENCE, "shown") != "hidden")
     owner.waveform_box.toggled.connect(lambda is_shown: _show_waveform(owner, is_shown))
     owner.rx_view_combo = ChoiceButtons(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"], NRZ_TIPS["view"])
     owner.rx_view_combo.currentIndexChanged.connect(owner.on_rx_view_change)
-    view_row = QWidget()
-    view_layout = QHBoxLayout(view_row)
+    header = QWidget()
+    view_layout = QHBoxLayout(header)
     view_layout.setContentsMargins(0, 0, 0, 0)
     view_layout.addWidget(link_label(QLabel("RX Eye/Wave View"), owner.rx_view_combo))
     view_layout.addWidget(owner.rx_view_combo)
     view_layout.addStretch()
+    view_layout.addWidget(owner.waveform_box)
 
-    owner.stage_area = arrange_chain_tab(
-        owner.nrz_tab, owner.signal_chain, owner.stage_chart, (owner.waveform_box, view_row),
-        (owner.wave_plot, owner.eye_plot), LinkPanel(owner.result_cards, owner.link_tools),
+    owner.link_history = LinkHistory()
+    link_eye = f"Eye Height at {target_name(DEFAULT_TARGET['NRZ'])}"
+    owner.link_panel = LinkPanel(link_eye, owner.result_cards, owner.link_tools)
+    owner.status_items[link_eye] = owner.link_panel.main.name_label, owner.link_panel.main.value_label
+    owner.chain_column = arrange_chain_tab(
+        owner.nrz_tab, owner.signal_chain, owner.stage_chart, header, (owner.eye_plot, owner.wave_plot), owner.link_panel,
     )
     if not owner.waveform_box.isChecked():
         owner.wave_plot.hide()

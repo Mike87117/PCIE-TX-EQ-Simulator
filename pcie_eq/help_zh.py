@@ -213,8 +213,8 @@ CHINESE_TEXTS = {
     "Show how much of the eye width of the shown tab each type of jitter takes.": (
         "顯示目前分頁裡，每一種 jitter 各吃掉多少 eye width。"
     ),
-    "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure.": (
-        "在主視窗設定 Jitter、DJ 和 DCD，並用 RX Eye/Wave View 選擇要在哪裡量測。"
+    "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure (PAM4 only: NRZ is measured at the end of the link).": (
+        "在主視窗設定 Jitter、DJ 和 DCD，並用 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。"
     ),
     "All jitter is 0. Set Jitter, DJ or DCD in the main window.": "Jitter 都是 0。請在主視窗設定 Jitter、DJ 或 DCD。",
     "The eye with all other settings, but without any jitter.": "其他設定都不變，但完全沒有 jitter 的 eye。",
@@ -272,9 +272,11 @@ CHINESE_TEXTS = {
         "兩條 lane 之間的時間差，固定是對取樣點最不利的情況。\n"
         "CTLE 也會放大 crosstalk，DFE 則無法消除它。"
     ),
-    "The eye and its values are measured after this stage.\n"
+    "The plot of the eye and its value show the signal after this stage. The analysis windows measure there too.\n"
+    "Auto does not depend on it, and always looks at the end of the link.\n"
     "Changing the CTLE or a DFE tap switches to a view that shows its effect.": (
-        "Eye 和它的數值會在這一級之後量測。\n"
+        "Eye 的圖和它的數值是這一級之後的訊號，分析視窗也在這裡量測。\n"
+        "Auto 不受影響，一律以整條線路的最後為準。\n"
         "改變 CTLE 或 DFE tap 時，會自動切換到看得出效果的 view。"
     ),
     "Switch CTLE and DFE off, and sample in the middle of the bit. TX EQ and the channel stay as they are.": (
@@ -290,17 +292,17 @@ CHINESE_TEXTS = {
         "每個 bit 的取樣時間。0 是 bit 的開頭，0.5 是正中間。\n"
         "反應慢的 channel 會讓 bit 延遲，所以最好的時間可能大於 1，也就是下一個 bit 開始之後。"
     ),
-    "Channel and CTLE view: find the phase with the largest eye height after CTLE for the current waveform.\n"
+    "While all DFE taps are 0: find the phase with the largest eye height after CTLE for the current waveform.\n"
     "Phases with more wrong bits than others are ruled out first.\n"
-    "DFE view: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
+    "With DFE taps: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
     "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away "
     "from the eye's edges.\n"
-    "Press again after changing other settings or the view.": (
-        "Channel 和 CTLE view：找出目前波形在 CTLE 之後 eye height 最大的 phase。\n"
+    "Press again after changing other settings.": (
+        "DFE tap 全部是 0 時：找出目前波形在 CTLE 之後 eye height 最大的 phase。\n"
         "會先排除錯誤 bit 比較多的 phase。\n"
-        "DFE view：找出 DFE 之後 eye height 最大的 phase，並一起設定適合它的 DFE tap。\n"
+        "有 DFE tap 時：找出 DFE 之後 eye height 最大的 phase，並一起設定適合它的 DFE tap。\n"
         "Noise 和 crosstalk 在每個 phase 都一樣，所以不計入。有 jitter 時，Auto 會避開 eye 的邊緣。\n"
-        "改變其他設定或 view 之後，要再按一次。"
+        "改變其他設定之後，要再按一次。"
     ),
     "Raises high frequencies, which the channel weakens most. Noise and crosstalk are raised too.": (
         "提高被 channel 減弱最多的高頻。Noise 和 crosstalk 也會一起放大。"
@@ -311,14 +313,14 @@ CHINESE_TEXTS = {
         "所以數值越低，高頻相對提高越多，訊號也會變小。"
     ),
     "Find the Adc with the largest statistical eye height at an error rate of 1e-12,\n"
-    "after the DFE in the DFE view and after CTLE otherwise.\n"
-    "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
-    "It also sets the sampling phase, and in the DFE view the DFE taps, because both depend on Adc.\n"
+    "after the DFE if it has taps, and after CTLE while all of them are 0.\n"
+    "The simulated eye is a short simulation, so it can be larger at another Adc.\n"
+    "It also sets the sampling phase, and the DFE taps if there are any, because both depend on Adc.\n"
     "Press again after changing other settings.": (
         "找出在錯誤率 1e-12 下 statistical eye height 最大的 Adc。\n"
-        "在 DFE view 中以 DFE 之後為準，其他 view 以 CTLE 之後為準。\n"
-        "這個視窗的 eye 來自短時間模擬，所以可能在另一個 Adc 比較大。\n"
-        "Sampling phase 會一起設定，在 DFE view 中也會設定 DFE tap，因為兩者都和 Adc 有關。\n"
+        "有 DFE tap 時以 DFE 之後為準，全部是 0 時以 CTLE 之後為準。\n"
+        "Simulated Eye 來自短時間模擬，所以可能在另一個 Adc 比較大。\n"
+        "Sampling phase 會一起設定；有 DFE tap 時也會重新設定，因為兩者都和 Adc 有關。\n"
         "改變其他設定之後，要再按一次。"
     ),
     "Ready-made transmitter settings of PCIe Gen6, each with its own C-2, C-1 and C+1.\n"
@@ -453,21 +455,21 @@ CHINESE_TEXTS = {
     "Click a row to use its line and all of its settings in the main window. A bold row is in use there.": (
         "點一列，就會在主視窗使用該列的線路和所有設定。粗體的那一列是目前使用的設定。"
     ),
-    "Choose in RX Eye/Wave View of the main window where to measure. Click a row to use its preset.": (
-        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點一列就會套用該 Preset。"
+    "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click a row to use its preset.": (
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。點一列就會套用該 Preset。"
     ),
     "Choose the CTLE Type in the main window, then press Search Again. Click a row to use its settings.": (
         "先在主視窗選 CTLE Type，再按 Search Again。點一列就會套用該列的設定。"
     ),
-    "Choose in RX Eye/Wave View of the main window where to measure, and here the Target Error Rate.": (
-        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測，並在這裡選 Target Error Rate。"
+    "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link), and here the Target Error Rate.": (
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後），並在這裡選 Target Error Rate。"
     ),
     "Change a setting in the main window to compare it. For a new reference, press Keep Current as Reference.": (
         "在主視窗改變設定，就會和 reference 比較。要換新的 reference 時，按 Keep Current as Reference。"
     ),
-    "Choose in RX Eye/Wave View of the main window where to measure. Click the map to use the taps at that "
+    "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click the map to use the taps at that "
     "point.": (
-        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點圖上的位置就會套用該處的 tap。"
+        "在主視窗的 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。點圖上的位置就會套用該處的 tap。"
     ),
     "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
     "Symbols.": (
@@ -477,9 +479,9 @@ CHINESE_TEXTS = {
     "sequence.": (
         "Height 和 Width 是對無限長的隨機資料計算的。Simulated Eye 和 Errors 則來自一段短序列。"
     ),
-    "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure. "
+    "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure (PAM4 only: NRZ is measured at the end of the link). "
     "Click a row to use its preset.": (
-        "怎麼用：在主視窗設定 channel，並用 RX Eye/Wave View 選擇要在哪裡量測。點一列就會套用該 Preset。"
+        "怎麼用：在主視窗設定 channel，並用 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。點一列就會套用該 Preset。"
     ),
     "How to read it: each row is one preset. The green row has the largest eye height at the target error "
     "rate. The selected row is the preset in use.": (
@@ -500,9 +502,9 @@ CHINESE_TEXTS = {
     "Each combination uses its own Auto sampling phase and Auto DFE taps, and is measured after the DFE.": (
         "每種組合都使用自己的 Auto sampling phase 和 Auto DFE tap，並在 DFE 之後量測。"
     ),
-    "How to use it: choose in RX Eye/Wave View of the main window where to measure. A lower Target Error Rate "
+    "How to use it: choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). A lower Target Error Rate "
     "is stricter, so the eye gets smaller.": (
-        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。Target Error Rate 越低越嚴格，eye 也會越小。"
+        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。Target Error Rate 越低越嚴格，eye 也會越小。"
     ),
     "Upper plot: inside the colored outline, decisions are wrong at most as often as the target. The larger "
     "this area, the better.": (
@@ -568,9 +570,9 @@ CHINESE_TEXTS = {
     "Changed Settings lists what you have changed. The pink dotted line is the eye of the reference.": (
         "怎麼看：Difference 是綠色代表目前的設定比較好，紅色代表比較差。Changed Settings 會列出你改了什麼。粉紅色虛線是 reference 的 eye。"
     ),
-    "How to use it: choose in RX Eye/Wave View of the main window where to measure. Click a cell or a preset "
+    "How to use it: choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click a cell or a preset "
     "to use its taps.": (
-        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測。點一格或一個 Preset，就會套用它的 tap。"
+        "怎麼用：在主視窗的 RX Eye/Wave View 選擇要在哪裡量測（只有 PAM4；NRZ 固定量整條線路的最後）。點一格或一個 Preset，就會套用它的 tap。"
     ),
     "How to read it: the lighter the blue, the larger the eye height. Gray is a closed eye. The orange cross "
     "is your present setting, the green square is the largest height, and circles are presets.": (
@@ -782,6 +784,15 @@ CHINESE_TEXTS = {
     "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits.": (
         "在 sampling phase，送出 1 和送出 0 的取樣點之間的空隙。0 以下代表 eye 已經閉合。\n"
         "每一組最差的 5% 不列入計算，所以 eye 打開時仍可能有少數錯誤的 bit。"
+    ),
+    "Eye height at the end of the link, whatever RX Eye/Wave View shows: after the last stage that is switched on.\n"
+    "It is calculated for endless random data, at the error rate in its name. Red means closed or below the limit.\n"
+    "The small number is the difference that your last change made. Undo goes back to the value before it.\n"
+    "This is a teaching model and not a compliance result. Statistical Eye also shows the width.": (
+        "整條線路最後的 eye height：在最後一個有開啟的級之後量測，和 RX Eye/Wave View 選什麼無關。\n"
+        "對無限長的隨機資料，以名稱裡的錯誤率計算。紅色代表 eye 閉合，或低於合格線。\n"
+        "旁邊的小字是上一次改變造成的差。Undo 會回到改變之前的值。\n"
+        "這是教學模型，不是 compliance 結果。Statistical Eye 還會顯示 width。"
     ),
     "Wrong symbols and wrong bits in one short sequence. These are not error rates.": (
         "一段短序列中錯誤的 symbol 數和 bit 數。這不是錯誤率。"
@@ -1096,6 +1107,7 @@ CHINESE_TEXTS = {
     "Tabs and Plots": "分頁和圖表",
     "PAM4: Differences from NRZ": "PAM4：和 NRZ 不同的功能",
     "Signal Chain": "訊號流程",
+    "NRZ Screen": "NRZ 畫面",
     "NRZ: Results": "NRZ：眼圖下方的數值",
     "The transmitter: which bits it sends, and how it prepares them for the channel.": (
         "發送端：送出哪些 bit，以及事先怎麼調整訊號來應付 channel。"
@@ -1172,6 +1184,130 @@ CHINESE_TEXTS = {
     "Keep the mouse over it to see the reason.": (
         "Auto 按鈕變成黃色，代表其他設定已經改變，現在 Auto 會選擇不同的值。\n"
         "把滑鼠停在按鈕上可以看到原因。"
+    ),
+    # ---------- Overview ----------
+    "The signal goes through these four stages from left to right. Click a picture to show the signal after its stage in "
+    "both large plots.\n"
+    "A later stage is shown by itself as soon as you change it.\n"
+    "The result on the right always belongs to the end of the link, whichever stage is shown.": (
+        "訊號由左到右經過這四級。點一格的圖，下面兩張大圖就會顯示這一級之後的訊號。\n"
+        "改變後面的級時，會自動切換過去。\n"
+        "右邊的結果一律是整條線路的最後，和目前顯示哪一級無關。"
+    ),
+    "Makes bits at a change stand out": "讓變化處的 bit 相對更大",
+    "Weakens fast changes the most": "變化越快，減弱越多",
+    "Weakens slow parts, not fast noise": "壓低慢的部分，高頻 noise 不變",
+    "Keeps {}% of the slow parts": "慢的部分保留 {}%",
+    "Subtracts the effect of past bits": "扣掉前面 bit 的影響",
+    "Why: one bit disturbs the others": "原因：bit 干擾前後的 bit",
+    "All bits on top of each other: the eye after the {}": "把所有 bit 疊起來：{} 之後的眼圖",
+    "Eye after the {}": "{} 之後的眼圖",
+    "As sent, before the channel": "剛送出，還沒經過線路",
+    "All bits on top of each other: as sent, before the channel": "把所有 bit 疊起來：剛送出，還沒經過線路",
+    "Bit by bit, after the {}": "一個一個 bit 看：{} 之後",
+    "The {} is off and changes nothing": "{} 已關閉，訊號不變",
+    "The signal of a few bits. Each dot is the moment at which the receiver reads a bit.\n"
+    "It reads a 1 above the middle, and a 0 below it. So every dot has to be in the shaded half, far from the middle.\n"
+    "On the right are the dots of all bits.\n"
+    "Keep the mouse over a bit to see its line in the eye. Without the mouse, the worst one of these bits is marked.": (
+        "幾個 bit 的實際訊號。每個圓點是接收端讀取一個 bit 的瞬間。\n"
+        "在中線以上讀成 1，以下讀成 0。所以每個圓點都要落在有底色的那一半，離中線越遠越好。\n"
+        "最右邊是所有 bit 的圓點。\n"
+        "滑鼠停在某個 bit 上，可以看到它在眼圖裡的那條線。滑鼠移開時，標示的是這幾個 bit 中最差的一個。"
+    ),
+    "Shaded: the dot has to be here": "底色區：圓點要落在這裡",
+    "Without EQ": "沒有 EQ",
+    "Before the CTLE": "CTLE 之前",
+    "Before": "修正前",
+    "Moved by the DFE": "DFE 的修正",
+    "After": "修正後",
+    "Wrong side": "判斷錯誤",
+    "The marked bit": "左圖標示的 bit",
+    "This bit": "這個 bit",
+    "What it leaves in other bits": "留給其他 bit 的干擾",
+    "Before the DFE": "DFE 處理前",
+    "Open at 1e-12": "1e-12 時的開口",
+    "Needed": "需要的高度",
+    "One single bit as the receiver sees it. The white bar is its own sample, which should be high.\n"
+    "The red bars are what is left of it in the samples of the bits before and after it. They add up, and close the eye.\n"
+    "Dotted bars show the size before the DFE.": (
+        "接收端看到的單一個 bit。白色長條是它自己的取樣值，越高越好。\n"
+        "紅色長條是它留在前後 bit 取樣點上的殘餘。這些殘餘會累加，讓眼圖閉合。\n"
+        "虛線長條是 DFE 處理前的大小。"
+    ),
+    "Eye height at the end of the link, calculated for endless random data at this error rate.\nIn the eye of the last stage, it is the thick yellow bar.\n"
+    "The thin yellow line is the border of the eye at this error rate. It is smaller than the gap between the traces, "
+    "because these show only a few hundred bits, and the worst combinations are rare.\n"
+    "The number with a sign is what the last change has added or taken away.\n"
+    "After a DFE the traces jump halfway between two samples, because its correction changes there.\n"
+    "The white marks show the height that is needed. This is a teaching model and not a compliance result.": (
+        "整條 link 最後的眼高，以無限長的隨機資料、在這個錯誤率下計算。\n在最後一級的眼圖上，就是黃色粗線。\n"
+        "黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 bit，最差的組合很少出現。\n"
+        "有正負號的數字是最後一次修改造成的增減。\n"
+        "DFE 之後，波形在兩個取樣點中間會跳一下，因為修正量在那裡改變。\n"
+        "白色標記是需要的眼高。這是教學模型，不是 compliance 結果。"
+    ),
+    "The gain of the CTLE at low frequencies (A_DC): how much the CTLE weakens the low frequencies. Further to the right is stronger, and the left end is off. All settings are under More.": (
+        "CTLE 在低頻的增益（A_DC），也就是把低頻壓低多少。越往右越強，最左邊是關閉。全部設定在 More 裡。"
+    ),
+    "Switch the CTLE on, and choose the Adc with the largest eye.": "開啟 CTLE，並選出眼圖最大的 Adc。",
+    "Switch the CTLE off.": "關閉 CTLE。",
+    "Switch the DFE on with the best taps. While this button is blue, the taps follow every other change.\n"
+    "Moving a tap by hand ends this.": (
+        "開啟 DFE 並使用最佳的 tap。按鈕是藍色時，其他設定改變後 tap 會自動跟著調整。\n"
+        "手動移動 tap 就會停止自動調整。"
+    ),
+    "Set all DFE taps to 0.": "把所有 DFE tap 設為 0。",
+    "Show or hide all settings of this stage.": "顯示或隱藏這一級的全部設定。",
+    "Show or hide all settings of noise, jitter and crosstalk.": "顯示或隱藏 noise、jitter 和 crosstalk 的全部設定。",
+    "Close these settings. They stay in use.": "關閉這個設定面板，設定值仍然有效。",
+    "Begin with a line that shows something typical. Undo brings your settings back.": (
+        "從一條典型的線路開始。Undo 可以回到你原本的設定。"
+    ),
+    "Show or hide the short lesson. It is kept for the next start.": "顯示或隱藏短課程。下次啟動時會記得。",
+    "Windows that examine the link more closely, and other plots.": "更仔細分析這條 link 的視窗，以及其他的圖。",
+    "Return to the line of the start: Lossy Line with 20 dB, without noise, jitter and crosstalk.": (
+        "回到一開始的線路：20 dB 的 Lossy Line，沒有 noise、jitter 和 crosstalk。"
+    ),
+    "Switch the CTLE and the DFE off. The moment of sampling follows by itself again.": (
+        "關閉 CTLE 和 DFE，取樣時間恢復自動調整。"
+    ),
+    "Return to the start: Preset 4, Lossy Line with 20 dB, no noise, and CTLE and DFE off.": (
+        "回到一開始的設定：Preset 4、20 dB 的 Lossy Line、沒有 noise，CTLE 和 DFE 都關閉。"
+    ),
+    "Go to the lesson before, with its settings.": "回到上一課，並使用它的設定。",
+    "Go to the next lesson, with its settings. Undo brings yours back.": "到下一課，並使用它的設定。Undo 可以回到你原本的設定。",
+    "Hide the lesson. The button Lesson starts it again.": "隱藏課程。按 Lesson 可以從頭開始。",
+    "Hide the lesson. The button Lesson shows it again.": "隱藏課程。按 Lesson 可以再打開。",
+    "The eye is closed.": "眼圖閉合了。",
+    "Move Loss to the left until the result is green (Open).": "把 Loss 往左拉，直到右下的結果變成綠色 Open。",
+    "After several equal bits, a single other bit has too little time to cross the middle. Less loss gives it more reach.": (
+        "連續相同的 bit 之後，單獨一個相反的 bit 來不及越過中線。Loss 變小，它就過得去。"
+    ),
+    "Help in the transmitter.": "在傳送端幫忙。",
+    "Choose P10 at TX EQ.": "在 TX EQ 選 P10。",
+    "Repeated bits are sent smaller, so a single bit crosses the middle. But the whole signal shrinks, and the eye stays too small.": (
+        "重複的 bit 送小一點，單獨的 bit 就能越過中線。但整個訊號也變小，眼圖還是太小。"
+    ),
+    "Repair it in the receiver.": "在接收端修復。",
+    "Press Auto at the CTLE.": "按 CTLE 的 Auto。",
+    "The CTLE makes long runs smaller. A single bit now gets almost as far as the others.": (
+        "CTLE 把連續相同的 bit 壓低，單獨的 bit 就能到達差不多的高度。"
+    ),
+    "Subtract what is left.": "扣掉剩下的。",
+    "Press Auto at the DFE.": "按 DFE 的 Auto。",
+    "The DFE knows the past bits, and moves each dot by what they left behind: the orange lines.": (
+        "DFE 知道前面的 bit 是什麼，就把每個圓點修正它們留下的影響，也就是橘線。"
+    ),
+    "Noise is different.": "Noise 不一樣。",
+    "Move Noise to the right until the result is no longer green.": "把 Noise 往右拉，直到右下的結果不再是綠色。",
+    "Noise moves every dot at random. Equalization can only repair what follows from the other bits.": (
+        "Noise 隨機推動每個圓點。等化只能修正其他 bit 造成的影響，消不掉 noise。"
+    ),
+    "Tune everything together.": "全部一起調整。",
+    "Press Find Best Equalization, wait, and click the first row.": "按 Find Best Equalization，等它算完，再點第一列。",
+    "P10 was best without CTLE and DFE. With them, a larger signal from the transmitter leaves a larger eye.": (
+        "沒有 CTLE 和 DFE 時 P10 最好。有了它們，傳送端送大一點的訊號，眼圖反而更大。"
     ),
 }
 

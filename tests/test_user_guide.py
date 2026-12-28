@@ -7,7 +7,7 @@ import pytest
 from PyQt5.QtWidgets import QAbstractButton, QAction, QComboBox, QGroupBox, QLabel, QTabWidget
 
 import user_guide_walk as walk
-from main import PCIeTxEqSimulator
+from main import OverviewSimulator
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = (ROOT / "docs" / "USER_GUIDE_zh-TW.md").read_text(encoding="utf-8")
@@ -18,7 +18,7 @@ UPDATE_HINT = "If the change is intended, correct the guide and run python tests
 
 @pytest.fixture
 def window():
-    win = PCIeTxEqSimulator()
+    win = OverviewSimulator()
     win.show()
     return win
 
@@ -54,14 +54,15 @@ def test_data_rate_and_pam4_steps(window):
 
 def _names(win):
     """Return all names that a user can read in the windows that the guide mentions."""
-    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
     for action in (win.action_parameter_sweep, win.action_compare_rates):
         action.trigger()
     names = set()
-    for kind in (QLabel, QAbstractButton, QAction):
-        names |= {widget.text() for widget in win.findChildren(kind)}
+    for kind in (QLabel, QAbstractButton):
+        names |= {widget.text() for widget in win.findChildren(kind) if not win.is_out_of_sight(widget)}
+    names |= {action.text() for action in win.findChildren(QAction)}
     for combo in win.findChildren(QComboBox):
-        names |= {combo.itemText(index) for index in range(combo.count())}
+        if not win.is_out_of_sight(combo):
+            names |= {combo.itemText(index) for index in range(combo.count())}
     for tabs in win.findChildren(QTabWidget):
         names |= {tabs.tabText(index) for index in range(tabs.count())}
     names |= {box.title() for box in win.findChildren(QGroupBox)}

@@ -31,14 +31,10 @@ def _no_picture(name, widget):
 
 def walkthrough(win, picture=_no_picture):
     """Return the first row of the search, and the summary of the statistical eye."""
-    menu = win.channel_menu
-    menu.combo.setCurrentText("Lossy Line")
-    menu.rate_combo.setCurrentText("16 GT/s")
-    menu.loss_row["slider"].setValue(40)
+    win.action_reset_all.trigger()
     win.slider_noise["slider"].setValue(5)
     win.slider_jitter["slider"].setValue(10)
-    win.ctle_menu.combo.setCurrentText("PCIe Reference")
-    win.action_find_best_eq.trigger()
+    win.find_button.click()
     search = win.nrz_eq_search
     wait(search)
     first = _row(search.table, "")
@@ -76,7 +72,7 @@ def save_eye(win, name, color):
 def _save_pictures():
     import tempfile
 
-    from main import PCIeTxEqSimulator
+    from main import OverviewSimulator
 
     IMAGES.mkdir(parents=True, exist_ok=True)
 
@@ -87,15 +83,13 @@ def _save_pictures():
     with tempfile.TemporaryDirectory() as folder:
         # The unit must not stay changed for the user of this computer.
         help_language._settings = lambda: QSettings(f"{folder}/preferences.ini", QSettings.IniFormat)
-        win = PCIeTxEqSimulator()
+        help_language.set_language(help_language.CHINESE)  # As on the computers of most readers.
+        win = OverviewSimulator()
         win.show()
-        # The line of the walkthrough without any equalization.
-        win.preset_combo.setCurrentText("Preset 4")
-        win.channel_menu.combo.setCurrentText("Lossy Line")
-        win.channel_menu.loss_row["slider"].setValue(40)
+        # It starts with the line of the walkthrough, without any equalization.
         save_eye(win, "eye_before", "#58a6ff")
         print(*walkthrough(win, picture), sep="\n", flush=True)
-        win.rx_view_combo.setCurrentText("CTLE")
+        win.show_stage("CTLE")
         save_eye(win, "eye_after", "#46d369")
 
 

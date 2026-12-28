@@ -10,7 +10,7 @@ import main
 def test_window_is_deleted_before_the_application(monkeypatch):
     windows, fonts = [], []
 
-    class Window(main.PCIeTxEqSimulator):
+    class Window(main.OverviewSimulator):
         def __init__(self):
             assert fonts == [True]  # The sizes of the window depend on the font.
             super().__init__()
@@ -27,7 +27,7 @@ def test_window_is_deleted_before_the_application(monkeypatch):
             windows[0].close()
             return 3
 
-    monkeypatch.setattr(main, "PCIeTxEqSimulator", Window)
+    monkeypatch.setattr(main, "OverviewSimulator", Window)
     monkeypatch.setattr(main, "QApplication", Application)
     monkeypatch.setattr(main, "enable_display_scaling", lambda: None)
     monkeypatch.setattr(main, "use_interface_font", lambda: fonts.append(True))

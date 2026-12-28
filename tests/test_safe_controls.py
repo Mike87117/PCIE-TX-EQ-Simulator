@@ -202,12 +202,12 @@ def test_the_mark_is_true_and_pressing_auto_removes_it(auto):
     tip = button.toolTip()
     button.click()
     for value in (150, 20, 300, 5, 80):
-        old = hint._current()
+        old = hint.current()
         alpha.setValue(value)
         _settle(hint)
         marked = hint.is_marked()
         button.click()
-        assert (hint._current() != old) == marked
+        assert (hint.current() != old) == marked
         assert not hint.is_marked() and button.toolTip() == tip
 
 

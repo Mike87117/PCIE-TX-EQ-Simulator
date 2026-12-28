@@ -8,6 +8,7 @@ from pcie_eq.auto_advice import (
 from pcie_eq.auto_tune import auto_dfe_taps, auto_pam4_dfe_taps, auto_sampling_phase
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import english_tip, set_tip
+from pcie_eq.link_result import last_stage
 
 __all__ = ["AutoHint", "build_auto_hints"]
 
@@ -32,7 +33,7 @@ class AutoHint(QObject):
         self._button = button
         self._text, self._tip = button.text(), english_tip(button)
         self._marked_text = marked_text
-        self._current, self._tune, self._advise = current, tune, advise
+        self.current, self.tune, self._advise = current, tune, advise
         self.tuned = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -41,7 +42,7 @@ class AutoHint(QObject):
 
     def remember(self):
         """The values in use were just chosen automatically."""
-        self.tuned = self._current()
+        self.tuned = self.current()
         self._mark(None)
 
     def forget(self):
@@ -55,8 +56,8 @@ class AutoHint(QObject):
             self._mark(None)
 
     def check(self):
-        better = self._tune()
-        if better == self._current():
+        better = self.tune()
+        if better == self.current():
             self._mark(None)
         elif self.is_auto_result():
             self._mark(describe_outdated(better, self.tuned))
@@ -67,7 +68,7 @@ class AutoHint(QObject):
         return self._button.text() == self._marked_text
 
     def is_auto_result(self):
-        return self.tuned is not None and self._current() == self.tuned
+        return self.tuned is not None and self.current() == self.tuned
 
     def _mark(self, reason):
         if reason is None:
@@ -84,7 +85,7 @@ class AutoHint(QObject):
 
 
 def _phase_advice(window, better):
-    return phase_advice(window.nrz_config(), window.nrz_rx_stage() == "DFE", round(better[0] * SPB))
+    return phase_advice(window.nrz_config(), last_stage(window.nrz_config()) == "DFE", round(better[0] * SPB))
 
 
 def _more_taps_advice(window, better):
@@ -96,7 +97,7 @@ def build_auto_hints(window):
     window.phase_hint = AutoHint(
         window.btn_auto_phase, MARKED_PHASE,
         lambda: (window.sampling_phase_current / SPB,),
-        lambda: (auto_sampling_phase(window.nrz_config(), window.nrz_rx_stage()) / SPB,),
+        lambda: (auto_sampling_phase(window.nrz_config(), last_stage(window.nrz_config())) / SPB,),
         lambda better: _phase_advice(window, better),
     )
     window.dfe_hint = AutoHint(

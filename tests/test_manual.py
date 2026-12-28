@@ -8,7 +8,7 @@ import pytest
 from PyQt5.QtWidgets import QAbstractButton, QAction, QComboBox, QDialog, QGroupBox, QLabel
 
 import manual_walk
-from main import PCIeTxEqSimulator
+from main import OverviewSimulator
 from pcie_eq.gui.units import DEFAULT_LIMITS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +62,7 @@ MANUAL = _Manual((ROOT / "docs" / "MANUAL_zh-TW.html").read_text(encoding="utf-8
 
 @pytest.fixture
 def window():
-    win = PCIeTxEqSimulator()
+    win = OverviewSimulator()
     win.show()
     yield win
     win.close()
@@ -73,13 +73,19 @@ def _clean(text):
 
 
 def test_names_exist(window):
-    window.rx_view_combo.setCurrentText("DFE (Sample Margin)")  # This view has names of its own.
     for dialog in window.findChildren(QDialog):
         if dialog.layout() is None and hasattr(dialog, "_build"):
             dialog._build()
-    names = {_clean(widget.text()) for kind in (QLabel, QAbstractButton, QAction) for widget in window.findChildren(kind)}
+    names = {
+        _clean(widget.text()) for kind in (QLabel, QAbstractButton) for widget in window.findChildren(kind)
+        if not window.is_out_of_sight(widget)
+    }
+    names |= {_clean(action.text()) for action in window.findChildren(QAction)}
     names |= {box.title() for box in window.findChildren(QGroupBox)}
-    names |= {combo.itemText(index) for combo in window.findChildren(QComboBox) for index in range(combo.count())}
+    names |= {
+        combo.itemText(index) for combo in window.findChildren(QComboBox) if not window.is_out_of_sight(combo)
+        for index in range(combo.count())
+    }
     assert len(set(MANUAL.names)) > 50
     assert set(MANUAL.names) <= names, set(MANUAL.names) - names
 

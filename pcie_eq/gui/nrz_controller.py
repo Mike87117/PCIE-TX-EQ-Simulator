@@ -40,6 +40,7 @@ from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.help_language import set_tip, translate
 from pcie_eq.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.tab_layout import set_eye_title
+from pcie_eq.link_result import describe_link, last_stage
 from pcie_eq.result_texts import format_numbers, format_rms, no_negative_zero
 
 __all__ = ["NrzControllerMixin"]
@@ -167,7 +168,8 @@ class NrzControllerMixin:
                 if result.config.reference_ctle is None:
                     self.ctle_boost_current = result.config.ctle_gain
                 else:
-                    self.ctle_menu.set_adc(result.config.reference_ctle.adc_db)
+                    # The search can use this CTLE while it is off.
+                    self.ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
                 self.rx_view_mode = "DFE (Sample Margin)"
             self.apply_preset(result.preset)
             self.use_auto_receiver(result)
@@ -457,7 +459,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            stage = self.nrz_rx_stage()
+            stage = last_stage(self.nrz_config())
             tuned = auto_receiver(self.nrz_config(), stage)
             self.sampling_phase_current = tuned.sampling_phase
             self.phase_hint.remember()
@@ -484,7 +486,7 @@ class NrzControllerMixin:
         with self.ui_sync() as active:
             if not active:
                 return
-            stage = "DFE" if self.nrz_rx_stage() == "DFE" else "CTLE"
+            stage = "DFE" if last_stage(self.nrz_config()) == "DFE" else "CTLE"
             with self.wait_cursor():
                 tuned = auto_ctle(self.nrz_config(), stage, DEFAULT_TARGET["NRZ"])
             self.ctle_menu.set_adc(tuned.reference_ctle.adc_db)
@@ -493,7 +495,7 @@ class NrzControllerMixin:
             if stage == "DFE":
                 self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current = tuned.dfe_taps
                 self.dfe_hint.remember()
-            else:
+            if self.nrz_rx_stage() == "Channel":
                 self.rx_view_mode = "CTLE"
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
@@ -619,7 +621,12 @@ class NrzControllerMixin:
             "CTLE": "Eye Diagram after CTLE",
             "DFE": "DFE Correction of Each Sample",
         }[self.nrz_rx_stage()]
-        set_eye_title(self.eye_plot, title, "eye closed at this sampling phase" if self.is_nrz_eye_closed() else "")
+        # The results next to the controls belong to the end of the link, and may not be those of this plot.
+        height = self.units.for_tab(is_pam4=False).voltage(self.eye_metrics.get("eye_height", 0.0))
+        set_eye_title(
+            self.eye_plot, no_negative_zero(f"{title}, Simulated Eye {height}"),
+            "closed at this phase" if self.is_nrz_eye_closed() else "",
+        )
 
     def is_nrz_eye_closed(self):
         return self.eye_metrics.get("eye_height", 0.0) <= 0.0
@@ -629,6 +636,10 @@ class NrzControllerMixin:
             self.realtime_eye_timer.restart()
             return True
         return False
+
+    def nrz_search_config(self):
+        """What Find Best Equalization begins with. It decides which type of CTLE is searched."""
+        return self.nrz_config()
 
     def nrz_config(self):
         """Simulation settings for the current NRZ controls."""
@@ -666,7 +677,8 @@ class NrzControllerMixin:
 
         self.update_waveform(res.tx_wave, res.ch_wave, rx_wave if "Channel" not in self.rx_view_mode else None)
 
-        if self.should_update_realtime_eye():
+        is_eye_updated = self.should_update_realtime_eye()
+        if is_eye_updated:
             if "DFE" in self.rx_view_mode:
                 self.update_dfe_sample_plot(res)
                 self.eye_metrics = res.dfe_eye_metrics
@@ -677,9 +689,11 @@ class NrzControllerMixin:
                 self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=REALTIME_EYE_TRACES)
                 self.eye_metrics = res.channel_eye_metrics
             self.update_eye_title()
-            self.update_info()
+            self.update_info(res)
             self.stage_chart.show_settings(config, self.units.for_tab(is_pam4=False))
         self.after_redraw()
+        if is_eye_updated:
+            self.update_link_result(config)
 
     def redraw_all(self):
         self.nrz_preset_table.schedule_update()
@@ -704,9 +718,10 @@ class NrzControllerMixin:
             self.update_eye(rx_wave, sampling_phase=config.sampling_phase, max_traces=MAX_EYE_TRACES)
             self.eye_metrics = res.channel_eye_metrics
         self.update_eye_title()
-        self.update_info()
+        self.update_info(res)
         self.stage_chart.show_settings(config, self.units.for_tab(is_pam4=False))
         self.after_redraw()
+        self.update_link_result(config)
 
     def full_refresh(self):
         with self.ui_sync() as active:
@@ -820,18 +835,22 @@ class NrzControllerMixin:
             sampling_phase=sampling_phase,
         )
 
-    def update_info(self):
-        """Show the results, and the present setting of every stage in the signal chain."""
+    def update_link_result(self, config):
+        """Show the eye at the end of the link, and how the last step changed it. Call it after the step was recorded."""
         units = self.units.for_tab(is_pam4=False)
-        # The same quantities in every view, so that the stages can be compared.
-        height, spread = (self.eye_metrics.get(name, 0.0) for name in ("eye_height", "center_spread"))
-        self.result_cards.show_value("Eye Height", units.voltage(height), is_alert=self.is_nrz_eye_closed())
+        self.link_history.update(config, DEFAULT_TARGET["NRZ"], self.undo_history.nrz_steps)
+        result = self.link_history.result
+        self.link_panel.show_result(result.stage, describe_link(result, self.link_history.before, units))
+
+    def update_info(self, res):
+        """Show the short simulation, and the present setting of every stage in the signal chain."""
+        units = self.units.for_tab(is_pam4=False)
+        # A stage that is off changes nothing, so the values after the DFE are those of the end of the link.
+        metrics = res.dfe_eye_metrics
+        height, spread, errors = (metrics.get(name, 0) for name in ("eye_height", "center_spread", "error_count"))
+        self.result_cards.show_value("Simulated Eye", units.voltage(height), is_alert=height <= 0.0)
         self.result_cards.show_value("Center Spread", units.voltage(spread))
-        errors = self.eye_metrics.get("error_count", 0)
-        # Only the DFE view decides the bits.
-        self.result_cards.show_value(
-            "Wrong Bits", str(errors) if self.nrz_rx_stage() == "DFE" else None, is_alert=errors > 0
-        )
+        self.result_cards.show_value("Wrong Bits", str(errors), is_alert=errors > 0)
 
         pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
         pre_de_tip = ""

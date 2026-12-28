@@ -43,7 +43,12 @@ class Steps:
         self._last_names.clear()
 
     def add(self, state, names, is_held=False):
-        """Take the state after a change of the named settings. While a slider is held, all changes are one step."""
+        """
+        Take the state after a change of the named settings. While a slider is held, all changes are one step.
+
+        Return whether a new step has begun.
+        """
+        is_new = False
         if names:
             now = time.monotonic()
             is_same_action = self._last_names and (
@@ -53,10 +58,12 @@ class Steps:
                 self._undo.append(self._current)
                 del self._undo[:-MAX_STEPS]
                 self._last_names.clear()
+                is_new = True
             self._last_names |= names
             self._time = now
             self._redo.clear()
         self._current = state
+        return is_new
 
     def take(self, is_redo):
         """Go one step back or forward. Return the new state, or None if there is none."""

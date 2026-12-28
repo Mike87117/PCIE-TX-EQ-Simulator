@@ -108,7 +108,7 @@ def test_a_single_pulse_counts_in_every_view(win):
     shown = set()
     for view in range(3):
         win.rx_view_combo.setCurrentIndex(view)
-        shown.add(tuple(win.status_items[name][1].text() for name in ("Eye Height", "Center Spread")))
+        shown.add(tuple(win.status_items[name][1].text() for name in ("Simulated Eye", "Center Spread")))
     assert len(shown) == 1
     assert win.eye_metrics["eye_height"] < 1.5
 
@@ -144,10 +144,10 @@ def test_main_window_and_preset_table_agree_with_many_errors(ctle):
 
 def test_window_shows_a_closed_eye_as_negative(win):
     win.slider_alpha["slider"].setValue(10)
-    value = win.status_items["Eye Height"][1]
+    value = win.status_items["Simulated Eye"][1]
     for view in ("Channel (Before RX EQ)", "DFE (Sample Margin)"):
         win.rx_view_combo.setCurrentText(view)
-        assert float(value.text()) < 0
+        assert float(value.text()) < 0 and "Simulated Eye -" in win.eye_plot.plotItem.titleLabel.text
     assert "0 or less" in value.parentWidget().toolTip()
 
 
@@ -157,4 +157,6 @@ def test_results_show_the_same_quantity_in_every_view(win):
     win.btn_auto_dfe.click()
     for view in range(3):
         win.rx_view_combo.setCurrentIndex(view)
-        assert win.status_items["Eye Height"][1].text() == f"{win.eye_metrics['eye_height']:.4f}"
+        assert f"Simulated Eye {win.eye_metrics['eye_height']:.4f}" in win.eye_plot.plotItem.titleLabel.text
+    # The last view is that of the last stage in use, to which the panel of the link belongs.
+    assert win.status_items["Simulated Eye"][1].text() == f"{win.eye_metrics['eye_height']:.4f}"

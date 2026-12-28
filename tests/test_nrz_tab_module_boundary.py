@@ -66,6 +66,9 @@ def test_build_nrz_tab_attachment(qapp):
             "signal_chain",
             "stage_chart",
             "result_cards",
+            "link_panel",
+            "link_history",
+            "chain_column",
             "link_tools",
             "btn_reset",
             "waveform_box",
@@ -96,7 +99,7 @@ def test_build_nrz_tab_attachment(qapp):
         for attr in expected_attrs:
             assert hasattr(win, attr), f"PCIeTxEqSimulator missing expected attribute after build_nrz_tab: {attr}"
 
-        assert len(win.status_items) == 5
+        assert len(win.status_items) == 6
         assert win.preset_combo.count() == 12  # Custom + 11 presets
         assert win.rx_view_combo.count() == 3
     finally:

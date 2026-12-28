@@ -38,11 +38,11 @@ class PlotZoom(QObject):
         plot.plotItem.vb.menu.viewAll.triggered.connect(self.reset)
         plot.plotItem.autoBtn.clicked.connect(self.reset)
 
-    def show(self, kind, x_range, y_range, x_padding=None):
+    def show(self, kind, x_range, y_range, x_padding=None, y_padding=None):
         """Use the ranges, unless the user has zoomed into this kind of content."""
         self._remember_zoom()
         kind_changed = kind != self._kind
-        self._kind, self._default = kind, (x_range, y_range, x_padding)
+        self._kind, self._default = kind, (x_range, y_range, x_padding, y_padding)
         zoom = self._zooms.get(kind)
         if zoom is not None and not kind_changed:
             return
@@ -50,7 +50,7 @@ class PlotZoom(QObject):
         try:
             if zoom is None:
                 self._plot.setXRange(*x_range, padding=x_padding)
-                self._plot.setYRange(*y_range)
+                self._plot.setYRange(*y_range, padding=y_padding)
                 self._shown = self._plot.viewRange()
             else:
                 self._plot.setRange(xRange=zoom[0], yRange=zoom[1], padding=0)

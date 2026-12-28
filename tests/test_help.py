@@ -24,7 +24,8 @@ from pcie_eq.gui.help_language import (
     set_language, set_tip, translate,
 )
 from pcie_eq.help_texts import (
-    CHANNEL_CHART_TIP, CURSOR_TIP, EDIT_TIPS, FILE_TIPS, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, WINDOW_SETUP,
+    CHANNEL_CHART_TIP, CURSOR_TIP, EDIT_TIPS, FILE_TIPS, LINK_EYE_TIP, LINK_TIPS, MENU_DETAILS, NRZ_STATUS_TIPS,
+    PAM4_STATUS_TIPS, WINDOW_SETUP,
 )
 from pcie_eq.help_zh import CHINESE_TEXTS, to_chinese
 from pcie_eq.sweep_view import MISSING
@@ -239,18 +240,12 @@ def test_choosing_a_language_saves_it(win):
 
 
 def test_status_values_have_the_tip_of_their_label(win):
-    for items, tips in ((win.status_items, NRZ_STATUS_TIPS), (win.pam4_status_items, PAM4_STATUS_TIPS)):
+    nrz = NRZ_STATUS_TIPS | LINK_TIPS | {"Eye Height at 1e-12": LINK_EYE_TIP}
+    for items, tips in ((win.status_items, nrz), (win.pam4_status_items, PAM4_STATUS_TIPS)):
         shown = [label for label, _ in items.values() if not label.isHidden()]
         assert len(shown) > 4
         for label in shown:
             assert english_tip(label.parentWidget()) == tips[label.text()], label.text()
-
-
-def test_status_tips_follow_the_dfe_view(win):
-    win.rx_view_combo.setCurrentIndex(win.rx_view_combo.count() - 1)
-    shown = [label for label, _ in win.status_items.values() if not label.isHidden()]
-    assert "Wrong Bits" in [label.text() for label in shown]
-    assert all(english_tip(label.parentWidget()) == NRZ_STATUS_TIPS[label.text()] for label in shown)
 
 
 def test_feature_guide_explains_everything_in_both_languages(win):
@@ -315,7 +310,7 @@ def test_feature_guide_does_not_keep_temporary_hints(win):
 def test_start_uses_the_saved_language(monkeypatch):
     help_language._settings().setValue("explanations", CHINESE)
     seen = []
-    monkeypatch.setattr(main, "PCIeTxEqSimulator", lambda: seen.append(language()))
+    monkeypatch.setattr(main, "OverviewSimulator", lambda: seen.append(language()))
     monkeypatch.setattr(main, "QApplication", lambda arguments: QApplication.instance())
     with pytest.raises(AttributeError):
         main.main()  # The stand-in has no show().

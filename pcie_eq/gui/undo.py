@@ -54,6 +54,7 @@ class UndoHistory(Steps):
     def __init__(self, window):
         super().__init__()
         self._window, self._saved, self._is_restoring = window, None, False
+        self.nrz_steps = 0  # Steps that changed the NRZ tab, also those back and forward.
 
     def start(self):
         """Begin with the current settings. Until then record() does nothing."""
@@ -71,6 +72,14 @@ class UndoHistory(Steps):
         """The current settings are now in a file, or are those of a new window."""
         self._saved = self._current
 
+    def forget_steps(self):
+        """Begin again with the current settings, as in a new window."""
+        self._undo.clear()
+        self._redo.clear()
+        self._last_names.clear()
+        self.mark_saved()
+        self._update_actions()
+
     def has_unsaved_changes(self):
         """What is only shown does not count, as for the steps."""
         return bool(differences(self._saved, self._current) - set(_VIEW))
@@ -79,8 +88,13 @@ class UndoHistory(Steps):
         if self._current is None or self._is_restoring:
             return
         state = _capture(self._window)
-        self.add(state, differences(self._current, state) - set(_VIEW), self._is_slider_down())
+        names = differences(self._current, state) - set(_VIEW)
+        if self.add(state, names, self._is_slider_down()):
+            self._count(names)
         self._update_actions()
+
+    def _count(self, names):
+        self.nrz_steps += bool(names & _NRZ_KEYS)
 
     def current_state(self):
         """The settings after the last redraw, for restore_tab()."""
@@ -121,6 +135,7 @@ class UndoHistory(Steps):
         if state is None:
             return
         names = differences(before, state) - set(_VIEW)
+        self._count(names)
         self._is_restoring = True
         try:
             self._restore(state)

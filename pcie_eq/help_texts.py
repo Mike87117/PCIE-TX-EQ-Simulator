@@ -2,7 +2,7 @@
 
 __all__ = [
     "CHANNEL_CHART_TIP", "CURSOR_TIP", "DCD_TIP", "DJ_TIP", "EDIT_TIPS", "FILE_TIPS", "INTRODUCTION", "MENU_DETAILS",
-    "MENU_TIPS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS", "PAM4_TIME_TIP", "PARTS_DETAILS",
+    "LINK_EYE_TIP", "LINK_TIPS", "MENU_TIPS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS", "PAM4_TIME_TIP", "PARTS_DETAILS",
     "PARTS_SETUP", "PIN_TIP", "PLOT_TEXTS", "RESET_TIP", "STAGE_PLOT_TIP", "STAGE_TIPS", "TABS_TIP", "WAVEFORM_TIP", "WINDOW_SETUP",
 ]
 
@@ -59,6 +59,18 @@ NRZ_STATUS_TIPS = {
     "Wrong Bits": "Wrong bits in one short sequence. This is not an error rate.",
     "Pre / De": "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.",
     "C0": "Main tap: what the other taps leave of the full level.",
+}
+# The panel of the whole link.
+LINK_EYE_TIP = (
+    "Eye height at the end of the link, whatever RX Eye/Wave View shows: after the last stage that is switched on.\n"
+    "It is calculated for endless random data, at the error rate in its name. Red means closed or below the limit.\n"
+    "The small number is the difference that your last change made. Undo goes back to the value before it.\n"
+    "This is a teaching model and not a compliance result. Statistical Eye also shows the width."
+)
+LINK_TIPS = {
+    "Simulated Eye": _EYE_HEIGHT_TIP,
+    "Center Spread": _SPREAD_TIP,
+    "Wrong Bits": NRZ_STATUS_TIPS["Wrong Bits"],
 }
 PAM4_STATUS_TIPS = {
     "Preset:": "TX preset in use. Custom means that the taps were set by hand.",
@@ -154,13 +166,13 @@ MENU_TIPS = {
 # What to select for a window of the View menu. Only this is shown in the window itself.
 WINDOW_SETUP = {
     "Compare Presets": (
-        "Choose in RX Eye/Wave View of the main window where to measure. Click a row to use its preset."
+        "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click a row to use its preset."
     ),
     "Find Best Equalization": (
         "Choose the CTLE Type in the main window, then press Search Again. Click a row to use its settings."
     ),
     "Statistical Eye": (
-        "Choose in RX Eye/Wave View of the main window where to measure, and here the Target Error Rate."
+        "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link), and here the Target Error Rate."
     ),
     "Compare with Reference": (
         "Change a setting in the main window to compare it. For a new reference, press Keep Current as Reference."
@@ -172,7 +184,7 @@ WINDOW_SETUP = {
         "First choose Lossy Line as the Channel Model in the main window, and set its Loss and Data rate there."
     ),
     "TX Tap Map": (
-        "Choose in RX Eye/Wave View of the main window where to measure. Click the map to use the taps at that "
+        "Choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click the map to use the taps at that "
         "point."
     ),
     "PAM4 Error Bursts": (
@@ -180,7 +192,7 @@ WINDOW_SETUP = {
         "Symbols."
     ),
     "Jitter Breakdown": (
-        "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure."
+        "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure (PAM4 only: NRZ is measured at the end of the link)."
     ),
     "Impedance Profile (TDR)": (
         "Load an S-parameter file or choose Cascaded Parts in the main window, and choose here how fast the test edge "
@@ -219,7 +231,7 @@ _SIMPLE_MODEL = (
 # How to use and read these windows. This follows the tip of the menu entry in the Feature Guide.
 MENU_DETAILS = {
     "Compare Presets": "\n".join((
-        "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure. "
+        "How to use it: set the channel in the main window, and choose in RX Eye/Wave View where to measure (PAM4 only: NRZ is measured at the end of the link). "
         "Click a row to use its preset.",
         "How to read it: each row is one preset. The green row has the largest eye height at the target error "
         "rate. The selected row is the preset in use.",
@@ -238,7 +250,7 @@ MENU_DETAILS = {
         _SIMPLE_MODEL,
     )),
     "Statistical Eye": "\n".join((
-        "How to use it: choose in RX Eye/Wave View of the main window where to measure. A lower Target Error Rate "
+        "How to use it: choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). A lower Target Error Rate "
         "is stricter, so the eye gets smaller.",
         "Upper plot: inside the colored outline, decisions are wrong at most as often as the target. The larger "
         "this area, the better.",
@@ -280,7 +292,7 @@ MENU_DETAILS = {
         "Calculated for endless random data. This is a teaching model and not a compliance result.",
     )),
     "TX Tap Map": "\n".join((
-        "How to use it: choose in RX Eye/Wave View of the main window where to measure. Click a cell or a preset "
+        "How to use it: choose in RX Eye/Wave View of the main window where to measure (PAM4 only: NRZ is measured at the end of the link). Click a cell or a preset "
         "to use its taps.",
         "How to read it: the lighter the blue, the larger the eye height. Gray is a closed eye. The orange cross "
         "is your present setting, the green square is the largest height, and circles are presets.",

@@ -139,7 +139,8 @@ NRZ_TIPS = COMMON_TIPS | {
         "CTLE amplifies this noise too."
     ),
     "view": (
-        "The eye and its values are measured after this stage.\n"
+        "The plot of the eye and its value show the signal after this stage. The analysis windows measure there too.\n"
+        "Auto does not depend on it, and always looks at the end of the link.\n"
         "Changing the CTLE or a DFE tap switches to a view that shows its effect."
     ),
     "phase": (
@@ -147,17 +148,17 @@ NRZ_TIPS = COMMON_TIPS | {
         "A slow channel delays the bit, so the best time can be above 1, after the next bit has started."
     ),
     "auto_phase": (
-        "Channel and CTLE view: find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "While all DFE taps are 0: find the phase with the largest eye height after CTLE for the current waveform.\n"
         "Phases with more wrong bits than others are ruled out first.\n"
-        "DFE view: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
+        "With DFE taps: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
         "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
-        "Press again after changing other settings or the view."
+        "Press again after changing other settings."
     ),
     "auto_ctle": (
         "Find the Adc with the largest statistical eye height at an error rate of 1e-12,\n"
-        "after the DFE in the DFE view and after CTLE otherwise.\n"
-        "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
-        "It also sets the sampling phase, and in the DFE view the DFE taps, because both depend on Adc.\n"
+        "after the DFE if it has taps, and after CTLE while all of them are 0.\n"
+        "The simulated eye is a short simulation, so it can be larger at another Adc.\n"
+        "It also sets the sampling phase, and the DFE taps if there are any, because both depend on Adc.\n"
         "Press again after changing other settings."
     ),
     "auto_dfe": (

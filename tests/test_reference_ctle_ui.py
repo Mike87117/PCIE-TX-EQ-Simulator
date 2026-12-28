@@ -150,6 +150,9 @@ def test_auto_adc_sets_what_belongs_to_it(tab, view):
     tab.ctle.combo.setCurrentIndex(REFERENCE)
     tab.ctle.adc_row["slider"].setValue(-15)  # Too strong for this loss.
     tab.win.undo_history._last_names.clear()
+    if tab.nrz and view == DFE:
+        tab.win.slider_dfe1["slider"].setValue(50)  # On this tab, the DFE counts when it has taps.
+        tab.win.undo_history._last_names.clear()
     tab.view.setCurrentText(view)
     steps = len(tab.win.undo_history._undo)
     tab.ctle.auto_button.click()
@@ -163,7 +166,7 @@ def test_auto_adc_sets_what_belongs_to_it(tab, view):
         hint.check()
         assert not hint.is_marked()
         # They remember the result, so that a later change marks them.
-        assert hint.tuned == (hint._current() if hint is not hints[-1] or view == DFE else None)
+        assert hint.tuned == (hint.current() if hint is not hints[-1] or view == DFE else None)
     chosen = tab.ctle.adc_db
     tab.ctle.auto_button.click()
     assert tab.ctle.adc_db == chosen
@@ -179,6 +182,8 @@ def test_auto_adc_uses_the_target_error_rate_of_the_tab(tab, monkeypatch):
         monkeypatch.setattr(module, "auto_ctle", choose)
     tab.ctle.combo.setCurrentIndex(REFERENCE)
     for view, stage in ((CHANNEL, "CTLE"), (CTLE, "CTLE"), (DFE, "DFE")):
+        if tab.nrz and view == DFE:
+            tab.win.slider_dfe1["slider"].setValue(50)  # On this tab, the DFE counts when it has taps.
         tab.view.setCurrentText(view)
         tab.ctle.auto_button.click()
         assert calls.pop()[1:] == (stage, 1e-12 if tab.nrz else 1e-6) and not calls

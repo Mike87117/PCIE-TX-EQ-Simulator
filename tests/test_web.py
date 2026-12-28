@@ -20,6 +20,7 @@ from pcie_eq.channel_models import CASCADE, CUSTOM, LINE_REFLECTION, LOSSLESS, L
 from pcie_eq.gui import constants, crosstalk_menu, nrz_controller, window
 from pcie_eq.gui.help_language import english_tip
 from pcie_eq.pipeline import run_simulation
+from pcie_eq.result_texts import no_negative_zero
 
 WEB = Path(__file__).parents[1] / "web"
 sys.path.append(str(WEB))
@@ -231,8 +232,10 @@ def _assert_same_nrz_texts(page, win):
     assert page.settings["preset"] == win.current_preset and page.settings["pattern"] == win.pattern_combo.currentText()
     np.testing.assert_allclose((page.settings["cm1"], page.settings["cp1"]), (win.cm1_current, win.cp1_current), atol=1e-12)
     assert round(page.settings["phase"] * channel.SPB) == win.sampling_phase_current
-    for name in ("Eye Height", "Center Spread"):
-        assert page.results[name] == win.status_items[name][1].text(), name
+    # The page shows the values after the selected stage, which the desktop program shows with the plot.
+    units = win.units.for_tab(is_pam4=False)
+    for name, field in (("Eye Height", "eye_height"), ("Center Spread", "center_spread")):
+        assert page.results[name] == no_negative_zero(units.voltage(win.eye_metrics[field])), name
     assert bool(page.data["eye_problem"]) == win.is_nrz_eye_closed()
     if page.settings["view"] == "DFE":
         assert page.results["Wrong Bits"] == win.status_items["Wrong Bits"][1].text()

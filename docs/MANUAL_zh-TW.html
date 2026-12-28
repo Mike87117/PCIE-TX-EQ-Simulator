@@ -194,27 +194,28 @@ python main.py</code></pre>
 <section id="screen">
   <h2>認識畫面</h2>
   <div class="map">
-    <img class="shot" src="images/user_guide/0_start.png" width="1280" height="850" alt="主視窗：上方是訊號經過的每一級，上排是選取那一級的設定、它的效果和整條線路的量測結果，下排是波形和眼圖">
-    <i style="left:25.4%;top:4.8%">1</i>
-    <i style="left:15%;top:9.8%">2</i>
-    <i style="left:20%;top:15.4%">3</i>
-    <i style="left:63.5%;top:14.9%">4</i>
-    <i style="left:82.5%;top:15.2%">5</i>
-    <i style="left:20.7%;top:47.3%">6</i>
-    <i style="left:79.6%;top:43.4%">7</i>
-    <i style="left:82%;top:47.6%">8</i>
+    <img class="shot" src="images/user_guide/0_start.png" width="1280" height="850" alt="主視窗的 NRZ 分頁：上方是小練習和訊號經過的四級，下方是一個一個 bit 的波形、眼圖和整條線路的結果">
+    <i style="left:28.2%;top:4.9%">1</i>
+    <i style="left:63%;top:4.9%">2</i>
+    <i style="left:55%;top:9.2%">3</i>
+    <i style="left:14%;top:13.6%">4</i>
+    <i style="left:24.3%;top:36.6%">5</i>
+    <i style="left:8.5%;top:42%">6</i>
+    <i style="left:50.4%;top:42.6%">7</i>
+    <i style="left:96.4%;top:42.8%">8</i>
   </div>
   <ol class="legend">
     <li><i>1</i><div>兩個分頁：NRZ（PCIe Gen1 到 Gen5）和 PAM4（Gen6），各有自己的設定</div></li>
-    <li><i>2</i><div>訊號經過的每一級，下方是目前的設定。點一級，就會顯示它的控制項。最右邊的 <b>Reset</b> 可以重設一部分或全部</div></li>
-    <li><i>3</i><div>選取的那一級的控制項，最下方是只和這一級有關的分析。按 <b>Pin</b> 可以讓它一直顯示</div></li>
-    <li><i>4</i><div>單獨一個 bit 經過這一級之前和之後的樣子。0 UI 的點是它自己的取樣點，其他的點越接近 0 越好</div></li>
-    <li><i>5</i><div>整條線路的量測結果和分析功能。眼圖閉合時，<b>Eye Height</b> 會變成紅色。<b>View</b> 選單裡可以找到全部的分析功能</div></li>
-    <li><i>6</i><div>波形：白色是發送端，藍色是線路之後，綠色是 CTLE 之後。取消 <b>Waveform</b> 會讓眼圖更大</div></li>
-    <li><i>7</i><div><b>RX Eye/Wave View</b>：眼圖和數值在哪一級之後量測</div></li>
-    <li><i>8</i><div>眼圖。選 DFE 時，改為顯示 DFE 把每個取樣點移動了多少</div></li>
+    <li><i>2</i><div><b>Lesson</b> 顯示或收起小練習，<b>Examples</b> 是幾種典型的線路，<b>Analyze</b> 是各種分析，<b>Reset</b> 可以重設一部分或全部</div></li>
+    <li><i>3</i><div>六個小練習，每個不到一分鐘。按 <b>Free Mode</b> 收起來</div></li>
+    <li><i>4</i><div>訊號經過的四級：<b>TX EQ</b>、<b>Channel</b>、<b>CTLE</b> 和 <b>DFE</b>。右上角是這一級之後的眼高。點一格的圖，下面兩張大圖就顯示這一級之後的訊號，藍框表示目前看的是哪一格</div></li>
+    <li><i>5</i><div><b>More</b> 打開這一級全部的設定，<b>Close</b> 關閉。雜訊、抖動和串擾在 <b>Noise / Jitter</b></div></li>
+    <li><i>6</i><div>一個一個 bit 看：圓點是接收端讀取的時間，要落在有底色的那一半。紅色代表讀錯。DFE 會同時顯示修正之前和之後</div></li>
+    <li><i>7</i><div>眼圖：把所有 bit 疊在一起。滑鼠移到左圖的一個 bit，這裡就用粉紅線標出它</div></li>
+    <li><i>8</i><div>整條線路最後的結果，和目前看哪一格無關。上方是結論，下方依序是眼高、上一次改變造成的差、需要的高度，以及短短一段模擬裡錯了幾個 bit</div></li>
   </ol>
-  <p>PAM4 分頁的控制項都在左邊：<b>TX EQ / Channel</b> 是發送端等化、線路和干擾，<b>RX EQ</b> 是接收端。設定和結果在右下角。</p>
+  <p>改變後面的級時，畫面會自動切換到那一級。想看單獨一個 bit 或較長的波形，選 <b>Analyze</b> → <b>Left Plot</b>。</p>
+  <p>PAM4 分頁的排列不同，控制項都在左邊：<b>TX EQ / Channel</b> 是發送端等化、線路和干擾，<b>RX EQ</b> 是接收端。設定和結果在右下角。</p>
 
   <h3>基本操作</h3>
   <div class="wide"><table>
@@ -232,10 +233,9 @@ python main.py</code></pre>
   <h2>五分鐘走一遍</h2>
   <p>目標：一條 16 GT/s、損耗 20 dB 的線路，找出最好的等化，並確認有沒有達到合格線。</p>
   <ol class="steps">
-    <li>點 <b>Channel</b>，<b>Channel Model</b> 選 <b>Lossy Line</b>，旁邊的速率選 <b>16 GT/s</b>，<b>Loss (dB)</b> 設為 20。</li>
-    <li>點 <b>Noise / Jitter</b>，<b>Noise (RMS)</b> 設為 0.005，<b>Jitter (UI RMS)</b> 設為 0.010。</li>
-    <li>點 <b>CTLE</b>，<b>CTLE Type</b> 選 <b>PCIe Reference</b>。</li>
-    <li>選 <b>View</b> → <b>Find Best Equalization</b> <kbd>Ctrl+B</kbd>，等它算完，點第一列套用。結果是 Preset 5 搭配 Adc -7 dB。</li>
+    <li>選 <b>Reset</b> → <b>Reset All</b>。這樣就是一條 16 GT/s、損耗 20 dB 的線路，沒有任何等化，眼圖閉合。</li>
+    <li>在 <b>Channel</b> 那一格按 <b>Noise / Jitter</b>，<b>Noise (RMS)</b> 設為 0.005，<b>Jitter (UI RMS)</b> 設為 0.010，然後按 <b>Close</b>。</li>
+    <li>按右上角的 <b>Find Best Equalization</b>，等它算完，點第一列套用，再關閉視窗。結果是 Preset 5 搭配 Adc -7 dB，右下變成綠色的 Open。</li>
     <li>選 <b>View</b> → <b>Units and Eye Limits</b> <kbd>Ctrl+I</kbd>，<b>Units</b> 選 <b>mV and ps</b>。</li>
     <li>選 <b>View</b> → <b>Statistical Eye</b> <kbd>Ctrl+E</kbd>。</li>
   </ol>
@@ -248,13 +248,13 @@ python main.py</code></pre>
 
 <section id="channel">
   <h2>設定線路</h2>
-  <p>在 <b>Channel Model</b> 選擇：</p>
+  <p>在 NRZ 的 <b>Channel</b> 那一格按 <b>More</b>，或在 PAM4 分頁的左邊，用 <b>Channel Model</b> 選擇：</p>
   <div class="wide"><table class="three">
     <thead><tr><th>選項</th><th>什麼時候用</th><th>要設定什麼</th></tr></thead>
     <tbody>
-      <tr><td><b>Low-pass</b></td><td>快速看等化的效果（預設）</td><td><b>Low-pass Alpha</b>，越小損耗越大</td></tr>
+      <tr><td><b>Low-pass</b></td><td>快速看等化的效果（PAM4 的預設）</td><td><b>Low-pass Alpha</b>，越小損耗越大</td></tr>
       <tr><td><b>Lossless</b></td><td>只看發送端的波形</td><td>無</td></tr>
-      <tr><td><b>Lossy Line</b></td><td>只知道線路損耗幾 dB</td><td><b>Loss (dB)</b>：Nyquist 頻率（符號率的一半）的損耗</td></tr>
+      <tr><td><b>Lossy Line</b></td><td>只知道線路損耗幾 dB（NRZ 的預設）</td><td><b>Loss (dB)</b>：Nyquist 頻率（符號率的一半）的損耗</td></tr>
       <tr><td><b>Custom Impulse (CSV)</b></td><td>有自己的 impulse response</td><td><b>Load CSV</b></td></tr>
       <tr><td><b>S-parameters (.s2p, .s4p)</b></td><td>有量測或模擬的 S 參數檔</td><td><b>Load S-params</b></td></tr>
       <tr><td><b>Cascaded Parts</b></td><td>想把 package、主板、connector 和插卡接起來看</td><td><b>Edit Parts</b>，見下方</td></tr>
@@ -296,7 +296,7 @@ python main.py</code></pre>
   </ul>
 
   <h3>雜訊、抖動和串擾</h3>
-  <p>預設都是關閉的，所以眼圖會太漂亮。比較設定之前，最好先加上去。</p>
+  <p>預設都是關閉的，所以眼圖會太漂亮。比較設定之前，最好先加上去。NRZ 的在 <b>Channel</b> 那一格的 <b>Noise / Jitter</b>。</p>
   <div class="wide"><table>
     <tbody>
       <tr><td><b>Noise (RMS)</b></td><td>接收端輸入的隨機雜訊，以發送端的最大電壓為 1。CTLE 也會放大它</td></tr>
@@ -318,14 +318,15 @@ python main.py</code></pre>
     <li style="--trace:var(--orange)"><strong>DFE</strong><span>扣掉前面位元殘留的電壓</span></li>
   </ol>
   <ol class="steps">
-    <li>發送端：NRZ 選 <b>PCIe Preset</b>，PAM4 選 <b>Gen6 Preset</b>。也可以直接拖動 <b>C-1</b> 和 <b>C+1</b>，PAM4 還有 <b>C-2</b>。</li>
-    <li>CTLE：<b>CTLE Type</b> 選 <b>PCIe Reference</b>，再按 <b>CTLE Adc (dB)</b> 旁邊的 <b>Auto</b>。它適用於 8 GT/s 到 64 GT/s，其他速率用 <b>Simplified</b>。</li>
-    <li>DFE：按 <b>Auto DFE</b>。</li>
-    <li>取樣時間：按 <b>Sample Phase (UI)</b> 旁邊的 <b>Auto</b>。PAM4 會自動選，沒有這個控制項。</li>
+    <li>發送端：NRZ 在 <b>TX EQ</b> 那一格選 <b>Preset</b>，PAM4 選 <b>Gen6 Preset</b>。也可以直接拖動 <b>C-1</b> 和 <b>C+1</b>（NRZ 在 <b>More</b> 裡），PAM4 還有 <b>C-2</b>。</li>
+    <li>CTLE：NRZ 在 <b>CTLE</b> 那一格按 <b>Auto</b>，或自己拖動 <b>Adc</b>，越往右越強。PAM4 先把 <b>CTLE Type</b> 選成 <b>PCIe Reference</b>，再按 <b>CTLE Adc (dB)</b> 旁邊的 <b>Auto</b>。這種 CTLE 適用於 8 GT/s 到 64 GT/s，其他速率用 <b>Simplified</b>。</li>
+    <li>DFE：NRZ 在 <b>DFE</b> 那一格按 <b>Auto</b>，PAM4 按 <b>Auto DFE</b>。</li>
+    <li>取樣時間：程式會自動選。NRZ 想自己改，在 <b>DFE</b> 那一格按 <b>More</b>，調整 <b>Sample Phase (UI)</b>。</li>
   </ol>
   <ul>
-    <li><b>Auto</b> 按鈕變成黃色，代表其他設定已經改變，需要再按一次。在 NRZ 分頁，<b>Sampling / DFE</b> 下方的設定也會變成黃色。</li>
-    <li><b>RX Eye/Wave View</b> 決定眼圖和數值在哪一級之後量測。改變 CTLE 或 DFE 時會自動切換。</li>
+    <li>NRZ 的 DFE <b>Auto</b> 是藍色時，tap 會跟著其他設定自動調整。自己拖動 tap 之後就會停止，再按一次才恢復。CTLE 的 <b>Auto</b> 不會跟著調整，改變其他設定後要再按一次。</li>
+    <li>PAM4 的 <b>Auto</b> 按鈕變成黃色，代表其他設定已經改變，需要再按一次。NRZ 自己設定取樣時間之後，<b>More</b> 裡的 <b>Auto</b> 也是這樣。</li>
+    <li>NRZ 的結果和分析視窗一律以整條線路的最後為準。PAM4 由 <b>RX Eye/Wave View</b> 決定在哪一級之後量測，改變 CTLE 或 DFE 時會自動切換。</li>
     <li>重新開始：<b>Reset RX EQ</b> 只關閉接收端等化。NRZ 的重設都在右上角的 <b>Reset</b> 裡，其中 <b>Reset All</b> 會連發送端等化、線路和 pattern 一起重設。</li>
   </ul>
 </section>
@@ -336,14 +337,15 @@ python main.py</code></pre>
   <div class="wide"><table class="three">
     <thead><tr><th></th><th>模擬的眼圖</th><th>統計眼圖</th></tr></thead>
     <tbody>
-      <tr><th>在哪裡</th><td>主視窗的 <b>Eye Height</b> 或 <b>Min Eye:</b>，表格的 Simulated Eye</td><td><b>Statistical Eye</b>，表格的 Height 和 Width</td></tr>
+      <tr><th>在哪裡</th><td>PAM4 分頁的 <b>Min Eye:</b>，表格的 Simulated Eye</td><td>NRZ 分頁四格的右上角和右下的結果，<b>Statistical Eye</b>，表格的 Height 和 Width</td></tr>
       <tr><th>資料量</th><td>一段 512 個符號的序列</td><td>無限長的隨機資料</td></tr>
       <tr><th>回答的問題</th><td>這段波形看起來怎樣</td><td>錯誤率要在目標以下，眼圖還剩多少</td></tr>
     </tbody>
   </table></div>
   <ul>
     <li>眼高是 0 或負數，代表眼圖閉合。</li>
-    <li><b>Wrong Bits</b> 是 0 不代表錯誤率很低，只代表這一小段沒有出錯。</li>
+    <li>NRZ 右下的結論：Open 是達到合格線，Too small 是打開但低於合格線，Closed 是閉合。</li>
+    <li>短短一段模擬沒有錯誤，不代表錯誤率很低。所以右下可能寫著 492 個 bit 錯 0 個，結論卻是 Too small。</li>
     <li><b>Target Error Rate</b>：NRZ 用 1e-12，PAM4 用 1e-6。數字越小越嚴格，眼圖越小。</li>
     <li>PAM4 有三個眼，以最小的為準。</li>
   </ul>
@@ -351,12 +353,12 @@ python main.py</code></pre>
 
 <section id="windows">
   <h2>分析視窗</h2>
-  <p>都在 <b>View</b> 選單，並使用目前分頁的設定。</p>
+  <p>都在 <b>View</b> 選單，並使用目前分頁的設定。NRZ 分頁的 <b>Analyze</b> 裡也有大部分的視窗。</p>
   <div class="wide"><table class="three">
     <thead><tr><th>想知道的事</th><th>視窗</th><th>先做什麼，怎麼看</th></tr></thead>
     <tbody>
       <tr><td>哪個 Preset 最好</td><td><b>Compare Presets</b> <kbd>Ctrl+T</kbd></td><td><span class="key good">綠色</span>那一列眼高最大。點一列就套用</td></tr>
-      <tr><td>Preset 和 CTLE 怎麼搭配最好</td><td><b>Find Best Equalization</b> <kbd>Ctrl+B</kbd></td><td>先選 <b>CTLE Type</b>。第一列最好，點一列就套用</td></tr>
+      <tr><td>Preset 和 CTLE 怎麼搭配最好</td><td><b>Find Best Equalization</b> <kbd>Ctrl+B</kbd></td><td>第一列最好，點一列就套用。PAM4 要先選 <b>CTLE Type</b></td></tr>
       <tr><td>極低錯誤率下的眼圖</td><td><b>Statistical Eye</b> <kbd>Ctrl+E</kbd></td><td>彩色輪廓裡面達到目標錯誤率。下圖是浴缸曲線</td></tr>
       <tr><td>改了設定，差多少</td><td><b>Compare with Reference</b> <kbd>Ctrl+K</kbd></td><td>第一次開啟時的設定是基準，之後改變設定就會比較</td></tr>
       <tr><td>某個設定的極限在哪裡</td><td><b>Parameter Sweep</b> <kbd>Ctrl+G</kbd></td><td>在 <b>Setting</b> 選要試的項目。圖下方寫出眼圖在哪裡閉合</td></tr>
@@ -369,7 +371,7 @@ python main.py</code></pre>
     </tbody>
   </table></div>
   <ul>
-    <li>大部分視窗在 <b>RX Eye/Wave View</b> 選的位置之後量測。<b>Find Best Equalization</b>、<b>Compare Data Rates</b> 和 <b>PAM4 Error Bursts</b> 固定在 DFE 之後。</li>
+    <li>NRZ 的視窗在最後一個有開啟的級之後量測，PAM4 的大部分視窗在 <b>RX Eye/Wave View</b> 選的位置之後量測。<b>Find Best Equalization</b>、<b>Compare Data Rates</b> 和 <b>PAM4 Error Bursts</b> 固定在 DFE 之後。</li>
     <li>改變設定後，視窗會自動更新。有兩個例外：<b>Find Best Equalization</b> 要按 <b>Search Again</b>，<b>Compare Data Rates</b> 要按 <b>Calculate</b>。</li>
     <li><b>Impedance Profile (TDR)</b> 有兩條曲線：藍色從輸入端量，橘色從輸出端量。看某個位置時，以離它較近那一端的曲線為準。</li>
     <li>點選套用之後，用 <b>Undo</b> 可以恢復。</li>
@@ -397,7 +399,7 @@ python main.py</code></pre>
     </tbody>
   </table></div>
   <ul>
-    <li>合格線是給接收端等化之後的眼圖用的，所以 <b>RX Eye/Wave View</b> 要選 <b>DFE (Sample Margin)</b>。</li>
+    <li>合格線是給接收端等化之後的眼圖用的，所以看 PAM4 的分析視窗時，<b>RX Eye/Wave View</b> 要選 DFE。</li>
     <li>只在該速率的目標錯誤率下檢查：NRZ 是 1e-12，PAM4 是 1e-6。</li>
     <li>通過不代表 compliance 會過，因為程式沒有封裝模型。來源和換算方式見 <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/EYE_LIMITS.md">Units and eye limits</a>。</li>
   </ul>
@@ -422,7 +424,7 @@ python main.py</code></pre>
     <tbody>
       <tr><th>換了速率，眼圖卻沒變</th><td><b>Low-pass</b> 等模型以 UI 定義，不受速率影響。用 <b>Lossy Line</b> 並勾選 <b>Keep Line</b>，或用 S 參數檔或 <b>Cascaded Parts</b></td></tr>
       <tr><th>模擬的眼圖打開，Height 卻是 closed</th><td>短序列沒有遇到最糟的組合，以 Height 為準</td></tr>
-      <tr><th>調了等化，眼圖反而變小</th><td>其他設定要跟著調。看看有沒有黃色的 <b>Auto</b>，或用 <b>Find Best Equalization</b></td></tr>
+      <tr><th>調了等化，眼圖反而變小</th><td>其他設定要跟著調。CTLE 和 PAM4 的 <b>Auto</b> 要再按一次，或用 <b>Find Best Equalization</b></td></tr>
       <tr><th>CTLE 調得越強，眼圖越小</th><td>CTLE 也會放大雜訊和串擾，還會讓訊號變小</td></tr>
       <tr><th>Compare Data Rates 沒有結果</th><td><b>Channel Model</b> 要選 <b>Lossy Line</b> 或 <b>Lossy Line + Reflection</b></td></tr>
       <tr><th>表格變成灰色，不能點</th><td>設定改變了，按 <b>Search Again</b></td></tr>

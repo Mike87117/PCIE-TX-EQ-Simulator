@@ -120,8 +120,8 @@ def test_applied_nrz_preset_shows_the_table_values(win, stage, noise):
 def test_applied_values_equal_the_auto_buttons(win):
     win.rx_view_combo.setCurrentText(VIEWS["DFE"])
     win.preset_combo.setCurrentText("Preset 7")
+    win.on_auto_dfe()  # Switches the DFE on, so that the phase is chosen for it.
     win.on_auto_phase()
-    win.on_auto_dfe()
     result = compare_nrz_presets(win.nrz_config(), "DFE")[7]
     assert win.sampling_phase_current == result.phase
     assert (win.dfe_tap1_current, win.dfe_tap2_current, win.dfe_tap3_current) == result.dfe_taps

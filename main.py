@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import QApplication
 
 from pcie_eq.gui.error_dialog import ErrorReporter
 from pcie_eq.gui.help_language import load_language
+from pcie_eq.gui.overview import OverviewSimulator
 from pcie_eq.gui.screen_fit import (
     center_on_screen, enable_display_scaling, resize_within_screen, use_interface_font,
 )
@@ -48,6 +49,7 @@ from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
 
 __all__ = [
+    "OverviewSimulator",
     "PCIeTxEqSimulator",
     "SPB",
     "BIT_COUNT",
@@ -61,7 +63,8 @@ def main():
     app = QApplication(sys.argv)
     use_interface_font()
     load_language()
-    win = PCIeTxEqSimulator()
+    # "--old" starts the arrangement of the NRZ tab that was usual before the overview.
+    win = PCIeTxEqSimulator() if "--old" in sys.argv else OverviewSimulator()
     resize_within_screen(win, *DEFAULT_SIZE)
     center_on_screen(win)
     win.show()
