@@ -120,6 +120,7 @@ def test_window_ast_delegates_state_initialization():
         "build_file_menu",
         "build_edit_menu",
         "build_view_menu",
+        "fill_tool_buttons",
         "build_help_menu",
         "full_refresh",
         "pam4_full_refresh",

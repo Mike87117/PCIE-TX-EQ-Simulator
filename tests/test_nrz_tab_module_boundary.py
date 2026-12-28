@@ -63,22 +63,26 @@ def test_build_nrz_tab_attachment(qapp):
             "rx_curve",
             "eye_curve",
             "eye_density",
-            "status_panel",
-            "status_layout",
+            "signal_chain",
+            "stage_chart",
+            "result_cards",
+            "link_tools",
+            "btn_reset",
+            "waveform_box",
             "status_items",
             "preset_combo",
             "pattern_combo",
             "btn_new_wave",
-            "btn_reset_no_eq",
-            "btn_reset_channel",
-            "btn_reset_all",
+            "action_reset_no_eq",
+            "action_reset_channel",
+            "action_reset_all",
             "btn_nrz_detail",
             "slider_cm1",
             "slider_cp1",
             "slider_alpha",
             "channel_menu",
             "rx_view_combo",
-            "btn_reset_rx",
+            "action_reset_rx",
             "btn_auto_dfe",
             "slider_noise",
             "slider_jitter",
@@ -92,7 +96,7 @@ def test_build_nrz_tab_attachment(qapp):
         for attr in expected_attrs:
             assert hasattr(win, attr), f"PCIeTxEqSimulator missing expected attribute after build_nrz_tab: {attr}"
 
-        assert len(win.status_items) == 8
+        assert len(win.status_items) == 5
         assert win.preset_combo.count() == 12  # Custom + 11 presets
         assert win.rx_view_combo.count() == 3
     finally:

@@ -108,7 +108,7 @@ def test_a_single_pulse_counts_in_every_view(win):
     shown = set()
     for view in range(3):
         win.rx_view_combo.setCurrentIndex(view)
-        shown.add(win.status_items[(1, 3)][1].text())
+        shown.add(tuple(win.status_items[name][1].text() for name in ("Eye Height", "Center Spread")))
     assert len(shown) == 1
     assert win.eye_metrics["eye_height"] < 1.5
 
@@ -144,21 +144,17 @@ def test_main_window_and_preset_table_agree_with_many_errors(ctle):
 
 def test_window_shows_a_closed_eye_as_negative(win):
     win.slider_alpha["slider"].setValue(10)
-    label, value = win.status_items[(1, 3)]
-    assert label.text() == "Eye:"
-    assert float(value.text().split(" / ")[0]) < 0
-    assert "0 or less" in value.toolTip()
-    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
-    assert label.text() == "Eye:"
-    assert "0 or less" in value.toolTip()
+    value = win.status_items["Eye Height"][1]
+    for view in ("Channel (Before RX EQ)", "DFE (Sample Margin)"):
+        win.rx_view_combo.setCurrentText(view)
+        assert float(value.text()) < 0
+    assert "0 or less" in value.parentWidget().toolTip()
 
 
-def test_status_panel_shows_the_same_quantity_in_every_view(win):
+def test_results_show_the_same_quantity_in_every_view(win):
     """The DFE view used to show half the eye height, which made the DFE look worse than it is."""
     win.slider_alpha["slider"].setValue(30)
     win.btn_auto_dfe.click()
     for view in range(3):
         win.rx_view_combo.setCurrentIndex(view)
-        label, value = win.status_items[(1, 3)]
-        assert label.text() == "Eye:"
-        assert value.text().split(" / ")[0] == f"{win.eye_metrics['eye_height']:.4f}"
+        assert win.status_items["Eye Height"][1].text() == f"{win.eye_metrics['eye_height']:.4f}"

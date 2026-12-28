@@ -773,22 +773,15 @@ CHINESE_TEXTS = {
     "TX preset in use. Custom means that the taps were set by hand.": (
         "目前使用的 TX Preset。Custom 代表 tap 是手動設定的。"
     ),
-    "How TX EQ was set last: with a preset, or with the taps. db is the setting at the start.": (
-        "TX EQ 最近一次是怎麼設定的：用 preset 或用 tap。db 是啟動時的設定。"
-    ),
     "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.": (
         "由 C-1 和 C+1 換算的 preshoot 和 de-emphasis，單位是 dB。"
     ),
     "Channel model in use, with its main setting.": "目前使用的 channel model 和它的主要設定。",
-    "Pre-cursor tap in use.": "目前使用的 pre-cursor tap。",
     "Main tap: what the other taps leave of the full level.": "Main tap：滿刻度扣掉其他 tap 之後剩下的部分。",
-    "Post-cursor tap in use.": "目前使用的 post-cursor tap。",
-    "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
-    "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+    "The gap between the samples of sent ones and sent zeros at the sampling phase. 0 or less means that the eye is closed.\n"
     "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits.": (
-        "Eye height / 所有 sample 的範圍。在 sampling phase 上，由前 20 個之後的所有 bit 算出。\n"
-        "Eye height 比較送出 1 和送出 0 時的 sample。0 或負數代表 eye 閉合。\n"
-        "每一組最差的 5% 不計入，所以 eye 打開時仍可能有少數錯誤的 bit。"
+        "在 sampling phase，送出 1 和送出 0 的取樣點之間的空隙。0 以下代表 eye 已經閉合。\n"
+        "每一組最差的 5% 不列入計算，所以 eye 打開時仍可能有少數錯誤的 bit。"
     ),
     "Wrong symbols and wrong bits in one short sequence. These are not error rates.": (
         "一段短序列中錯誤的 symbol 數和 bit 數。這不是錯誤率。"
@@ -879,9 +872,6 @@ CHINESE_TEXTS = {
         "發送端送出每個 symbol 減去前一次送出的 symbol，接收端再加回來。\n"
         "偏高和偏低交替出現的錯誤會互相抵消，但 burst 的結尾會變成一個新的錯誤。"
     ),
-    "The values belong to the samples after the DFE.": "這些數值屬於 DFE 之後的 sample。",
-    "CTLE setting in use.": "目前使用的 CTLE 設定。",
-    "The three DFE taps in use.": "目前使用的三個 DFE tap。",
     "Wrong bits in one short sequence. This is not an error rate.": "一段短序列中錯誤的 bit 數。這不是錯誤率。",
     "ISI sum adds the size of every cursor except Main. Smaller is better.\n"
     "The DFE stage assumes that all earlier decisions are correct.\n"
@@ -1105,7 +1095,48 @@ CHINESE_TEXTS = {
     "View Menu": "View 選單",
     "Tabs and Plots": "分頁和圖表",
     "PAM4: Differences from NRZ": "PAM4：和 NRZ 不同的功能",
-    "NRZ: Status Panel": "NRZ：右下角的狀態列",
+    "Signal Chain": "訊號流程",
+    "NRZ: Results": "NRZ：眼圖下方的數值",
+    "The transmitter: which bits it sends, and how it prepares them for the channel.": (
+        "發送端：送出哪些 bit，以及事先怎麼調整訊號來應付 channel。"
+    ),
+    "What the signal goes through on its way to the receiver, and at which data rate.": (
+        "訊號到達接收端之前經過的線路，以及 data rate。"
+    ),
+    "What disturbs the signal: noise, timing errors and crosstalk. They are off at the start.": (
+        "干擾訊號的因素：雜訊、時間誤差和 crosstalk。一開始都是關閉的。"
+    ),
+    "The first part of the receiver. It raises the high frequencies, which the channel weakens most.": (
+        "接收端的第一級。把 channel 衰減最多的高頻放大回來。"
+    ),
+    "The last part of the receiver: when each bit is sampled, and the DFE, which removes what earlier bits left behind.\n"
+    "A yellow mark means that an Auto button here would now choose something better.": (
+        "接收端的最後一級：決定每個 bit 的取樣時間，並用 DFE 去除前面 bit 留下的影響。\n"
+        "出現黃色標記時，代表這裡的 Auto 按鈕現在會選出更好的設定。"
+    ),
+    "Keep these controls visible while another stage is selected. It is kept for the next start.": (
+        "選擇其他級時，這一級的控制項仍然顯示。下次啟動時會保留。"
+    ),
+    "Show the waveform above the eye. Without it, the eye is larger. It is kept for the next start.": (
+        "在眼圖上方顯示波形。關閉後眼圖會更大。下次啟動時會保留。"
+    ),
+    "Reset the transmitter, the channel, the receiver, or everything on this tab.": (
+        "重設發送端、channel、接收端，或這個分頁的所有設定。"
+    ),
+    "What the selected stage does to the signal, before and after it.\n"
+    "It is one single bit. The dot at 0 UI is its own sample, and should be high. The other dots are the "
+    "samples of the bits around it, and should be close to zero: what is left there disturbs those bits.\n"
+    "Noise / Jitter shows the same bit as it arrives at many different times. The wider the curves spread, the less "
+    "certain is each sample.\n"
+    "Sampling / DFE shows with orange lines what the DFE removes.\n"
+    "The plot is hidden when there is not enough space next to the controls.": (
+        "選取的這一級對訊號做了什麼，比較經過前和經過後。\n"
+        "圖上只有單獨一個 bit。0 UI 的點是它自己的取樣點，越高越好。其他的點是前後 bit 的取樣點，"
+        "越接近 0 越好，因為留在那裡的電壓會干擾那些 bit。\n"
+        "Noise / Jitter 把同一個 bit 收到很多次的波形疊在一起。線散得越開，每次取樣的電壓就越不確定。\n"
+        "Sampling / DFE 用橘線顯示 DFE 扣掉了多少。\n"
+        "控制項旁邊放不下時，這張圖會隱藏。"
+    ),
     "PAM4: Status Panel": "PAM4：右下角的狀態列",
     "White: what the transmitter sends. Blue: after the channel. Green: after CTLE.": (
         "白色是發送端送出的，藍色是經過 channel 之後的，綠色是經過 CTLE 之後的。"

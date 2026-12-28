@@ -1,34 +1,85 @@
 """
 NRZ Tab UI Builder for PCIe TX/RX EQ Simulator.
 
-Constructs the NRZ tab layout, plots, status panel, controls, sliders,
+Constructs the NRZ tab layout, plots, results, controls, sliders,
 and connects UI signals to handlers on owner.
 """
 
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout
+    QAction, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QWidget
 )
 from PyQt5.QtCore import Qt
 import pyqtgraph as pg
 
 from pcie_eq.control_tips import NRZ_TIPS
 from pcie_eq.gui.channel_menu import NRZ_RATES, ChannelMenu
+from pcie_eq.gui.choice_buttons import ChoiceButtons
 from pcie_eq.gui.crosstalk_menu import CrosstalkMenu
 from pcie_eq.gui.ctle_menu import CtleMenu
-from pcie_eq.gui.constants import GROUP_BOX_STYLE, SPB
+from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.dfe_plot import DfePlot
-from pcie_eq.gui.help_language import link_label, set_tip
+from pcie_eq.gui.help_language import link_label, preferences, set_tip
+from pcie_eq.help_texts import NRZ_STATUS_TIPS, RESET_TIP, STAGE_TIPS, WAVEFORM_TIP
 from pcie_eq.nrz_patterns import MENU_PATTERNS
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
-from pcie_eq.gui.status_panel import StatusPanel
-from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
+from pcie_eq.gui.result_cards import LinkPanel, ResultCards
+from pcie_eq.gui.signal_chain import SignalChain
+from pcie_eq.gui.stage_chart import StageChart
+from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_chain_tab
 from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
 from pcie_eq.sampling import sampling_phase_count
 from pcie_eq.tx_eq import NRZ_LOWEST_CM1
 
 __all__ = ["build_nrz_tab"]
+
+_WAVEFORM_PREFERENCE = "nrz_waveform"
+# In the order of the signal.
+_STAGES = (
+    ("tx", "TX EQ"), ("channel", "Channel"), ("noise", "Noise / Jitter"), ("ctle", "CTLE"), ("dfe", "Sampling / DFE"),
+)
+
+
+def _value_row(name, tip):
+    """A result that belongs to the controls above it. Returns the row, its label and the label of its value."""
+    row, label, value = QWidget(), QLabel(name), QLabel()
+    label.setFixedWidth(120)
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.addWidget(label)
+    layout.addWidget(value, stretch=1)
+    set_tip(row, tip)
+    return row, label, value
+
+
+def _reset_menu(owner):
+    """All resets in one button, where none of them is pressed by mistake."""
+    owner.btn_reset = QPushButton("Reset")
+    menu = QMenu(owner.btn_reset)
+    menu.setToolTipsVisible(True)
+    owner.action_reset_no_eq, owner.action_reset_channel, owner.action_reset_rx, owner.action_reset_all = (
+        QAction(name, menu) for name in ("Reset to TX EQ", "Reset Channel", "Reset RX EQ", "Reset All")
+    )
+    for action, slot, tip in (
+        (owner.action_reset_no_eq, owner.on_reset_no_eq, "reset_transmitter"),
+        (owner.action_reset_channel, owner.on_reset_channel, "reset_channel"),
+        (owner.action_reset_rx, owner.on_reset_rx, "reset_receiver"),
+        (owner.action_reset_all, owner.on_reset_all, "reset"),
+    ):
+        action.triggered.connect(owner.undo_history.begin_step)  # Also right after another change.
+        action.triggered.connect(slot)
+        set_tip(action, NRZ_TIPS[tip])
+        menu.addAction(action)
+    menu.insertSeparator(owner.action_reset_all)
+    owner.btn_reset.setMenu(menu)
+    set_tip(owner.btn_reset, RESET_TIP)
+    return owner.btn_reset
+
+
+def _show_waveform(owner, is_shown):
+    owner.wave_plot.setVisible(is_shown)
+    preferences().setValue(_WAVEFORM_PREFERENCE, "shown" if is_shown else "hidden")
 
 
 def build_nrz_tab(owner):
@@ -70,17 +121,18 @@ def build_nrz_tab(owner):
     owner.ch_curve.setClipToView(True)
     owner.rx_curve.setClipToView(True)
 
-    # Status Panel
-    owner.status_panel = StatusPanel()
-    owner.status_layout = owner.status_panel.layout()
-    owner.status_items = owner.status_panel.items
+    owner.signal_chain = SignalChain([(key, title, STAGE_TIPS[title]) for key, title in _STAGES], "nrz_pinned")
+    tx_layout, channel_layout, noise_layout, ctle_layout, dfe_layout = (
+        owner.signal_chain.panels[key].rows for key, _title in _STAGES
+    )
 
-    # Controls
-    controls = QWidget()
-    controls_layout = QVBoxLayout(controls)
-    make_compact(controls_layout)
+    # Results
+    owner.result_cards = ResultCards({name: NRZ_STATUS_TIPS[name] for name in ("Eye Height", "Center Spread", "Wrong Bits")})
+    owner.status_items = {
+        name: (card.name_label, card.value_label) for name, card in owner.result_cards.cards.items()
+    }
 
-    control_layout = QGridLayout()
+    # TX EQ
     preset_label = QLabel("PCIe Preset")
     preset_label.setFixedWidth(120)
     owner.preset_combo = QComboBox()
@@ -89,52 +141,30 @@ def build_nrz_tab(owner):
         owner.preset_combo.addItem(f"Preset {p}")
     owner.preset_combo.currentIndexChanged.connect(owner.on_preset_change)
     set_tip(owner.preset_combo, NRZ_TIPS["preset"])
-    control_layout.addWidget(link_label(preset_label, owner.preset_combo), 0, 0)
-    control_layout.addWidget(owner.preset_combo, 0, 1, 1, 2)
+    preset_layout = QHBoxLayout()
+    preset_layout.addWidget(link_label(preset_label, owner.preset_combo))
+    preset_layout.addWidget(owner.preset_combo, stretch=1)
+    tx_layout.addLayout(preset_layout)
 
+    pattern_label = QLabel("Test Pattern")
+    pattern_label.setFixedWidth(120)
     owner.pattern_combo = QComboBox()
     owner.pattern_combo.addItems(MENU_PATTERNS)
     set_tip(owner.pattern_combo, NRZ_TIPS["pattern"])
     owner.pattern_combo.currentIndexChanged.connect(owner.on_nrz_pattern_change)
-    control_layout.addWidget(link_label(QLabel("Test Pattern"), owner.pattern_combo), 1, 0)
-    control_layout.addWidget(owner.pattern_combo, 1, 1)
-    control_layout.setColumnStretch(1, 1)
+    pattern_layout = QHBoxLayout()
+    pattern_layout.addWidget(link_label(pattern_label, owner.pattern_combo))
+    pattern_layout.addWidget(owner.pattern_combo, stretch=1)
 
     owner.btn_new_wave = QPushButton("Generate New Waveform")
     set_tip(owner.btn_new_wave, NRZ_TIPS["new_waveform"])
     owner.btn_new_wave.clicked.connect(owner.on_generate_new_waveform)
-    owner.btn_reset_no_eq = QPushButton("Reset to TX EQ")
-    owner.btn_reset_no_eq.clicked.connect(owner.on_reset_no_eq)
-    set_tip(owner.btn_reset_no_eq, NRZ_TIPS["reset_transmitter"])
-    owner.btn_reset_channel = QPushButton("Reset Channel")
-    owner.btn_reset_channel.clicked.connect(owner.on_reset_channel)
-    set_tip(owner.btn_reset_channel, NRZ_TIPS["reset_channel"])
-    owner.btn_reset_all = QPushButton("Reset All")
-    owner.btn_reset_all.clicked.connect(owner.on_reset_all)
-    set_tip(owner.btn_reset_all, NRZ_TIPS["reset"])
     owner.btn_nrz_detail = QPushButton("Detail")
     owner.btn_nrz_detail.clicked.connect(owner.on_toggle_nrz_detail)
     set_tip(owner.btn_nrz_detail, "Show what this tab simulates, and where the model is simplified.")
 
     owner.btn_new_wave.setFixedHeight(24)
-    control_layout.addWidget(owner.btn_new_wave, 1, 2)
-    controls_layout.addLayout(control_layout)
-    button_layout = QHBoxLayout()
-    for btn in (owner.btn_reset_no_eq, owner.btn_reset_channel, owner.btn_reset_all, owner.btn_nrz_detail):
-        btn.setFixedHeight(24)
-        button_layout.addWidget(btn)
-    controls_layout.addLayout(button_layout)
-
-    tx_group = QGroupBox("TX EQ / Channel")
-    rx_group = QGroupBox("RX EQ")
-
-    tx_group.setStyleSheet(GROUP_BOX_STYLE)
-    rx_group.setStyleSheet(GROUP_BOX_STYLE)
-
-    tx_layout = QVBoxLayout(tx_group)
-    rx_layout = QVBoxLayout(rx_group)
-    make_compact(tx_layout)
-    make_compact(rx_layout)
+    pattern_layout.addWidget(owner.btn_new_wave)
 
     owner.slider_cm1 = owner.make_slider(
         "C-1", round(NRZ_LOWEST_CM1 * 1000), 0, round(owner.cm1_current * 1000)
@@ -157,12 +187,24 @@ def build_nrz_tab(owner):
 
     tx_layout.addLayout(owner.slider_cm1["layout"])
     tx_layout.addLayout(owner.slider_cp1["layout"])
-    tx_layout.addLayout(owner.slider_alpha["layout"])
+    for name in ("Pre / De", "C0"):
+        row, *owner.status_items[name] = _value_row(name, NRZ_STATUS_TIPS[name])
+        tx_layout.addWidget(row)
+    tx_layout.addLayout(pattern_layout)
+
+    # Channel
+    # Only the low-pass models use this row. The channel menu hides it for the others.
+    owner.slider_alpha["widget"] = QWidget()
+    owner.slider_alpha["layout"].setContentsMargins(0, 0, 0, 0)
+    owner.slider_alpha["widget"].setLayout(owner.slider_alpha["layout"])
+    channel_layout.addWidget(owner.slider_alpha["widget"])
     owner.channel_menu = ChannelMenu(owner, owner.slider_alpha, "NRZ Channel", NRZ_RATES)
     owner.channel_menu.changed.connect(owner.on_channel_menu_change)
     owner.channel_menu.released.connect(owner.on_slider_released)
     owner.channel_menu.parts_button.clicked.connect(owner.nrz_parts.show_window)
-    tx_layout.addWidget(owner.channel_menu)
+    channel_layout.insertWidget(1, owner.channel_menu)  # Below the title.
+
+    # Noise / Jitter
 
     owner.slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.noise_rms_current * 1000))
     owner.slider_noise["edit"].set_range(0.0, 0.2, 4)
@@ -180,14 +222,14 @@ def build_nrz_tab(owner):
         (owner.slider_noise, "noise"), (owner.slider_jitter, "jitter"), (owner.slider_dj, "dj"),
         (owner.slider_dcd, "dcd"),
     ):
-        tx_layout.addLayout(row["layout"])
+        noise_layout.addLayout(row["layout"])
         row["slider"].valueChanged.connect(owner.on_impairment_slider_change)
         row["slider"].sliderReleased.connect(owner.on_slider_released)
         row["edit"].committed.connect(lambda target=target: owner.on_edit_change(target))
     owner.crosstalk_menu = CrosstalkMenu(owner)
     owner.crosstalk_menu.changed.connect(owner.on_channel_menu_change)
     owner.crosstalk_menu.released.connect(owner.on_slider_released)
-    tx_layout.addWidget(owner.crosstalk_menu)
+    noise_layout.addWidget(owner.crosstalk_menu)
 
     owner.slider_cm1["slider"].valueChanged.connect(owner.on_tap_slider_change)
     owner.slider_cp1["slider"].valueChanged.connect(owner.on_tap_slider_change)
@@ -204,30 +246,11 @@ def build_nrz_tab(owner):
     owner.slider_cp1["edit"].committed.connect(lambda: owner.on_edit_change("cp1"))
     owner.slider_alpha["edit"].committed.connect(lambda: owner.on_edit_change("alpha"))
 
-    # RX EQ Section
-    rx_control_layout = QHBoxLayout()
-    rx_view_label = QLabel("RX Eye/Wave View")
-    rx_view_label.setFixedWidth(120)
-    owner.rx_view_combo = QComboBox()
-    owner.rx_view_combo.addItems(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"])
-    owner.rx_view_combo.currentIndexChanged.connect(owner.on_rx_view_change)
-    rx_control_layout.addWidget(link_label(rx_view_label, owner.rx_view_combo))
-    rx_control_layout.addWidget(owner.rx_view_combo, stretch=1)
-    rx_layout.addLayout(rx_control_layout)
-    set_tip(owner.rx_view_combo, NRZ_TIPS["view"])
-    rx_button_layout = QHBoxLayout()
-
-    owner.btn_reset_rx = QPushButton("Reset RX EQ")
-    owner.btn_reset_rx.setFixedHeight(24)
-    owner.btn_reset_rx.clicked.connect(owner.on_reset_rx)
-    set_tip(owner.btn_reset_rx, NRZ_TIPS["reset_receiver"])
-    rx_button_layout.addWidget(owner.btn_reset_rx)
+    # Receiver
     owner.btn_auto_dfe = QPushButton("Auto DFE")
     owner.btn_auto_dfe.setFixedHeight(24)
     set_tip(owner.btn_auto_dfe, NRZ_TIPS["auto_dfe"])
     owner.btn_auto_dfe.clicked.connect(owner.on_auto_dfe)
-    rx_button_layout.addWidget(owner.btn_auto_dfe)
-    rx_layout.addLayout(rx_button_layout)
 
     owner.slider_phase = owner.make_slider("Sample Phase (UI)", 0, sampling_phase_count(SPB) - 1, owner.sampling_phase_current)
     set_tip(owner.slider_phase["slider"], NRZ_TIPS["phase"])
@@ -251,16 +274,17 @@ def build_nrz_tab(owner):
     for index, row in enumerate((owner.slider_dfe1, owner.slider_dfe2, owner.slider_dfe3), start=1):
         set_tip(row["slider"], NRZ_TIPS[f"dfe{index}"])
 
-    rx_layout.addLayout(owner.slider_phase["layout"])
+    dfe_layout.addLayout(owner.slider_phase["layout"])
     owner.ctle_menu = CtleMenu(owner, owner.slider_ctle, owner.channel_menu)
     set_tip(owner.ctle_menu.auto_button, NRZ_TIPS["auto_ctle"])
     owner.ctle_menu.auto_button.clicked.connect(owner.on_auto_ctle)
     owner.ctle_menu.changed.connect(owner.on_ctle_menu_change)
     owner.ctle_menu.released.connect(owner.on_slider_released)
-    rx_layout.addWidget(owner.ctle_menu)
-    rx_layout.addLayout(owner.slider_dfe1["layout"])
-    rx_layout.addLayout(owner.slider_dfe2["layout"])
-    rx_layout.addLayout(owner.slider_dfe3["layout"])
+    ctle_layout.addWidget(owner.ctle_menu)
+    dfe_layout.addLayout(owner.slider_dfe1["layout"])
+    dfe_layout.addLayout(owner.slider_dfe2["layout"])
+    dfe_layout.addLayout(owner.slider_dfe3["layout"])
+    dfe_layout.addWidget(owner.btn_auto_dfe)
 
     owner.slider_phase["slider"].valueChanged.connect(owner.on_rx_slider_change)
     owner.slider_ctle["slider"].valueChanged.connect(owner.on_rx_slider_change)
@@ -277,7 +301,34 @@ def build_nrz_tab(owner):
     owner.slider_dfe2["edit"].committed.connect(lambda: owner.on_rx_edit_change("dfe2"))
     owner.slider_dfe3["edit"].committed.connect(lambda: owner.on_rx_edit_change("dfe3"))
 
-    controls_layout.addWidget(tx_group)
-    controls_layout.addWidget(rx_group)
-    controls_layout.addStretch()
-    arrange_tab(owner.nrz_tab, owner.wave_plot, owner.eye_plot, owner.status_panel, controls)
+    # The analysis functions of the whole link. Those of one stage are among its controls. See fill_tool_buttons().
+    owner.link_tools = QWidget()
+    link_layout = QGridLayout(owner.link_tools)
+    link_layout.setContentsMargins(0, 0, 0, 0)
+    link_layout.setSpacing(4)
+
+    owner.stage_chart = StageChart(owner.signal_chain.selected())
+    owner.signal_chain.stage_selected.connect(owner.stage_chart.select)
+    owner.signal_chain.add_button(_reset_menu(owner))
+    owner.signal_chain.add_button(owner.btn_nrz_detail)
+
+    # Above the lower plots
+    owner.waveform_box = QCheckBox("Waveform")
+    set_tip(owner.waveform_box, WAVEFORM_TIP)
+    owner.waveform_box.setChecked(preferences().value(_WAVEFORM_PREFERENCE, "shown") != "hidden")
+    owner.waveform_box.toggled.connect(lambda is_shown: _show_waveform(owner, is_shown))
+    owner.rx_view_combo = ChoiceButtons(["Channel (Before RX EQ)", "CTLE", "DFE (Sample Margin)"], NRZ_TIPS["view"])
+    owner.rx_view_combo.currentIndexChanged.connect(owner.on_rx_view_change)
+    view_row = QWidget()
+    view_layout = QHBoxLayout(view_row)
+    view_layout.setContentsMargins(0, 0, 0, 0)
+    view_layout.addWidget(link_label(QLabel("RX Eye/Wave View"), owner.rx_view_combo))
+    view_layout.addWidget(owner.rx_view_combo)
+    view_layout.addStretch()
+
+    owner.stage_area = arrange_chain_tab(
+        owner.nrz_tab, owner.signal_chain, owner.stage_chart, (owner.waveform_box, view_row),
+        (owner.wave_plot, owner.eye_plot), LinkPanel(owner.result_cards, owner.link_tools),
+    )
+    if not owner.waveform_box.isChecked():
+        owner.wave_plot.hide()

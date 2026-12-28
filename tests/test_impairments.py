@@ -219,11 +219,11 @@ def test_boxes(win):
     assert win.control_mode == "db"
 
 
-@pytest.mark.parametrize("button, cleared", [("btn_reset_channel", True), ("btn_reset_all", True), ("btn_reset_rx", False)])
-def test_resets(win, button, cleared):
+@pytest.mark.parametrize("action, cleared", [("action_reset_channel", True), ("action_reset_all", True), ("action_reset_rx", False)])
+def test_resets(win, action, cleared):
     win.slider_noise["slider"].setValue(50)
     win.slider_jitter["slider"].setValue(50)
-    getattr(win, button).click()
+    getattr(win, action).trigger()
     assert (win.noise_rms_current == 0.0) == cleared
     assert (win.slider_jitter["slider"].value() == 0) == cleared
 

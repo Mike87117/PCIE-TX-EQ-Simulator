@@ -13,10 +13,11 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QSettings, Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
+from pcie_eq.gui import help_language
 from pcie_eq.gui.screen_fit import use_interface_font
 
 IMAGES = Path(__file__).resolve().parents[1] / "docs" / "images" / "user_guide"
@@ -49,7 +50,11 @@ def _row(table, first):
 
 
 def _eye(win):
-    return win.status_items[(1, 3)][1].text()
+    return [win.status_items[name][1].text() for name in ("Eye Height", "Center Spread")]
+
+
+def _taps(win):
+    return " / ".join(row["edit"].text() for row in (win.slider_dfe1, win.slider_dfe2, win.slider_dfe3))
 
 
 def _statistical_eye(win):
@@ -66,8 +71,9 @@ def step_1(win, picture=_no_picture):
     win.channel_menu.combo.setCurrentText("Lossy Line")
     win.channel_menu.loss_row["slider"].setValue(40)
     win.btn_auto_phase.click()
+    win.signal_chain.select("channel")
     picture("1_no_eq", win)
-    return [_eye(win), win.slider_phase["edit"].text()]
+    return [*_eye(win), win.slider_phase["edit"].text()]
 
 
 def step_2(win, picture=_no_picture):
@@ -81,26 +87,29 @@ def step_2(win, picture=_no_picture):
     shown += _row(window.table, "Preset 4")[4:6]
     _click(window.table, best)
     window.close()
+    win.signal_chain.select("tx")
     picture("2_best_preset", win)
-    return [*shown, _eye(win)]
+    return [*shown, *_eye(win)]
 
 
 def step_3(win, picture=_no_picture):
     """The CTLE."""
     win.ctle_menu.combo.setCurrentText("PCIe Reference")
     win.ctle_menu.auto_button.click()
+    win.signal_chain.select("ctle")
     picture("3_ctle", win)
     win.action_statistical_eye.trigger()  # It stays open until the end of step 5.
-    return [win.ctle_menu.adc_row["edit"].text(), _eye(win), *_statistical_eye(win)]
+    return [win.ctle_menu.adc_row["edit"].text(), *_eye(win), *_statistical_eye(win)]
 
 
 def step_4(win, picture=_no_picture):
     """The DFE, and the CTLE and the phase that fit to it."""
     win.btn_auto_dfe.click()
-    shown = [win.status_items[(1, 0)][1].text(), *_statistical_eye(win)]
+    shown = [_taps(win), *_statistical_eye(win)]
     win.ctle_menu.auto_button.click()
+    win.signal_chain.select("dfe")
     picture("4_dfe", win)
-    return [*shown, win.ctle_menu.adc_row["edit"].text(), win.status_items[(1, 0)][1].text(), *_statistical_eye(win)]
+    return [*shown, win.ctle_menu.adc_row["edit"].text(), _taps(win), *_statistical_eye(win)]
 
 
 def step_5(win, picture=_no_picture):
@@ -108,7 +117,7 @@ def step_5(win, picture=_no_picture):
     win.slider_noise["slider"].setValue(5)
     win.slider_jitter["slider"].setValue(10)
     win.btn_auto_phase.click()
-    shown = [win.slider_noise["edit"].text(), win.slider_jitter["edit"].text(), _eye(win), *_statistical_eye(win)]
+    shown = [win.slider_noise["edit"].text(), win.slider_jitter["edit"].text(), *_eye(win), *_statistical_eye(win)]
     picture("5_statistical_eye", win.nrz_statistical)
     win.nrz_statistical.close()
     return shown
@@ -123,7 +132,7 @@ def step_6(win, picture=_no_picture):
     picture("6_best_equalization", window)
     shown = [window.table.item(0, column).text() for column in (0, 1, 2, 3, 4)]
     window.close()
-    return [*shown, win.status_items[(1, 0)][1].text()]
+    return [*shown, _taps(win)]
 
 
 def step_7(win, picture=_no_picture):
@@ -198,8 +207,11 @@ FAST_STEPS_BEFORE_8 = step_1, step_3, step_4, step_5
 STEPS = step_1, step_2, step_3, step_4, step_5, step_6, step_7, step_8, step_9
 
 
-def _save_pictures():
+def _save_pictures(folder):
     from main import PCIeTxEqSimulator
+
+    # The guide uses relative values, whatever the user of this computer has chosen.
+    help_language._settings = lambda: QSettings(f"{folder}/preferences.ini", QSettings.IniFormat)
 
     IMAGES.mkdir(parents=True, exist_ok=True)
 
@@ -216,8 +228,10 @@ def _save_pictures():
 
 if __name__ == "__main__":
     import os
+    import tempfile
 
     application = QApplication(sys.argv[:1])
     use_interface_font()
-    _save_pictures()
+    with tempfile.TemporaryDirectory() as preferences_folder:
+        _save_pictures(preferences_folder)
     os._exit(0)  # Closing the window would ask whether to save the settings.

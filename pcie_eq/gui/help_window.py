@@ -11,7 +11,8 @@ from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, language, save_language, set_language, set_tip, translate,
 )
 from pcie_eq.help_texts import (
-    INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PLOT_TEXTS, TABS_TIP,
+    INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PIN_TIP, PLOT_TEXTS, STAGE_PLOT_TIP, STAGE_TIPS,
+    TABS_TIP, WAVEFORM_TIP,
 )
 from pcie_eq.gui.screen_fit import resize_within_screen
 
@@ -44,29 +45,42 @@ def _sections(window):
     return [
         *(_menu_section(action.menu()) for action in window.menuBar().actions()),
         ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *PLOT_TEXTS]),
-        ("NRZ: TX EQ / Channel", _tips(
-            ("PCIe Preset", window.preset_combo), ("Test Pattern", window.pattern_combo),
-            ("Generate New Waveform", window.btn_new_wave), ("Reset to TX EQ", window.btn_reset_no_eq),
-            ("Reset Channel", window.btn_reset_channel), ("Reset All", window.btn_reset_all),
-            ("Detail", window.btn_nrz_detail), ("C-1", window.slider_cm1["slider"]), ("C+1", window.slider_cp1["slider"]),
-            ("Low-pass Alpha", window.slider_alpha["slider"]), ("Channel Model", channel.combo),
-            ("Data rate", channel.rate_combo), ("View Channel", channel.chart_button),
+        ("Signal Chain", [
+            *STAGE_TIPS.items(), ("Pin", PIN_TIP), ("Stage Plot", STAGE_PLOT_TIP),
+            ("RX Eye/Wave View", english_tip(window.rx_view_combo)),
+            ("Waveform", WAVEFORM_TIP), *_tips(("Detail", window.btn_nrz_detail)),
+        ]),
+        ("NRZ: Reset", _tips(
+            ("Reset to TX EQ", window.action_reset_no_eq), ("Reset Channel", window.action_reset_channel),
+            ("Reset RX EQ", window.action_reset_rx), ("Reset All", window.action_reset_all),
+        )),
+        ("NRZ: TX EQ", _tips(
+            ("PCIe Preset", window.preset_combo), ("C-1", window.slider_cm1["slider"]), ("C+1", window.slider_cp1["slider"]),
+            ("Test Pattern", window.pattern_combo), ("Generate New Waveform", window.btn_new_wave),
+        )),
+        ("NRZ: Channel", _tips(
+            ("Channel Model", channel.combo), ("Data rate", channel.rate_combo), ("View Channel", channel.chart_button),
+            ("Low-pass Alpha", window.slider_alpha["slider"]),
             ("Loss (dB)", channel.loss_row["slider"]), ("Keep Line", channel.keep_box),
             ("Reflection", channel.strength_row["slider"]), ("Refl. Delay (UI)", channel.delay_row["slider"]),
             ("Load CSV", channel.load_button), ("Load S-params", channel.s21_button), ("Port Pairs", channel.pairs_combo),
             ("Edit Parts", channel.parts_button),
+        )),
+        ("NRZ: Noise / Jitter", _tips(
             ("Noise (RMS)", window.slider_noise["slider"]), ("Jitter (UI RMS)", window.slider_jitter["slider"]),
             ("DJ (UI p-p)", window.slider_dj["slider"]), ("DCD (UI p-p)", window.slider_dcd["slider"]),
             ("Crosstalk", window.crosstalk_menu.combo), ("Crosstalk Strength", window.crosstalk_menu.strength_row["slider"]),
         )),
-        ("NRZ: RX EQ", _tips(
-            ("RX Eye/Wave View", window.rx_view_combo), ("Reset RX EQ", window.btn_reset_rx),
-            ("Auto DFE", window.btn_auto_dfe), ("Sample Phase (UI)", window.slider_phase["slider"]),
-            ("Sample Phase: Auto", window.btn_auto_phase), ("CTLE Type", ctle.combo),
-            ("CTLE Boost", window.slider_ctle["slider"]), ("CTLE Adc (dB)", ctle.adc_row["slider"]),
-            ("CTLE Adc: Auto", ctle.auto_button), ("DFE Tap 1", window.slider_dfe1["slider"]),
-            ("DFE Tap 2", window.slider_dfe2["slider"]), ("DFE Tap 3", window.slider_dfe3["slider"]),
+        ("NRZ: CTLE", _tips(
+            ("CTLE Type", ctle.combo), ("CTLE Boost", window.slider_ctle["slider"]),
+            ("CTLE Adc (dB)", ctle.adc_row["slider"]), ("CTLE Adc: Auto", ctle.auto_button),
         )),
+        ("NRZ: Sampling / DFE", _tips(
+            ("Sample Phase (UI)", window.slider_phase["slider"]), ("Sample Phase: Auto", window.btn_auto_phase),
+            ("DFE Tap 1", window.slider_dfe1["slider"]), ("DFE Tap 2", window.slider_dfe2["slider"]),
+            ("DFE Tap 3", window.slider_dfe3["slider"]), ("Auto DFE", window.btn_auto_dfe),
+        )),
+        ("NRZ: Results", list(NRZ_STATUS_TIPS.items())),
         ("PAM4: Differences from NRZ", _tips(
             ("Gen6 Preset", window.gen6_preset_combo), ("PAM4 Eye Mode", window.pam4_eye_mode_combo),
             ("New PAM4 Wave", window.btn_pam4_new_wave), ("Reset EQ", window.btn_pam4_reset_eq),
@@ -78,7 +92,6 @@ def _sections(window):
             ("CTLE Adc: Auto", window.pam4_ctle_menu.auto_button), ("DFE Taps", window.pam4_tap_count_combo),
             ("DFE Tap 1", window.pam4_slider_dfe[0]["slider"]),
         )),
-        ("NRZ: Status Panel", [(label.rstrip(":"), text) for label, text in NRZ_STATUS_TIPS.items()]),
         ("PAM4: Status Panel", [(label.rstrip(":"), text) for label, text in PAM4_STATUS_TIPS.items()]),
     ]
 

@@ -36,6 +36,7 @@ from pcie_eq.gui.sweep_window import SweepWindow
 from pcie_eq.gui.tap_map_window import TapMapWindow
 from pcie_eq.gui.parts_window import PartsWindow
 from pcie_eq.gui.tdr_window import TdrWindow
+from pcie_eq.gui.tool_buttons import ToolButton
 from pcie_eq.gui.undo import UndoHistory, build_edit_menu
 from pcie_eq.gui.units import Units
 from pcie_eq.gui.units_window import UnitsWindow
@@ -161,6 +162,7 @@ class PCIeTxEqSimulator(
         build_file_menu(self)
         build_edit_menu(self)
         build_view_menu(self)
+        self.fill_tool_buttons()
         build_help_menu(self)
         self.wheel_guard = WheelGuard(self)
         self.full_refresh()
@@ -169,6 +171,31 @@ class PCIeTxEqSimulator(
 
     def init_ui(self):
         build_main_window_ui(self)
+
+    def fill_tool_buttons(self):
+        """Put the functions of the View menu on the NRZ tab, each where it belongs."""
+        self.tool_buttons = {}
+
+        def button(action):
+            tool = ToolButton(action)
+            self.tool_buttons[tool.text()] = tool
+            return tool
+
+        for stage, actions in (
+            ("tx", [self.action_compare_presets, self.action_tap_map]),
+            ("channel", [self.action_tdr]),
+            ("noise", [self.action_jitter_breakdown]),
+            ("ctle", []),
+            ("dfe", []),
+        ):
+            self.signal_chain.panels[stage].add_tools([button(action) for action in actions])
+        grid = self.link_tools.layout()
+        grid.addWidget(button(self.action_statistical_eye), 0, 0, 1, 2)
+        for index, action in enumerate((
+            self.action_find_best_eq, self.action_compare_settings, self.action_parameter_sweep, self.action_compare_rates,
+        )):
+            grid.addWidget(button(action), 1 + index // 2, index % 2)
+        self.stage_area.fit()
 
     def closeEvent(self, event):
         if not self.confirm_close():

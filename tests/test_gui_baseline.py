@@ -49,10 +49,10 @@ def test_gui_tabs_and_controls_presence(qapp):
         assert hasattr(win, "slider_dfe2")
         assert hasattr(win, "slider_dfe3")
         assert hasattr(win, "rx_view_combo")
-        assert hasattr(win, "btn_reset_no_eq")
-        assert hasattr(win, "btn_reset_channel")
-        assert hasattr(win, "btn_reset_rx")
-        assert hasattr(win, "btn_reset_all")
+        assert hasattr(win, "action_reset_no_eq")
+        assert hasattr(win, "action_reset_channel")
+        assert hasattr(win, "action_reset_rx")
+        assert hasattr(win, "action_reset_all")
 
         # Check PAM4 controls
         assert hasattr(win, "gen6_preset_combo")

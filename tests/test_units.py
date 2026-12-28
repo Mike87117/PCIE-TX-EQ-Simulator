@@ -222,10 +222,11 @@ def test_main_window(win):
     win.units.redraw()  # The size of a plot is part of its range, and is known only now.
     height, spread = win.eye_metrics["eye_height"], win.eye_metrics["center_spread"]
     smallest = win.pam4_eye_metrics["minimum_eye"]
-    assert win.status_items[(1, 3)][1].text() == f"{height:.4f} / {spread:.4f}"
+    shown = [win.status_items[name][1] for name in ("Eye Height", "Center Spread")]
+    assert [value.text() for value in shown] == [f"{height:.4f}", f"{spread:.4f}"]
     ranges = [plot.viewRange()[1] for plot in (win.wave_plot, win.eye_plot, win.pam4_eye_plot)]
     _use(win, True)
-    assert win.status_items[(1, 3)][1].text() == f"{height * 400:.1f} / {spread * 400:.1f} mV"
+    assert [value.text() for value in shown] == [f"{height * 400:.1f} mV", f"{spread * 400:.1f} mV"]
     assert win.pam4_status_items[(1, 2)][1].text() == f"{smallest * 400:.1f} mV"
     assert win.pam4_status_items[(1, 1)][1].text().endswith(" mV")
     for plot in (win.wave_plot, win.eye_plot, win.pam4_wave_plot, win.pam4_eye_plot):

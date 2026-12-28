@@ -21,10 +21,6 @@ _INTRODUCTION = (
 )
 _FILE = "The file is only read in your browser, and not sent anywhere."
 _NEW_WAVEFORM = "Draws new random bits, and returns to the Random pattern."
-_EYE_HEIGHT = (
-    "The gap between the samples of sent ones and sent zeros at the sampling phase. 0 or less means that the eye is closed.\n"
-    "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
-)
 _TAPS = "Transmitter taps in use. C0 is what the other taps leave of the full level."
 _EXAMPLE = (
     "Replace all parts with an example. It has the largest loss that a link of this PCIe generation may have.\n"
@@ -49,10 +45,6 @@ _CHINESE = {
     ),
     _FILE: "檔案只在你的瀏覽器裡讀取，不會傳到任何地方。",
     _NEW_WAVEFORM: "產生新的隨機 bit，並回到 Random pattern。",
-    _EYE_HEIGHT: (
-        "在 sampling phase，送出 1 和送出 0 的取樣點之間的空隙。0 以下代表 eye 已經閉合。\n"
-        "每一組最差的 5% 不列入計算，所以 eye 打開時仍可能有少數錯誤的 bit。"
-    ),
     _TAPS: "目前使用的發送端 tap。C0 是其他 tap 用掉之後剩下的部分。",
     _EXAMPLE: (
         "用範例取代所有的部分。範例的 loss 是該代 PCIe 允許的上限。\n"
@@ -81,7 +73,6 @@ _CHINESE = {
     "The settings have changed. Press Search Again.": "設定已經改變，請按 Search Again。",
     "The settings have changed. Press Calculate.": "設定已經改變，請按 Calculate。",
     "Buttons": "按鈕",
-    "NRZ: Results": "NRZ：眼圖下方的數值",
     "PAM4: Results": "PAM4：眼圖下方的數值",
 }
 # A line break inside of a sentence only keeps a tooltip of the desktop program narrow. A browser breaks lines itself.
@@ -107,8 +98,8 @@ TIPS = {
 }
 RESULT_TIPS = {
     "nrz": {
-        "Eye Height": _EYE_HEIGHT, "Center Spread": PAM4_STATUS_TIPS["Spread:"], "Pre / De": NRZ_STATUS_TIPS["Pre/De:"],
-        "C-1 / C0 / C+1": _TAPS, "Wrong Bits": NRZ_STATUS_TIPS["Errors:"],
+        **{name: NRZ_STATUS_TIPS[name] for name in ("Eye Height", "Center Spread", "Pre / De", "Wrong Bits")},
+        "C-1 / C0 / C+1": _TAPS,
     },
     "pam4": {
         "Min Eye": PAM4_MIN_EYE_TIP, "Upper / Middle / Lower": PAM4_STATUS_TIPS["U/M/L:"],

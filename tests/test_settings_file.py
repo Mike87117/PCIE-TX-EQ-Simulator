@@ -469,6 +469,8 @@ def test_a_focused_box_does_not_overwrite_loaded_settings(qapp, win, tmp_path):
     path = str(tmp_path / "focus.json")
     win.save_settings(path)
     win.activateWindow()
+    win.signal_chain.panels["dfe"].pin_button.click()
+    win.signal_chain.select("ctle")
     win.slider_ctle["edit"].setFocus()
     qapp.processEvents()
     assert win.slider_ctle["edit"].hasFocus()
@@ -482,6 +484,7 @@ def test_a_focused_box_does_not_overwrite_loaded_settings(qapp, win, tmp_path):
 
 def test_save_includes_text_still_being_typed(qapp, win, tmp_path):
     win.activateWindow()
+    win.signal_chain.select("ctle")
     win.slider_ctle["edit"].setFocus()
     qapp.processEvents()
     win.slider_ctle["edit"].setText("0.700")
