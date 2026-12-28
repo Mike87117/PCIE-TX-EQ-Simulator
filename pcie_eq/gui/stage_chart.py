@@ -14,7 +14,8 @@ from pcie_eq.stage_view import FIRST_UI, LAST_UI, take_stage_view
 __all__ = ["StageChart"]
 
 # In less space the plot would be all title and axes.
-_MIN_WIDTH, _MIN_HEIGHT = 240, 110
+_MIN_WIDTH, _MIN_HEIGHT = 240, 90
+_MIN_LABEL_HEIGHT = 130  # Below it, the curves need the space of the axis label more.
 _GRAY, _WHITE, _GREEN, _BLUE_DOT, _ORANGE = (170, 170, 170), (255, 255, 255), (0, 255, 0), (100, 200, 255), (255, 165, 0)
 # Of the signal before and after each stage, as in the waveform plot.
 _COLORS = {
@@ -47,8 +48,10 @@ class StageChart(QWidget):
         self.move_curve = self.plot.plot(pen=pg.mkPen(_ORANGE, width=3), connect="pairs")
         self.before_dots = self.plot.plot(pen=None, symbol="o", symbolSize=9, symbolBrush=None, symbolPen=pg.mkPen("w", width=2))
         self.after_dots = self.plot.plot(pen=None, symbol="o", symbolSize=7, symbolPen=None)
-        # Inside of the plot: after the bit there is not much left at the top.
-        self._legend = self.plot.addLegend(offset=(-5, 2), labelTextSize="9pt")
+        # In the title row, where it cannot cover the curves of a low plot.
+        self._legend = pg.LegendItem(colCount=2, labelTextSize="9pt")
+        self._legend.setParentItem(self.plot.plotItem)
+        self._legend.anchor(itemPos=(1, 0), parentPos=(1, 0), offset=(-2, 0))
 
     def show_settings(self, config, units):
         """Follow the settings of the tab."""
@@ -62,6 +65,7 @@ class StageChart(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.plot.setGeometry(self.rect())
+        self.plot.getAxis("bottom").showLabel(self.height() >= _MIN_LABEL_HEIGHT)
         is_large_enough = self.height() >= _MIN_HEIGHT
         if is_large_enough == self.plot.isHidden():
             self.plot.setVisible(is_large_enough)

@@ -151,13 +151,14 @@ def _taps(win):
     return [win.dfe_tap1_current, win.dfe_tap2_current, win.dfe_tap3_current]
 
 
-def test_auto_sets_the_taps_too_only_in_the_dfe_view(win):
+def test_auto_sets_the_taps_too_only_if_the_dfe_is_in_use(win):
     win.preset_combo.setCurrentText("Preset 0")
     win.btn_auto_phase.click()
     assert win.sampling_phase_current == auto_sampling_phase(win.nrz_config()) and _taps(win) == [0.0, 0.0, 0.0]
     win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
     win.phase_hint.check()
-    assert win.phase_hint.is_marked()
+    assert not win.phase_hint.is_marked()  # The view alone changes nothing.
+    win.slider_dfe1["slider"].setValue(10)
     before = win.eye_metrics["eye_height"]
     win.btn_auto_phase.click()
     tuned = auto_receiver(win.nrz_config(), "DFE")
@@ -168,12 +169,12 @@ def test_auto_sets_the_taps_too_only_in_the_dfe_view(win):
         assert not hint.is_marked()
     # The taps and the phase are one step.
     win.undo_history.undo()
-    assert _taps(win) == [0.0, 0.0, 0.0]
+    assert _taps(win) == [0.01, 0.0, 0.0]
 
 
 def test_hint_judges_the_phase_after_the_dfe(win):
     win.preset_combo.setCurrentText("Preset 0")
-    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
+    win.slider_dfe1["slider"].setValue(10)
     win.slider_phase["slider"].setValue(16)
     win.phase_hint.check()
     assert not win.phase_hint.is_marked()

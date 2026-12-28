@@ -108,7 +108,8 @@ def test_nrz_shows_whether_the_eye_is_closed(win, view):
         closed = win.eye_metrics["eye_height"] <= 0
         seen.add(closed)
         assert ("closed" in win.eye_plot.plotItem.titleLabel.text) == closed
-        assert _is_red(win.status_items["Eye Height"][1]) == closed
+        assert _is_red(win.status_items["Simulated Eye"][1]) == closed
+        assert _is_red(win.status_items["Eye Height at 1e-12"][1]) == closed
     assert seen == {True, False}
 
 

@@ -168,7 +168,7 @@ def test_rx_view_mode_switching_and_title_and_metrics(qapp):
         win.rx_view_combo.setCurrentText("Channel (Before RX EQ)")
         win.full_refresh()
         assert win.rx_view_mode == "Channel (Before RX EQ)"
-        assert win.eye_plot.plotItem.titleLabel.text == "Eye Diagram after Channel"
+        assert win.eye_plot.plotItem.titleLabel.text == "Eye Diagram after Channel, Simulated Eye 1.0908"
         assert "eye_height" in win.eye_metrics
         assert "margin_5pct" in win.eye_metrics
 
@@ -176,14 +176,14 @@ def test_rx_view_mode_switching_and_title_and_metrics(qapp):
         win.rx_view_combo.setCurrentText("CTLE")
         win.full_refresh()
         assert win.rx_view_mode == "CTLE"
-        assert win.eye_plot.plotItem.titleLabel.text == "Eye Diagram after CTLE"
+        assert win.eye_plot.plotItem.titleLabel.text == "Eye Diagram after CTLE, Simulated Eye 1.0908"
         assert "eye_height" in win.eye_metrics
 
         # 3. DFE View Mode
         win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
         win.full_refresh()
         assert win.rx_view_mode == "DFE (Sample Margin)"
-        assert win.eye_plot.plotItem.titleLabel.text == "DFE Correction of Each Sample"
+        assert win.eye_plot.plotItem.titleLabel.text == "DFE Correction of Each Sample, Simulated Eye 1.0908"
         assert "error_count" in win.eye_metrics
         assert "margin_5pct" in win.eye_metrics
     finally:

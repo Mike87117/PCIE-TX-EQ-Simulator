@@ -1,10 +1,8 @@
 """Arrangement of plots, status panel, and controls shared by the NRZ and PAM4 tabs."""
 
 import pyqtgraph as pg
-from PyQt5.QtCore import QEvent, QSize, Qt, QTimer
-from PyQt5.QtWidgets import (
-    QFrame, QHBoxLayout, QScrollArea, QSizePolicy, QSplitter, QStyle, QVBoxLayout, QWIDGETSIZE_MAX, QWidget,
-)
+from PyQt5.QtCore import QSize, Qt, QTimer
+from PyQt5.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QSizePolicy, QSplitter, QStyle, QVBoxLayout, QWidget
 
 __all__ = ["CHANNEL_COLOR", "add_wave_legend", "arrange_chain_tab", "arrange_tab", "make_compact", "set_eye_title"]
 
@@ -59,103 +57,94 @@ def arrange_tab(tab, wave_plot, eye_plot, status_panel, controls):
 
 
 class StageArea(QScrollArea):
-    """
-    The controls of the selected and the pinned stages next to each other, and the chart in the rest of the row.
+    """The controls of the selected and the pinned stages below each other."""
 
-    column: The widgets below it in the left column. A single stage is as wide as they are.
-    """
-
-    def __init__(self, chain, chart, column):
+    def __init__(self, chain):
         super().__init__()
-        self._chain, self._chart, self._column = chain, chart, column
+        self._chain = chain
         self._height = 0  # Until fit() was called.
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        self.setMinimumHeight(120)
         content = QWidget()
-        row = QHBoxLayout(content)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(_SPACING)
+        column = QVBoxLayout(content)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(_SPACING)
         for panel in chain.panels.values():
-            row.addWidget(panel)
-        row.addWidget(chart, stretch=1)
+            column.addWidget(panel)
         self.setWidget(content)
-        column[0].installEventFilter(self)
-        chain.panels_changed.connect(self._share_width)
+        chain.panels_changed.connect(self.updateGeometry)
         # The panel gets its place only after the layout has noticed that it is visible.
         chain.stage_selected.connect(lambda _key: QTimer.singleShot(0, self._show_selected))
 
     def fit(self):
-        """Make room for the largest stage, so that nothing moves when another one is selected."""
+        """Make room for the largest stage, so that nothing moves when another one is selected. Return the width."""
         hints = [panel.minimumSizeHint() for panel in self._chain.panels.values()]
-        width = max(hint.width() for hint in hints)
-        for widget in self._column:
-            widget.setMinimumWidth(width)
-        # Some rows are shown only with some settings. There is a little more room for them.
-        self._height = max(hint.height() for hint in hints) + 14
-        self.setMinimumSize(width + _SPACING + self._chart.minimumWidth(), 120)
+        self._height = max(hint.height() for hint in hints)
         self.updateGeometry()
-        self._share_width()
-
-    def eventFilter(self, watched, event):
-        if event.type() == QEvent.Resize:
-            self._share_width()
-        return super().eventFilter(watched, event)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._share_width()
-
-    def _share_width(self):
-        """Pinned stages are only as wide as they need to be. The chart is hidden if they leave no room for it."""
-        panels = [panel for panel in self._chain.panels.values() if panel.isVisibleTo(self.widget())]
-        if len(panels) == 1:
-            panels[0].setFixedWidth(max(self._column[0].width(), self._column[0].minimumWidth()))
-            self._chart.show()
-            return
-        needed = 0
-        for panel in panels:
-            panel.setMinimumWidth(0)
-            panel.setMaximumWidth(QWIDGETSIZE_MAX)
-            needed += panel.minimumSizeHint().width() + _SPACING
-        self._chart.setVisible(needed + self._chart.minimumWidth() <= self.width())
+        return max(hint.width() for hint in hints)
 
     def _show_selected(self):
         """With several pinned stages, the selected one may be outside of the visible part."""
         self.ensureWidgetVisible(self._chain.panels[self._chain.selected()], 0, 0)
 
     def sizeHint(self):
-        return QSize(super().sizeHint().width(), self._height)
+        shown = [panel for panel in self._chain.panels.values() if panel.isVisibleTo(self.widget())]
+        needed = sum(panel.minimumSizeHint().height() + _SPACING for panel in shown) - _SPACING
+        return QSize(super().sizeHint().width(), max(self._height, needed))
 
 
-def _row(left, right, *stretches):
-    row = QHBoxLayout()
-    row.setSpacing(_SPACING)
-    row.addWidget(left, stretch=stretches[0])
-    row.addWidget(right, stretch=stretches[1])
-    return row
-
-
-def arrange_chain_tab(tab, chain, chart, headers, plots, link_panel):
+class ChainColumn(QWidget):
     """
-    Put the signal chain at the top, then the controls and the results in one row, and below it the two plots.
+    The left column, from top to bottom: what to set, what the stage does to one bit, and what comes out of the link.
 
-    The upper row has the controls of the selected stage, the chart of what it does, and the panel of the whole link.
-    headers, plots: Of the left and of the right column of the lower part.
-
-    Return the area of the stages. Call its fit() after all controls were added.
+    The chart takes the space that is left. The width is the same for every stage and every size of the window.
     """
-    area = StageArea(chain, chart, (headers[0], plots[0]))
-    plots[1].setMinimumWidth(RESULTS_MIN_WIDTH)
-    for plot in plots:
-        plot.setMinimumHeight(150)
+
+    def __init__(self, chain, chart, link_panel):
+        super().__init__()
+        self.stages, self._link_panel = StageArea(chain), link_panel
+        link_panel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(_SPACING)
+        column.addWidget(self.stages)
+        column.addWidget(chart, stretch=1)
+        column.addWidget(link_panel)
+
+    def fit(self):
+        """Call this after all controls were added."""
+        # Leave room for the scroll bar, which several pinned stages can need.
+        needed = self.stages.fit() + self.style().pixelMetric(QStyle.PM_ScrollBarExtent)
+        self.setFixedWidth(max(CONTROLS_WIDTH, needed, self._link_panel.minimumSizeHint().width()))
+
+
+def arrange_chain_tab(tab, chain, chart, header, plots, link_panel):
+    """
+    Put the signal chain at the top, below it the controls and the results on the left, and the plots on the right.
+
+    header: Above the plots. plots: From top to bottom, the first one is the largest.
+
+    Return the left column. Call its fit() after all controls were added.
+    """
+    left = ChainColumn(chain, chart, link_panel)
+    right = QVBoxLayout()
+    right.setSpacing(_SPACING)
+    right.addWidget(header)
+    for plot, stretch in zip(plots, (3, 2)):
+        plot.setMinimumSize(RESULTS_MIN_WIDTH, 150)
+        right.addWidget(plot, stretch=stretch)
+    columns = QHBoxLayout()
+    columns.setSpacing(_SPACING)
+    columns.addWidget(left)
+    columns.addLayout(right, stretch=1)
     layout = QVBoxLayout(tab)
     layout.setSpacing(_SPACING)
     layout.addWidget(chain)
-    layout.addLayout(_row(area, link_panel, 3, 1))
-    layout.addLayout(_row(*headers, 2, 3))
-    layout.addLayout(_row(*plots, 2, 3), stretch=1)
-    return area
+    layout.addLayout(columns, stretch=1)
+    return left
 
 
 def set_eye_title(plot, title, problem=""):

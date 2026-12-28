@@ -11,8 +11,8 @@ from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, language, save_language, set_language, set_tip, translate,
 )
 from pcie_eq.help_texts import (
-    INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PIN_TIP, PLOT_TEXTS, STAGE_PLOT_TIP, STAGE_TIPS,
-    TABS_TIP, WAVEFORM_TIP,
+    INTRODUCTION, LINK_EYE_TIP, LINK_TIPS, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PIN_TIP, PLOT_TEXTS,
+    STAGE_PLOT_TIP, STAGE_TIPS, TABS_TIP, WAVEFORM_TIP,
 )
 from pcie_eq.gui.screen_fit import resize_within_screen
 
@@ -39,17 +39,25 @@ def _menu_section(menu):
     return f"{menu.title().replace('&', '')} Menu", entries
 
 
-def _sections(window):
-    """Return (title, [(name, English explanation)]) of every group of functions."""
-    channel, pam4_channel, ctle = window.channel_menu, window.pam4_channel_menu, window.ctle_menu
+def _usual_screen(window):
+    """What only the usual arrangement of the NRZ tab has."""
     return [
-        *(_menu_section(action.menu()) for action in window.menuBar().actions()),
-        ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *PLOT_TEXTS]),
         ("Signal Chain", [
             *STAGE_TIPS.items(), ("Pin", PIN_TIP), ("Stage Plot", STAGE_PLOT_TIP),
             ("RX Eye/Wave View", english_tip(window.rx_view_combo)),
             ("Waveform", WAVEFORM_TIP), *_tips(("Detail", window.btn_nrz_detail)),
         ]),
+        ("NRZ: Whole Link", [(window.link_panel.main.name_label.text(), LINK_EYE_TIP), *LINK_TIPS.items()]),
+    ]
+
+
+def _sections(window, screen):
+    """Return (title, [(name, English explanation)]) of every group of functions."""
+    channel, pam4_channel, ctle = window.channel_menu, window.pam4_channel_menu, window.ctle_menu
+    return [
+        *(_menu_section(action.menu()) for action in window.menuBar().actions()),
+        ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *PLOT_TEXTS]),
+        *screen,
         ("NRZ: Reset", _tips(
             ("Reset to TX EQ", window.action_reset_no_eq), ("Reset Channel", window.action_reset_channel),
             ("Reset RX EQ", window.action_reset_rx), ("Reset All", window.action_reset_all),
@@ -80,7 +88,7 @@ def _sections(window):
             ("DFE Tap 1", window.slider_dfe1["slider"]), ("DFE Tap 2", window.slider_dfe2["slider"]),
             ("DFE Tap 3", window.slider_dfe3["slider"]), ("Auto DFE", window.btn_auto_dfe),
         )),
-        ("NRZ: Results", list(NRZ_STATUS_TIPS.items())),
+        ("NRZ: TX EQ Results", [(name, NRZ_STATUS_TIPS[name]) for name in ("Pre / De", "C0")]),
         ("PAM4: Differences from NRZ", _tips(
             ("Gen6 Preset", window.gen6_preset_combo), ("PAM4 Eye Mode", window.pam4_eye_mode_combo),
             ("New PAM4 Wave", window.btn_pam4_new_wave), ("Reset EQ", window.btn_pam4_reset_eq),
@@ -179,9 +187,13 @@ def _choose_language(name):
     save_language()
 
 
-def build_help_menu(window):
-    """Call this after everything else is built, because it collects the explanations."""
-    window.help_window = HelpWindow(window, _sections(window))
+def build_help_menu(window, screen=None):
+    """
+    Call this after everything else is built, because it collects the explanations.
+
+    screen: The sections about the arrangement of the NRZ tab, if it is not the usual one.
+    """
+    window.help_window = HelpWindow(window, _sections(window, screen or _usual_screen(window)))
     menu = window.menuBar().addMenu("&Help")
     menu.setToolTipsVisible(True)
     window.action_feature_guide = menu.addAction(f"&{TITLE}...", window.help_window.show_window, "F1")

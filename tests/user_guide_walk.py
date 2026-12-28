@@ -49,8 +49,9 @@ def _row(table, first):
     raise LookupError(first)
 
 
-def _eye(win):
-    return [win.status_items[name][1].text() for name in ("Eye Height", "Center Spread")]
+def _result(win):
+    """Return the word and the number of the result."""
+    return [win.verdict.word_label.text(), win.verdict.value_label.text()]
 
 
 def _taps(win):
@@ -65,15 +66,15 @@ def _statistical_eye(win):
 
 
 def step_1(win, picture=_no_picture):
-    """A line with 20 dB, without equalization."""
+    """The start: a line with 20 dB, without equalization."""
     picture("0_start", win)
-    win.preset_combo.setCurrentText("Preset 4")
-    win.channel_menu.combo.setCurrentText("Lossy Line")
-    win.channel_menu.loss_row["slider"].setValue(40)
-    win.btn_auto_phase.click()
-    win.signal_chain.select("channel")
-    picture("1_no_eq", win)
-    return [*_eye(win), win.slider_phase["edit"].text()]
+    win.lesson_button.setChecked(False)  # As Free Mode does.
+    win.show_stage("Channel")
+    picture("1_no_eq", win.bit_plot)
+    return [
+        *_result(win), win.verdict.change_label.text().removeprefix("Error rate "), win.verdict.bits_label.text(),
+        win.verdict.needed_label.text(),
+    ]
 
 
 def step_2(win, picture=_no_picture):
@@ -87,37 +88,38 @@ def step_2(win, picture=_no_picture):
     shown += _row(window.table, "Preset 4")[4:6]
     _click(window.table, best)
     window.close()
-    win.signal_chain.select("tx")
+    win.show_stage("TX EQ")
     picture("2_best_preset", win)
-    return [*shown, *_eye(win)]
+    win.show_stage("Channel")
+    return [*shown, *_result(win), win.verdict.bits_label.text()]
 
 
 def step_3(win, picture=_no_picture):
     """The CTLE."""
-    win.ctle_menu.combo.setCurrentText("PCIe Reference")
-    win.ctle_menu.auto_button.click()
-    win.signal_chain.select("ctle")
+    win.ctle_auto.click()
+    assert win.shown_stage == "CTLE"
     picture("3_ctle", win)
     win.action_statistical_eye.trigger()  # It stays open until the end of step 5.
-    return [win.ctle_menu.adc_row["edit"].text(), *_eye(win), *_statistical_eye(win)]
+    return [win.adc_knob.value_label.text(), *_result(win), win.verdict.change_label.text(), *_statistical_eye(win)]
 
 
 def step_4(win, picture=_no_picture):
-    """The DFE, and the CTLE and the phase that fit to it."""
-    win.btn_auto_dfe.click()
-    shown = [_taps(win), *_statistical_eye(win)]
-    win.ctle_menu.auto_button.click()
-    win.signal_chain.select("dfe")
+    """The DFE, and the CTLE that fits to it."""
+    win.dfe_auto.click()
+    assert win.shown_stage == "DFE"
     picture("4_dfe", win)
-    return [*shown, win.ctle_menu.adc_row["edit"].text(), _taps(win), *_statistical_eye(win)]
+    shown = [_taps(win), *_statistical_eye(win)]
+    win.ctle_auto.click()
+    return [*shown, win.adc_knob.value_label.text(), _taps(win), *_statistical_eye(win)]
 
 
 def step_5(win, picture=_no_picture):
     """Noise, jitter and the error rate."""
+    win.more_buttons["noise"].click()
     win.slider_noise["slider"].setValue(5)
     win.slider_jitter["slider"].setValue(10)
-    win.btn_auto_phase.click()
-    shown = [win.slider_noise["edit"].text(), win.slider_jitter["edit"].text(), *_eye(win), *_statistical_eye(win)]
+    win.show_settings_of(None)
+    shown = [win.slider_noise["edit"].text(), win.slider_jitter["edit"].text(), *_result(win), *_statistical_eye(win)]
     picture("5_statistical_eye", win.nrz_statistical)
     win.nrz_statistical.close()
     return shown
@@ -125,7 +127,7 @@ def step_5(win, picture=_no_picture):
 
 def step_6(win, picture=_no_picture):
     """The best preset and CTLE together."""
-    win.action_find_best_eq.trigger()
+    win.find_button.click()
     window = win.nrz_eq_search
     wait(window)
     _click(window.table, 0)
@@ -208,18 +210,21 @@ STEPS = step_1, step_2, step_3, step_4, step_5, step_6, step_7, step_8, step_9
 
 
 def _save_pictures(folder):
-    from main import PCIeTxEqSimulator
+    from main import OverviewSimulator
 
     # The guide uses relative values, whatever the user of this computer has chosen.
     help_language._settings = lambda: QSettings(f"{folder}/preferences.ini", QSettings.IniFormat)
 
+    help_language.set_language(help_language.CHINESE)  # As on the computers of most readers.
     IMAGES.mkdir(parents=True, exist_ok=True)
 
     def picture(name, widget):
         QTest.qWait(500)  # Windows draw their final colors a moment after they open.
+        while win.contour_finder.is_busy():
+            QTest.qWait(50)
         widget.grab().save(str(IMAGES / f"{name}.png"))
 
-    win = PCIeTxEqSimulator()
+    win = OverviewSimulator()
     win.show()
     for step in STEPS:
         start = time.monotonic()

@@ -236,12 +236,12 @@ def test_controls_use_the_full_height_and_the_eye_is_the_largest_plot(qapp, tab,
         qapp.processEvents()
     wave, eye = tab.plots
     if tab.nrz:
-        area = tab.win.stage_area
+        area = tab.win.chain_column.stages
         assert area.height() == area.sizeHint().height() or eye.height() == eye.minimumHeight()
-        assert eye.height() == wave.height() and eye.width() > wave.width()
+        assert eye.width() == wave.width()
     else:
         assert tab.page.findChild(QScrollArea).height() >= tab.page.height() - 40
-        assert eye.height() > 1.3 * wave.height()
+    assert eye.height() > 1.3 * wave.height()
 
 
 @pytest.mark.parametrize("prefix, exact, moved", [

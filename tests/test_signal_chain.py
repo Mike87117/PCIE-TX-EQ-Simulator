@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QApplication
 from main import PCIeTxEqSimulator
 from pcie_eq.gui.choice_buttons import ChoiceButtons
 from pcie_eq.gui.signal_chain import SignalChain
+from pcie_eq.pipeline import run_simulation
 
 STAGES = ["tx", "channel", "noise", "ctle", "dfe"]
 
@@ -154,7 +155,9 @@ def test_the_width_of_the_controls_fits_every_stage(win):
     for stage in STAGES:
         win.signal_chain.select(stage)
         QApplication.processEvents()
-        assert win.stage_area.horizontalScrollBar().maximum() == 0, stage
+        area = win.chain_column.stages
+        assert area.widget().width() <= area.viewport().width(), stage
+        assert win.signal_chain.panels[stage].width() >= win.signal_chain.panels[stage].minimumSizeHint().width(), stage
 
 
 def test_nothing_moves_when_another_stage_is_selected(win):
@@ -170,10 +173,21 @@ def test_nothing_moves_when_another_stage_is_selected(win):
         ))
     assert len(places) == 1
     panel, chart, wave, eye, link = places.pop()
-    # The edges of the two rows are at the same places: controls and waveform, chart and eye, whole link and eye.
-    assert (panel[0], panel[2]) == (wave[0], wave[2]) and chart[0] == eye[0]
-    assert link[0] + link[2] == eye[0] + eye[2]
-    assert (panel[1], panel[3]) == (chart[1], chart[3]) == (link[1], link[3]) and (wave[1], wave[3]) == (eye[1], eye[3])
+    # Two columns with straight edges: controls, chart and link on the left, the plots on the right.
+    assert (panel[0], panel[2]) == (chart[0], chart[2]) == (link[0], link[2]) and (eye[0], eye[2]) == (wave[0], wave[2])
+    assert panel[1] < chart[1] < link[1] and eye[1] < wave[1]
+    assert link[1] + link[3] == wave[1] + wave[3]  # Both columns end at the same height.
+
+
+def test_a_larger_window_gives_its_space_to_the_plots(win):
+    win.resize(1280, 850)
+    QApplication.processEvents()
+    before = win.chain_column.width(), win.eye_plot.width(), win.link_panel.height(), win.stage_chart.height()
+    win.resize(1900, 1100)
+    QApplication.processEvents()
+    after = win.chain_column.width(), win.eye_plot.width(), win.link_panel.height(), win.stage_chart.height()
+    assert after[0] == before[0] and after[2] == before[2]
+    assert after[1] >= before[1] and after[3] > before[3]
 
 
 def test_the_selected_stage_is_visible_next_to_many_pinned_ones(win):
@@ -182,8 +196,8 @@ def test_the_selected_stage_is_visible_next_to_many_pinned_ones(win):
     for stage in ("dfe", "tx"):
         win.signal_chain.select(stage)
         QTest.qWait(50)
-        panel, viewport = win.signal_chain.panels[stage], win.stage_area.viewport()
-        assert 0 <= panel.mapTo(viewport, QPoint()).x() <= max(0, viewport.width() - panel.width()) + 1, stage
+        panel, viewport = win.signal_chain.panels[stage], win.chain_column.stages.viewport()
+        assert 0 <= panel.mapTo(viewport, QPoint()).y() <= max(0, viewport.height() - panel.height()) + 1, stage
 
 
 # ---------- Next to the controls ----------
@@ -228,21 +242,22 @@ def test_a_typed_value_is_kept_when_another_stage_is_selected(win):
 
 
 def test_without_the_waveform_the_eye_is_larger_also_after_the_next_start(win, make_window):
-    width = win.eye_plot.width()
+    height = win.eye_plot.height()
     win.waveform_box.click()
     QApplication.processEvents()
-    assert not win.wave_plot.isVisible() and win.eye_plot.width() > 1.3 * width
+    assert not win.wave_plot.isVisible() and win.eye_plot.height() > 1.3 * height
     other = make_window()
     assert not other.wave_plot.isVisible() and not other.waveform_box.isChecked()
     other.waveform_box.click()
     assert other.wave_plot.isVisible()
 
 
-def test_wrong_bits_are_shown_only_where_bits_are_decided(win):
+def test_wrong_bits_are_always_shown_as_the_receiver_decides_them(win):
     card = win.result_cards.cards["Wrong Bits"]
-    assert card.isHidden()
-    win.rx_view_combo.setCurrentText("DFE (Sample Margin)")
-    assert not card.isHidden() and card.value_label.text() == "0"
+    assert card.isVisible() and card.value_label.text() == "0"
+    win.slider_alpha["slider"].setValue(5)
+    errors = run_simulation(win.nrz_config()).dfe_eye_metrics["error_count"]
+    assert errors > 0 and card.value_label.text() == str(errors)
 
 
 # ---------- Choice buttons ----------

@@ -16,6 +16,7 @@ from pcie_eq.dfe_view import SHOWN_SYMBOLS, axis_end, describe_isi, first_shown_
 from pcie_eq.eq_search import auto_ctle
 from pcie_eq.eye_density import DENSITY_COLORS, accumulate_eye_density, density_levels
 from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
+from pcie_eq.link_result import last_stage
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.pam4_rx import PAM4_LEVELS
@@ -199,12 +200,18 @@ class _Tab:
         self._use_auto_taps(tune(self.config()))
         self.values["view"] = "DFE"
 
+    def _auto_stage(self):
+        """Return the stage after which the eye should become as large as possible."""
+        return self.values["view"]
+
     def _auto_ctle(self):
         if self.values["ctle"] != REFERENCE:
             return
-        stage = "DFE" if self.values["view"] == "DFE" else "CTLE"
+        stage = "DFE" if self._auto_stage() == "DFE" else "CTLE"
         tuned = auto_ctle(self.config(), stage, self.target)
-        self.values["adc"], self.values["view"] = tuned.reference_ctle.adc_db, stage
+        self.values["adc"] = tuned.reference_ctle.adc_db
+        if self.values["view"] == "Channel":
+            self.values["view"] = "CTLE"
         self._use_receiver(tuned, stage)
 
     def _use_receiver(self, tuned, stage):
@@ -539,8 +546,12 @@ class NrzTab(_Tab):
         super()._forget_auto()
         self.values["auto_phase"] = None
 
+    def _auto_stage(self):
+        return last_stage(self.config())
+
     def _auto_phase(self):
-        self._use_receiver(auto_receiver(self.config(), self.values["view"]), self.values["view"])
+        stage = self._auto_stage()
+        self._use_receiver(auto_receiver(self.config(), stage), stage)
 
     def _use_receiver(self, tuned, stage):
         super()._use_receiver(tuned, stage)
@@ -568,12 +579,12 @@ class NrzTab(_Tab):
 
     def _autos(self):
         """Return (action, label if marked, values in use, last values of Auto, function for new ones, advice)."""
-        config, view = self.config(), self.values["view"]
+        config, stage = self.config(), self._auto_stage()
         return [
             (
                 "auto_phase", MARKED_PHASE, (self.values["phase"],), self.values["auto_phase"],
-                lambda: (auto_sampling_phase(config, view) / SPB,),
-                lambda better: phase_advice(config, view == "DFE", round(better[0] * SPB)),
+                lambda: (auto_sampling_phase(config, stage) / SPB,),
+                lambda better: phase_advice(config, stage == "DFE", round(better[0] * SPB)),
             ),
             (
                 "auto_dfe", MARKED_DFE, self.values["taps"], self.values["auto_taps"],

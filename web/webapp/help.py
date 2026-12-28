@@ -78,12 +78,14 @@ _CHINESE = {
 # A line break inside of a sentence only keeps a tooltip of the desktop program narrow. A browser breaks lines itself.
 # The page has no main window and no menu bar. The keys stand for what the desktop program has.
 _PAGE_WORDS = (
+    (" (PAM4 only: NRZ is measured at the end of the link)", ""),  # Both tabs of the page have the view.
     ("RX Eye/Wave View of the main window", "RX View"), ("its RX Eye/Wave View", "RX View"), ("RX Eye/Wave View", "RX View"),
     ("the main window", "the page"), ("in the page", "on the page"), ("In the page", "On the page"), ("View > ", ""),
     ("The selected row", "The bold row"), ("Data rate there", "Data Rate there"),
     ("The unit is kept for the next start.", "The unit stays until the page is closed or reloaded."),
 )
 _PAGE_WORDS_CHINESE = (
+    ("（只有 PAM4；NRZ 固定量整條線路的最後）", ""),
     ("在主視窗的 RX Eye/Wave View", "在 RX View"), ("RX Eye/Wave View", "RX View"), ("在主視窗", "在頁面上"),
     ("主視窗的", "頁面上的"), ("主視窗", "頁面"), ("選取的那一列", "粗體的那一列"), ("View > ", ""), ("Data rate", "Data Rate"),
 )

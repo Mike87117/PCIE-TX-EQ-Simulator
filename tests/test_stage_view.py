@@ -130,13 +130,13 @@ def test_the_plot_uses_the_unit_of_the_tab(win):
 
 
 def test_the_plot_gives_way_to_the_controls(win):
-    """Without enough width for both, the plot is hidden and not a part of the controls."""
-    for stage in ("channel", "noise"):
+    """Without enough height for both, the plot is hidden and not a part of the controls."""
+    for stage in ("channel", "noise", "dfe"):
         win.signal_chain.panels[stage].pin_button.click()
     QApplication.processEvents()
     assert not win.stage_chart.plot.isVisible()
     win.slider_cp1["slider"].setValue(-50)
-    for stage in ("channel", "noise"):
+    for stage in ("channel", "noise", "dfe"):
         win.signal_chain.panels[stage].pin_button.click()
     QApplication.processEvents()
     assert win.stage_chart.plot.isVisible()

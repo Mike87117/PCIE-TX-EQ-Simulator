@@ -105,7 +105,7 @@ class PCIeTxEqSimulator(
             self, "PAM4 Statistical Eye", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
         )
         self.nrz_eq_search = EqSearchWindow(
-            self, "Find Best NRZ Equalization", False, self.nrz_config, self.apply_found_eq,
+            self, "Find Best NRZ Equalization", False, self.nrz_search_config, self.apply_found_eq,
             self.is_found_eq_in_use,
         )
         self.pam4_eq_search = EqSearchWindow(
@@ -163,7 +163,7 @@ class PCIeTxEqSimulator(
         build_edit_menu(self)
         build_view_menu(self)
         self.fill_tool_buttons()
-        build_help_menu(self)
+        build_help_menu(self, self.screen_help())
         self.wheel_guard = WheelGuard(self)
         self.full_refresh()
         self.pam4_full_refresh()
@@ -171,6 +171,9 @@ class PCIeTxEqSimulator(
 
     def init_ui(self):
         build_main_window_ui(self)
+
+    def screen_help(self):
+        """The sections of the Feature Guide about another arrangement of the NRZ tab. None is the usual one."""
 
     def fill_tool_buttons(self):
         """Put the functions of the View menu on the NRZ tab, each where it belongs."""
@@ -195,7 +198,7 @@ class PCIeTxEqSimulator(
             self.action_find_best_eq, self.action_compare_settings, self.action_parameter_sweep, self.action_compare_rates,
         )):
             grid.addWidget(button(action), 1 + index // 2, index % 2)
-        self.stage_area.fit()
+        self.chain_column.fit()
 
     def closeEvent(self, event):
         if not self.confirm_close():
