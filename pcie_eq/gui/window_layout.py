@@ -7,7 +7,7 @@ tab widgets, and layout.
 
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QTabWidget
 from pcie_eq.gui.help_language import set_tip
-from pcie_eq.gui.help_texts import TABS_TIP
+from pcie_eq.help_texts import TABS_TIP
 from pcie_eq.gui.nrz_tab import build_nrz_tab
 
 __all__ = ["build_main_window_ui"]

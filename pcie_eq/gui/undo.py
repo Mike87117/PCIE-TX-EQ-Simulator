@@ -1,17 +1,13 @@
 """Undo and redo for the settings of both tabs."""
 
-import numpy as np
-from PyQt5.QtCore import QElapsedTimer
 from PyQt5.QtWidgets import QAbstractButton, QSlider
 
 from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.value_edit import ValueEdit
+from pcie_eq.help_texts import EDIT_TIPS
+from pcie_eq.undo_steps import Steps, differences
 
 __all__ = ["UndoHistory", "build_edit_menu"]
-
-MAX_STEPS = 100
-# Quick changes of the same setting, for example with the arrow keys, are one step.
-MERGE_MS = 1000
 
 _NRZ = (
     "current_preset", "control_mode", "cm1_current", "cp1_current", "pre_db_current", "de_db_current",
@@ -28,7 +24,6 @@ _PAM4 = (
 _VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
 # Both tabs use these.
 _SHARED = {"tx_swing", "eye_limits"}
-_PLAIN = (str, int, float, np.number)
 _NRZ_KEYS = {*_NRZ, "pattern", "channel", "crosstalk", "ctle"}
 _VIEW_KEYS = {False: {"rx_view_mode"}, True: {"pam4_rx_view_mode", "pam4_eye_mode"}}
 
@@ -53,29 +48,12 @@ def _capture(window):
     return state
 
 
-def _same(first, second):
-    if first is second:
-        return True
-    if isinstance(first, tuple) and isinstance(second, tuple):
-        return len(first) == len(second) and all(map(_same, first, second))
-    # Loaded files and random patterns count as equal only if they are the same object.
-    return isinstance(first, _PLAIN) and isinstance(second, _PLAIN) and first == second
-
-
-def _differences(first, second):
-    return {name for name in first if not _same(first[name], second[name])}
-
-
-class UndoHistory:
+class UndoHistory(Steps):
     """Records a step after each change of a setting. record() is called after every redraw."""
 
     def __init__(self, window):
-        self._window = window
-        self._current = self._saved = None
-        self._undo, self._redo = [], []
-        self._last_names = set()
-        self._timer = QElapsedTimer()
-        self._is_restoring = False
+        super().__init__()
+        self._window, self._saved, self._is_restoring = window, None, False
 
     def start(self):
         """Begin with the current settings. Until then record() does nothing."""
@@ -95,29 +73,13 @@ class UndoHistory:
 
     def has_unsaved_changes(self):
         """What is only shown does not count, as for the steps."""
-        return bool(_differences(self._saved, self._current) - set(_VIEW))
-
-    def begin_step(self):
-        """The next change is a step of its own, even right after another change of the same settings."""
-        self._last_names.clear()
+        return bool(differences(self._saved, self._current) - set(_VIEW))
 
     def record(self):
         if self._current is None or self._is_restoring:
             return
         state = _capture(self._window)
-        names = _differences(self._current, state) - set(_VIEW)
-        if names:
-            same_action = self._last_names and (
-                self._is_slider_down() or (names <= self._last_names and self._timer.elapsed() < MERGE_MS)
-            )
-            if not same_action:
-                self._undo.append(self._current)
-                del self._undo[:-MAX_STEPS]
-                self._last_names.clear()
-            self._last_names |= names
-            self._timer.start()
-            self._redo.clear()
-        self._current = state
+        self.add(state, differences(self._current, state) - set(_VIEW), self._is_slider_down())
         self._update_actions()
 
     def current_state(self):
@@ -144,24 +106,21 @@ class UndoHistory:
         self._restore(merged)
 
     def undo(self):
-        self._go(self._undo, self._redo)
+        self._go(is_redo=False)
 
     def redo(self):
-        self._go(self._redo, self._undo)
+        self._go(is_redo=True)
 
-    def _go(self, source, target):
+    def _go(self, is_redo):
         if self._is_slider_down():
             return
         focused = self._window.focusWidget()
         if isinstance(focused, ValueEdit) and focused.is_being_typed():
             focused.clearFocus()  # Uses the typed value, which then is the step to undo.
-        if not source:
+        before, state = self._current, self.take(is_redo)
+        if state is None:
             return
-        state = source.pop()
-        target.append(self._current)
-        names = _differences(self._current, state) - set(_VIEW)
-        self._current = state
-        self._last_names.clear()
+        names = differences(before, state) - set(_VIEW)
         self._is_restoring = True
         try:
             self._restore(state)
@@ -200,8 +159,8 @@ class UndoHistory:
         return any(slider.isSliderDown() for slider in self._sliders)
 
     def _update_actions(self):
-        self._window.action_undo.setEnabled(bool(self._undo))
-        self._window.action_redo.setEnabled(bool(self._redo))
+        self._window.action_undo.setEnabled(self.can_undo)
+        self._window.action_redo.setEnabled(self.can_redo)
 
 
 def build_edit_menu(window):
@@ -209,8 +168,8 @@ def build_edit_menu(window):
     menu.setToolTipsVisible(True)
     window.action_undo = menu.addAction("&Undo", window.undo_history.undo, "Ctrl+Z")
     window.action_redo = menu.addAction("&Redo", window.undo_history.redo, "Ctrl+Y")
-    set_tip(window.action_undo, "Take back the last change of a setting, in either tab.")
-    set_tip(window.action_redo, "Repeat the change that was taken back last.")
+    set_tip(window.action_undo, EDIT_TIPS["Undo"])
+    set_tip(window.action_redo, EDIT_TIPS["Redo"])
     # Settings can be applied from these windows, so the keys must work there too.
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,

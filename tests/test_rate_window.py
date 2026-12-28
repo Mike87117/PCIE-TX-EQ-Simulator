@@ -19,14 +19,15 @@ from pcie_eq.gui import rate_window
 from pcie_eq.gui.channel_menu import LINE_REFLECTION, LOSSY_LINE, LOWPASS, build_line_reflection_channel
 from pcie_eq.gui.constants import SPB
 
-from pcie_eq.gui.rate_window import MAX_NOISE_RMS
-from pcie_eq.gui.undo import _VIEW, _differences
+from pcie_eq.rate_view import MAX_NOISE_RMS
+from pcie_eq.gui.undo import _VIEW
 from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise
 from pcie_eq.lossy_line import build_lossy_line
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening, statistical_config
 from pcie_eq.reference_ctle import ReferenceCtle
 from pcie_eq.statistical_eye import calculate_statistical_eye
 from pcie_eq.touchstone import check_s21
+from pcie_eq.undo_steps import differences
 
 RATES = ["8 GT/s", "16 GT/s", "32 GT/s", "64 GT/s"]
 
@@ -390,7 +391,7 @@ def test_a_click_uses_the_row_in_its_tab(win, monkeypatch, tab, is_kept):
 
     for _ in range(4):
         win.action_undo.trigger()
-    assert not _differences(before, win.undo_history.current_state()) - set(_VIEW)
+    assert not differences(before, win.undo_history.current_state()) - set(_VIEW)
     _wait(window)
     assert _bold(window) == [False] * 4 and [_column(window, column) for column in range(9)] == texts
 

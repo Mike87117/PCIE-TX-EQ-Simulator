@@ -10,33 +10,21 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.cascade import (
-    CAPACITANCE_LIMITS_FF, DELAY_LIMITS_PS, EXAMPLES, FREQUENCY_LIMITS_GHZ, LOSS_LIMITS_DB, MAX_PARTS, OHM_LIMITS, Part,
-    calculate_cascade, part_loss, use_file,
+    EXAMPLES, FILE_FIELDS, FREQUENCY_LIMITS_GHZ, MAX_NAME, MAX_PARTS, OHM_LIMITS, PART_FIELDS, Part, clean_name,
+    describe_loss, use_file,
 )
+from pcie_eq.control_tips import PART_COLUMN_TIPS, PART_TIPS
 from pcie_eq.gui.channel_menu import CASCADE
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
-from pcie_eq.gui.help_texts import PARTS_SETUP
+from pcie_eq.help_texts import PARTS_SETUP
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.value_edit import ValueEdit
 from pcie_eq.touchstone import load_touchstone
 
 __all__ = ["MAX_NAME", "PartsWindow"]
 
-MAX_NAME = 40
 CHOOSE_EXAMPLE = "Load Example"
-# Heading, field of Part, limits and explanation of the columns with numbers.
-_COLUMNS = (
-    ("Loss (dB)", "loss_db", LOSS_LIMITS_DB,
-     "Loss of the part alone, at the frequency in Loss Given at. Half comes from the conductor, and half from the dielectric."),
-    ("Impedance (Ω)", "impedance_ohm", OHM_LIMITS, "Differential impedance of the part. A change between parts reflects the signal."),
-    ("Delay (ps)", "delay_ps", DELAY_LIMITS_PS, "Time the signal needs through the part, one way. It decides when echoes arrive."),
-    ("C In (fF)", "c_in_ff", CAPACITANCE_LIMITS_FF,
-     "Capacitance from each line to ground at the input of the part, such as a die pad or a via."),
-    ("C Out (fF)", "c_out_ff", CAPACITANCE_LIMITS_FF,
-     "Capacitance from each line to ground at the output of the part, such as a die pad or a via."),
-)
-_NAME, _RESULT = 0, len(_COLUMNS) + 1
-_FILE_FIELDS = ("loss_db", "impedance_ohm", "delay_ps")
+_NAME, _RESULT = 0, len(PART_FIELDS) + 1
 
 
 class PartsWindow(QDialog):
@@ -58,12 +46,8 @@ class PartsWindow(QDialog):
             "The name of the example is shown until you change a part. Edit > Undo brings your parts back."
         )
         self.example_combo.activated.connect(self._on_example)
-        self.frequency_edit = self._number_box(
-            FREQUENCY_LIMITS_GHZ, "Frequency that the losses in the table belong to. The loss at other frequencies follows from it."
-        )
-        self.termination_edit = self._number_box(
-            OHM_LIMITS, "Differential resistance of the transmitter and of the receiver. Another impedance next to them reflects."
-        )
+        self.frequency_edit = self._number_box(FREQUENCY_LIMITS_GHZ, PART_TIPS["loss_frequency_ghz"])
+        self.termination_edit = self._number_box(OHM_LIMITS, PART_TIPS["termination_ohm"])
         top = QHBoxLayout()
         top.addWidget(self.example_combo)
         top.addStretch()
@@ -77,28 +61,20 @@ class PartsWindow(QDialog):
         self.table.verticalHeader().setDefaultSectionSize(26)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(_NAME, QHeaderView.Stretch)
-        tips = ["Any name, from the transmitter at the top to the receiver at the bottom.", *(column[3] for column in _COLUMNS)]
-        for index, (heading, tip) in enumerate(zip(["Part", *(column[0] for column in _COLUMNS)], tips)):
+        headings = ["Part", *(column[0] for column in PART_FIELDS), ""]
+        for index, (heading, tip) in enumerate(zip(headings, PART_COLUMN_TIPS)):
             self.table.setHorizontalHeaderItem(index, QTableWidgetItem(heading))
             set_tip(self.table.horizontalHeaderItem(index), tip)
-        self.table.setHorizontalHeaderItem(_RESULT, QTableWidgetItem())
-        set_tip(
-            self.table.horizontalHeaderItem(_RESULT),
-            "Loss of the part alone at the Nyquist frequency of the selected data rate."
-        )
         self.table.itemChanged.connect(self._on_item_changed)
         self.table.currentCellChanged.connect(lambda *_: self._update_buttons())
 
         buttons = QHBoxLayout()
-        self.add_button = self._button("Add Part", "Add a line behind the selected part.", self._on_add)
-        self.file_button = self._button(
-            "Load S-params...",
-            "Use a .s2p or .s4p file for the selected part, instead of its loss, impedance and delay.", self._on_file
-        )
-        self.line_button = self._button("Remove File", "Use loss, impedance and delay for the selected part again.", self._on_line)
-        self.up_button = self._button("Move Up", "Move the selected part towards the transmitter.", lambda: self._on_move(-1))
-        self.down_button = self._button("Move Down", "Move the selected part towards the receiver.", lambda: self._on_move(1))
-        self.delete_button = self._button("Delete Part", "Delete the selected part.", self._on_delete)
+        self.add_button = self._button("Add Part", PART_TIPS["add"], self._on_add)
+        self.file_button = self._button("Load S-params...", PART_TIPS["file"], self._on_file)
+        self.line_button = self._button("Remove File", PART_TIPS["line"], self._on_line)
+        self.up_button = self._button("Move Up", PART_TIPS["up"], lambda: self._on_move(-1))
+        self.down_button = self._button("Move Down", PART_TIPS["down"], lambda: self._on_move(1))
+        self.delete_button = self._button("Delete Part", PART_TIPS["delete"], self._on_delete)
         for button in (
             self.add_button, self.file_button, self.line_button, self.up_button, self.down_button, self.delete_button,
         ):
@@ -153,17 +129,16 @@ class PartsWindow(QDialog):
     def _fill(self, message=""):
         menu = self._channel_menu()
         cascade, nyquist = menu.cascade, menu.symbol_rate / 2
-        whole = calculate_cascade(cascade)
         # A file that is too short for the data rate can only be here while another channel model is in use.
-        losses = [part_loss(cascade, part, nyquist) for part in cascade.parts]
+        losses, summary = describe_loss(cascade, nyquist)
         row = max(0, self.table.currentRow())
         self.table.blockSignals(True)
         self.table.horizontalHeaderItem(_RESULT).setText(f"At {nyquist / 1e9:g} GHz (dB)")
         self.table.setRowCount(len(cascade.parts))
         for index, (part, loss) in enumerate(zip(cascade.parts, losses)):
             self._set_cell(index, _NAME, part.name, True)
-            for column, (_, field, _, _) in enumerate(_COLUMNS, 1):
-                in_file = part.data is not None and field in _FILE_FIELDS
+            for column, (_, field, _) in enumerate(PART_FIELDS, 1):
+                in_file = part.data is not None and field in FILE_FIELDS
                 self._set_cell(index, column, "file" if in_file else f"{getattr(part, field):g}", not in_file)
             self._set_cell(index, _RESULT, f"{loss:.1f}", False)
             if part.data is not None:
@@ -180,15 +155,7 @@ class PartsWindow(QDialog):
         if not message and menu.model != CASCADE:
             message = "The channel model is not Cascaded Parts now, so these parts are not used."
         self._show_message(message)
-        # Rounded first, so that the shown numbers add up.
-        total, alone = round(whole.loss_db(nyquist), 1), round(sum(losses), 1)
-        largest = max(range(len(losses)), key=losses.__getitem__)
-        self.summary.setText(
-            f"Whole channel at Nyquist ({nyquist / 1e9:g} GHz): {total:.1f} dB = {alone:.1f} dB of the parts "
-            f"{'-' if total < alone else '+'} {abs(total - alone):.1f} dB from reflections and capacitances\n"
-            f"Largest loss: {cascade.parts[largest].name}, {losses[largest]:.1f} dB"
-            + (f" ({losses[largest] / alone:.0%} of the parts)" if alone > 0 else "")
-        )
+        self.summary.setText(summary)
 
     def _set_cell(self, row, column, text, is_editable):
         item = QTableWidgetItem(text)
@@ -249,10 +216,9 @@ class PartsWindow(QDialog):
     def _on_item_changed(self, item):
         parts, row, text = list(self._channel_menu().cascade.parts), item.row(), item.text().strip()
         if item.column() == _NAME:
-            name = "".join(c if c.isprintable() and c != "<" else "_" for c in text[:MAX_NAME])
-            parts[row] = replace(parts[row], name=name or parts[row].name)
+            parts[row] = replace(parts[row], name=clean_name(text) or parts[row].name)
         else:
-            heading, field, (low, high), _ = _COLUMNS[item.column() - 1]
+            heading, field, (low, high) = PART_FIELDS[item.column() - 1]
             try:
                 value = float(text)
             except ValueError:

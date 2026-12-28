@@ -5,12 +5,10 @@ The program passes every explanation in English. It is translated when it is sho
 any time. A text without a translation stays English.
 """
 
-import re
-
 from PyQt5.QtCore import QLocale, QSettings, Qt
 from PyQt5.QtWidgets import QAction, QApplication, QLabel, QTableWidget, QTableWidgetItem
 
-from pcie_eq.gui.help_zh import CHINESE_TEXTS
+from pcie_eq.help_zh import to_chinese
 
 __all__ = [
     "CHINESE", "ENGLISH", "english_tip", "explanation_label", "language", "link_label", "load_language",
@@ -20,11 +18,6 @@ __all__ = [
 ENGLISH, CHINESE = "en", "zh"
 _TIP, _LABEL, _TEXT = "englishTip", "tipLabel", "englishText"
 _TIP_ROLE = Qt.UserRole + 100
-# A {} in a translated text stands for a number or a name.
-_TEMPLATES = [
-    (re.compile("(.+?)".join(map(re.escape, english.split("{}")))), chinese)
-    for english, chinese in CHINESE_TEXTS.items() if "{}" in english
-]
 
 _language = ENGLISH
 
@@ -80,19 +73,7 @@ def translate(text):
     """Return an English explanation in the current language."""
     if _language == ENGLISH or not text:
         return text
-    whole = _translate(text)
-    # Some explanations are put together from separate lines.
-    return "\n".join(_translate(line) or line for line in text.split("\n")) if whole is None else whole
-
-
-def _translate(text):
-    if text in CHINESE_TEXTS:
-        return CHINESE_TEXTS[text]
-    for pattern, chinese in _TEMPLATES:
-        found = pattern.fullmatch(text)
-        if found:
-            return chinese.format(*(CHINESE_TEXTS.get(part, part) for part in found.groups()))
-    return None
+    return to_chinese(text)
 
 
 # ---------- Widgets ----------

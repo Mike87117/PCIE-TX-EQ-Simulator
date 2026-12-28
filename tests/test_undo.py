@@ -246,7 +246,7 @@ def test_opening_a_settings_file_is_one_step(win):
     data = json.loads(json.dumps(collect_settings(win)))
     data["nrz"]["noise_rms"] = data["pam4"]["noise_rms"] = 0.05
     data["pam4"]["channel"]["model"] = LOSSLESS
-    apply_settings(win, check_settings(data, win))
+    apply_settings(win, check_settings(data))
     after = _shown(win)
     win.action_undo.trigger()
     assert _shown(win) == before

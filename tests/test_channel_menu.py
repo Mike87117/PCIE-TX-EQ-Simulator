@@ -14,6 +14,7 @@ from pcie_eq.gui.channel_menu import (
 )
 from pcie_eq.gui.constants import PLOT_BITS, SPB
 from pcie_eq.lossy_line import build_lossy_line, loss_at_ratio
+from pcie_eq.settings_format import channel_settings
 
 VIEW = PLOT_BITS * SPB
 WARMUP = 20 * SPB
@@ -558,7 +559,7 @@ def test_settings_that_change_together_update_the_menu_once(win, monkeypatch):
     changed, synced, sync = [], [], menu._sync
     menu.changed.connect(lambda: changed.append(1))
     monkeypatch.setattr(menu, "_sync", lambda: (synced.append(1), sync()))
-    state, settings = menu.state(), menu.settings()
+    state, settings = menu.state(), channel_settings(menu)
     for change in (
         menu.reset, lambda: menu.restore_state(state), menu.reset, lambda: menu.restore(settings),
         lambda: menu.use_line(win.pam4_channel_menu, "32 GT/s"),

@@ -8,26 +8,24 @@ from PyQt5.QtCore import QPointF, Qt
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
 from pcie_eq.gui.help_language import english_tip, explanation_label, link_label, set_explanation, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import TARGETS, make_target_combo
-from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.gui.statistical_window import make_target_combo
+from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
+from pcie_eq.result_texts import TARGETS
 from pcie_eq.tap_map import MAP_STEP, calculate_tap_map, tap_map_key
+from pcie_eq.tap_map_view import BEST_COLOR, CLOSED_COLOR, CURRENT_COLOR, HEIGHT_COLORS, POINT_TIP, TapMapView
 
 __all__ = ["TapMapWindow"]
 
-# Dark for a small eye, light for a large one. Closed eyes are gray, which is not on this scale.
-_COLORS = pg.ColorMap([0.0, 0.5, 1.0], [(16, 42, 100), (42, 120, 214), (225, 240, 255)])
-_CLOSED = (70, 70, 70)
-_CURRENT, _BEST = (255, 140, 0), (90, 220, 90)
+_COLORS = pg.ColorMap([0.0, 0.5, 1.0], HEIGHT_COLORS)
 _CLICK_PIXELS = 9
 _LEGEND = (
-    f'<span style="color:rgb{_CURRENT}">✚</span> Current &nbsp; '
+    f'<span style="color:rgb{CURRENT_COLOR}">✚</span> Current &nbsp; '
     f'<span style="color:rgb(0,150,0)">□</span> Largest height &nbsp; ○ Preset &nbsp; '
-    f'<span style="color:rgb{_CLOSED}">■</span> Closed eye'
+    f'<span style="color:rgb{CLOSED_COLOR}">■</span> Closed eye'
 )
 
 
@@ -49,7 +47,7 @@ class TapMapWindow(KeyedWindow):
     def __init__(self, main_window, title, is_pam4, inputs, current_taps, apply):
         super().__init__(main_window, title)
         self._is_pam4, self._config, self._current_taps, self._apply = is_pam4, inputs, current_taps, apply
-        self._labels = []
+        self._labels, self._view = [], None
 
     def _build(self):
         self.target_combo = make_target_combo(self._is_pam4)
@@ -73,10 +71,10 @@ class TapMapWindow(KeyedWindow):
         self.plot.invertX(True)
         self.plot.invertY(True)
         self.image, self.closed_image = pg.ImageItem(), pg.ImageItem()
-        self.closed_image.setLookupTable(np.array([_CLOSED, _CLOSED], dtype=np.uint8))
+        self.closed_image.setLookupTable(np.array([CLOSED_COLOR, CLOSED_COLOR], dtype=np.uint8))
         self.presets = pg.ScatterPlotItem(size=9, pen=pg.mkPen("w", width=2), brush=pg.mkBrush(0, 0, 0, 160))
-        self.best_mark = pg.ScatterPlotItem(size=22, symbol="s", pen=pg.mkPen(_BEST, width=3), brush=None)
-        self.current_mark = pg.ScatterPlotItem(size=16, symbol="+", pen=pg.mkPen("k"), brush=pg.mkBrush(_CURRENT))
+        self.best_mark = pg.ScatterPlotItem(size=22, symbol="s", pen=pg.mkPen(BEST_COLOR, width=3), brush=None)
+        self.current_mark = pg.ScatterPlotItem(size=16, symbol="+", pen=pg.mkPen("k"), brush=pg.mkBrush(CURRENT_COLOR))
         self._items = (self.image, self.closed_image, self.presets, self.best_mark, self.current_mark)
         for item in self._items:
             item.hide()
@@ -110,9 +108,6 @@ class TapMapWindow(KeyedWindow):
 
     # ---------- Drawing ----------
 
-    def _height(self, measured):
-        return measured.openings[TARGETS[self.target_combo.currentText()]].height
-
     def _draw(self):
         self._units = units = self.parent().units.for_tab(self._is_pam4)
         for item in self._items:
@@ -124,77 +119,34 @@ class TapMapWindow(KeyedWindow):
         if self.result is None:
             self.summary.setText("")
             return
-        cells = [measured for measured in self.result if measured.preset is None]
-        presets = [measured for measured in self.result if measured.preset is not None]
-        heights = np.full([round(-min(getattr(cell, tap) for cell in cells) / MAP_STEP) + 1 for tap in ("cm1", "cp1")], np.nan)
-        for cell in cells:
-            heights[self._index(cell.cm1, cell.cp1)] = self._height(cell)
-        heights = heights * units.voltage_scale
-        largest = max(np.nanmax(heights), 1e-3 * units.voltage_scale)
+        self._view = view = TapMapView(self.result, TARGETS[self.target_combo.currentText()], units)
+        heights = view.heights()
         self.color_bar.getAxis("left").setLabel(f"Height{units.voltage_unit}")
         self.image.setImage(np.where(heights > 0.0, heights, np.nan), autoLevels=False)
-        self.color_bar.setLevels((0.0, largest))
+        self.color_bar.setLevels((0.0, view.largest(heights)))
         self.closed_image.setImage(np.where(heights == 0.0, 0.5, np.nan), autoLevels=False, levels=(0.0, 1.0))
         for image in (self.image, self.closed_image):
             # Backwards, because the taps are negative.
             image.setRect(MAP_STEP / 2, MAP_STEP / 2, *(-MAP_STEP * size for size in heights.shape))
         self._show_range(*heights.shape)
 
-        self.presets.setData([preset.cm1 for preset in presets], [preset.cp1 for preset in presets])
-        for preset in presets:
-            label = pg.TextItem(self._preset_name(preset), color="w", anchor=(-0.2, 0.5), fill=(0, 0, 0, 150))
+        self.presets.setData([preset.cm1 for preset in view.presets], [preset.cp1 for preset in view.presets])
+        for preset in view.presets:
+            label = pg.TextItem(view.preset_name(preset), color="w", anchor=(-0.2, 0.5), fill=(0, 0, 0, 150))
             label.setPos(preset.cm1, preset.cp1)
             self.plot.addItem(label)
             self._labels.append(label)
-        best = max(cells, key=self._height)
-        self.best_mark.setData([best.cm1], [best.cp1])
-        self.best_mark.setVisible(self._height(best) > 0.0)
+        self.best_mark.setData([view.best.cm1], [view.best.cp1])
+        self.best_mark.setVisible(view.height(view.best) > 0.0)
         current = self._current_taps()
         self.current_mark.setData([current[0]], [current[1]])
-        self.summary.setText(self._describe(cells, presets, best, current))
+        self.summary.setText("\n".join(
+            view.describe(self.inputs.config, self.inputs.stage, self.target_combo.currentText(), current)
+        ))
 
     def _show_range(self, columns, rows):
         self.plot.setXRange(MAP_STEP / 2, MAP_STEP * (0.5 - columns), padding=0.01)
         self.plot.setYRange(MAP_STEP / 2, MAP_STEP * (0.5 - rows), padding=0.01)
-
-    @staticmethod
-    def _index(cm1, cp1):
-        return round(-cm1 / MAP_STEP), round(-cp1 / MAP_STEP)
-
-    def _describe(self, cells, presets, best, current):
-        lines = [f"Measured after: {self.inputs.stage}, at an error rate of {self.target_combo.currentText()}"]
-        largest = self._height(best)
-        if largest > 0.0:
-            near = sum(self._height(cell) >= 0.9 * largest for cell in cells)
-            lines.append(
-                f"Largest height: {self._units.voltage(largest)} at {_format_taps(best.cm1, best.cp1)}. "
-                f"{near} of {len(cells)} cells reach at least 90% of it."
-            )
-            if self._units.limit_mv > 0.0 and self._units.is_checked(TARGETS[self.target_combo.currentText()]):
-                enough = sum(self._height(cell) >= self._units.limit_level for cell in cells)
-                lines.append(
-                    f"{enough} of {len(cells)} cells reach the limit of {self._units.voltage(self._units.limit_level)} at "
-                    f"{self._units.rate}. The width is not checked here."
-                )
-        else:
-            lines.append("The eye is closed everywhere on the map.")
-        if presets:
-            preset = max(presets, key=self._height)
-            if self._height(preset) > 0.0:
-                lines.append(f"Best preset: {self._preset_name(preset)}, {self._units.voltage(self._height(preset))}")
-            else:
-                lines.append("The eye is closed with every shown preset.")
-        nearest = next((cell for cell in cells if self._index(cell.cm1, cell.cp1) == self._index(*current)), None)
-        height = "" if nearest is None else f", {self._units.voltage(self._height(nearest))} in this cell"
-        lines.append(f"Current taps: {_format_taps(*current)}{height}")
-        if isinstance(self.inputs.config, Pam4SimulationConfig):
-            lines.append(no_negative_zero(
-                f"C-2 stays at {self.inputs.config.cm2:.3f}. Presets with another C-2 are not shown."
-            ))
-        return "\n".join(lines)
-
-    def _preset_name(self, measured):
-        return measured.preset if self._is_pam4 else f"P{measured.preset}"
 
     # ---------- Mouse ----------
 
@@ -208,24 +160,17 @@ class TapMapWindow(KeyedWindow):
             offset = view.mapViewToScene(QPointF(preset.cm1, preset.cp1)) - position
             return np.hypot(offset.x(), offset.y())
 
-        preset = min((item for item in self.result if item.preset is not None), key=distance, default=None)
+        preset = min(self._view.presets, key=distance, default=None)
         if preset is not None and distance(preset) <= _CLICK_PIXELS:
             return preset
         point = view.mapSceneToView(position)
-        index = self._index(point.x(), point.y())
-        return next((
-            cell for cell in self.result if cell.preset is None and self._index(cell.cm1, cell.cp1) == index
-        ), None)
+        return self._view.cell_at(point.x(), point.y())
 
     def _point_at(self, measured):
         if measured is None:
-            set_explanation(self.pointed, "Move the mouse over the map to read a value.")
+            set_explanation(self.pointed, POINT_TIP)
             return
-        name = "" if measured.preset is None else f"{self._preset_name(measured)}: "
-        set_explanation(
-            self.pointed,
-            f"{name}{_format_taps(measured.cm1, measured.cp1)}, height {self._units.voltage(self._height(measured))}"
-        )
+        set_explanation(self.pointed, self._view.point_text(measured))
 
     def _on_mouse_moved(self, position):
         self._point_at(self._measured_at(position))
@@ -237,7 +182,3 @@ class TapMapWindow(KeyedWindow):
             return
         self._apply(measured)
         self._point_at(measured)
-
-
-def _format_taps(cm1, cp1):
-    return no_negative_zero(f"C-1 {cm1:.3f}, C+1 {cp1:.3f}")

@@ -9,12 +9,13 @@ from PyQt5.QtWidgets import (
 
 from pcie_eq.eq_search import search_equalization, search_key
 from pcie_eq.gui.background_job import BackgroundJob
-from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
-from pcie_eq.gui.preset_table import dfe_taps_text, format_numbers, make_item, mark_limits
+from pcie_eq.gui.preset_table import make_item, mark_limits
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
+from pcie_eq.gui.statistical_window import POLL_MS, make_target_combo
+from pcie_eq.help_texts import WINDOW_SETUP
+from pcie_eq.preset_view import describe_search, search_headers, search_texts
+from pcie_eq.result_texts import TARGETS, format_numbers
 
 __all__ = ["EqSearchWindow"]
 
@@ -142,32 +143,18 @@ class EqSearchWindow(QDialog):
 
     def _draw(self):
         self._units = units = self._units_now()
-        headers = [
-            "Preset", "TX Taps (C-2 / C-1 / C+1)" if self._is_pam4 else "Pre / De (dB)", "CTLE",
-            f"Height{units.voltage_unit}", f"Width{units.time_unit}", f"Simulated Eye{units.voltage_unit}", "Errors", "Phase (UI)",
-            "DFE Taps",
-        ]
+        headers = search_headers(self._is_pam4, units)
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         self.table.setRowCount(len(self.found))
         for row, setting in enumerate(self.found):
-            result, opening = setting.result, setting.opening
-            is_open = opening.height > 0.0
-            texts = [
-                self._preset(result), format_numbers(result.tx, 3 if self._is_pam4 else 2), self._ctle(result),
-                *units.opening_cells(opening),
-                units.voltage_cell(result.eye), f"{result.errors} of {result.measured}", format_numbers([result.phase / SPB], 3),
-                dfe_taps_text(result.dfe_taps),
-            ]
-            for column, text in enumerate(texts):
+            is_open = setting.opening.height > 0.0
+            for column, text in enumerate(search_texts(setting, units)):
                 item = make_item(text, is_best=row == 0 and is_open)
                 if column in (3, 4):
-                    set_tip(item, "\n".join(filter(None, (
-                        f"Error rate at the sampling phase: {format_rate(opening.error_rate)}",
-                        mark_limits(item, opening, self._target(), units),
-                    ))))
+                    mark_limits(item, setting.opening, self._target(), units)
                 elif column == 8:
-                    item.setToolTip(format_numbers(result.dfe_taps, 3))
+                    item.setToolTip(format_numbers(setting.result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
@@ -187,25 +174,9 @@ class EqSearchWindow(QDialog):
         elif not is_valid:
             lines.append("The settings have changed. Press Search Again.")
         else:
-            result, opening = self.found[0].result, self.found[0].opening
-            name = f"{self._preset(result)} with {self._ctle(result)}"
-            target = self.target_combo.currentText()
-            if opening.height > 0.0:
-                lines.append(
-                    f"Best at {target}: {name}, height {self._units.voltage(opening.height)}, "
-                    f"width {self._units.time(opening.width_ui)}"
-                )
-            else:
-                lines.append(f"Nothing reaches {target}. Lowest error rate: {name}, {format_rate(opening.error_rate)}")
+            lines.append(describe_search(self.found[0], self.target_combo.currentText(), self._units))
         self.table.setEnabled(is_valid)
         self.summary.setText("\n".join(lines))
-
-    def _preset(self, result):
-        return result.preset if self._is_pam4 else f"Preset {result.preset}"
-
-    def _ctle(self, result):
-        reference = result.config.reference_ctle
-        return f"Boost {result.config.ctle_gain:.1f}" if reference is None else f"Adc {reference.adc_db} dB"
 
     def _select_current(self):
         rows = [row for row, setting in enumerate(self.found) if self._is_current(setting.result)]

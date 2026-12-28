@@ -10,32 +10,21 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import TARGETS, TIME_LABEL, make_target_combo, prepare_plot
-from pcie_eq.jitter_breakdown import (
-    ALL_TYPES, BREAKDOWN, DETERMINISTIC, DUTY_CYCLE, NO_JITTER, RANDOM, breakdown_key, calculate_jitter_breakdown,
-    total_jitter,
+from pcie_eq.gui.statistical_window import line_pen, make_target_combo, prepare_plot
+from pcie_eq.help_texts import WINDOW_SETUP
+from pcie_eq.jitter_breakdown import ALL_TYPES, BREAKDOWN, breakdown_key, calculate_jitter_breakdown
+from pcie_eq.jitter_view import (
+    JITTER_HEADERS, JITTER_ROWS, NO_JITTER_TEXT, describe_jitter, drawn_eye, jitter_texts,
 )
 from pcie_eq.metrics import has_jitter
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
-from pcie_eq.preset_compare import smallest_opening
+from pcie_eq.result_texts import TARGETS, TIME_LABEL
 from pcie_eq.statistical_eye import FLOOR
 
 __all__ = ["JitterWindow"]
-
-# Name, color, line and tooltip.
-_ROWS = {
-    NO_JITTER: ("No jitter", (170, 170, 170), Qt.DashLine, "The eye with all other settings, but without any jitter."),
-    RANDOM: ("RJ only", (80, 170, 255), Qt.SolidLine, "Only the random jitter, which is Jitter in the main window."),
-    DETERMINISTIC: ("DJ only", (255, 165, 0), Qt.SolidLine, "Only the deterministic jitter."),
-    DUTY_CYCLE: ("DCD only", (90, 200, 90), Qt.SolidLine, "Only the duty cycle distortion."),
-    ALL_TYPES: ("All together", (255, 110, 110), Qt.SolidLine, "The eye with all of your settings."),
-}
-_HEADERS = ("Jitter", "Setting", "Eye Width", "Width Lost")
-_NO_JITTER_TEXT = "All jitter is 0. Set Jitter, DJ or DCD in the main window."
 
 
 @dataclass(frozen=True)
@@ -64,8 +53,8 @@ class JitterWindow(KeyedWindow):
         self.message.setStyleSheet("font-weight: bold")
         self.message.hide()
 
-        self.table = QTableWidget(len(BREAKDOWN), len(_HEADERS))
-        self.table.setHorizontalHeaderLabels(_HEADERS)
+        self.table = QTableWidget(len(BREAKDOWN), len(JITTER_HEADERS))
+        self.table.setHorizontalHeaderLabels(JITTER_HEADERS)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
@@ -75,10 +64,10 @@ class JitterWindow(KeyedWindow):
         self.plot = Plot(title="Smallest Eye: Bathtub Curves" if self._is_pam4 else "Bathtub Curves")
         self.plot.setLabel("left", "Error Rate (power of 10)")
         # One row above the curves.
-        self.plot.addLegend(colCount=len(_ROWS)).anchor(itemPos=(0.5, 0), parentPos=(0.5, 0), offset=(0, 2))
+        self.plot.addLegend(colCount=len(JITTER_ROWS)).anchor(itemPos=(0.5, 0), parentPos=(0.5, 0), offset=(0, 2))
         self.lines = {
-            kind: self.plot.plot(pen=pg.mkPen(color, width=2, style=style), name=name)
-            for kind, (name, color, style, _) in _ROWS.items()
+            kind: self.plot.plot(pen=line_pen(color, is_dashed), name=name)
+            for kind, (name, color, is_dashed, _) in JITTER_ROWS.items()
         }
         self.target_line = pg.InfiniteLine(
             angle=0, pen=pg.mkPen((200, 200, 200), style=Qt.DashLine),
@@ -113,7 +102,7 @@ class JitterWindow(KeyedWindow):
     # ---------- Drawing ----------
 
     def _fill_table(self, rows):
-        for row, (kind, (name, *_, tip)) in enumerate(_ROWS.items()):
+        for row, (kind, (name, *_, tip)) in enumerate(JITTER_ROWS.items()):
             for column, text in enumerate([name, *rows[kind]]):
                 item = QTableWidgetItem(text)
                 set_tip(item, tip)
@@ -127,7 +116,7 @@ class JitterWindow(KeyedWindow):
         for item in (*self.lines.values(), self.target_line):
             item.setVisible(eyes is not None)
         is_without = eyes is not None and not has_jitter(self.inputs.config)
-        set_explanation(self.message, _NO_JITTER_TEXT if is_without else "")
+        set_explanation(self.message, NO_JITTER_TEXT if is_without else "")
         self.message.setVisible(is_without)
         if eyes is None:
             self._fill_table({kind: [""] * 3 for kind in BREAKDOWN})
@@ -135,24 +124,8 @@ class JitterWindow(KeyedWindow):
             return
 
         config = self.inputs.config
-        openings = {kind: smallest_opening(eye, target) for kind, eye in eyes.items()}
-        widest = openings[NO_JITTER]
-        settings = {
-            NO_JITTER: "", ALL_TYPES: "", RANDOM: f"{units.time(config.jitter_rms)} RMS",
-            DETERMINISTIC: f"{units.time(config.jitter_dj)} p-p", DUTY_CYCLE: f"{units.time(config.jitter_dcd)} p-p",
-        }
-        rows = {}
-        for kind, opening in openings.items():
-            lost = ""
-            if kind != NO_JITTER and widest.height > 0.0 and opening.height > 0.0:
-                lost = units.time(max(widest.width_ui - opening.width_ui, 0.0))
-            rows[kind] = [settings[kind], units.time(opening.width_ui) if opening.height > 0.0 else "closed", lost]
-        self._fill_table(rows)
-
-        # The same eye for all lines: for PAM4, the one that is the smallest with all types.
-        everything = eyes[ALL_TYPES]
-        found = [everything.opening(index, target) for index in range(len(everything.errors))]
-        index = min(range(len(found)), key=lambda eye: (found[eye].width_ui, -found[eye].error_rate))
+        self._fill_table(jitter_texts(config, eyes, target, units))
+        everything, index = eyes[ALL_TYPES], drawn_eye(eyes, target)
         for kind, line in self.lines.items():
             line.setData(eyes[kind].offset_ui, np.log10(eyes[kind].bathtub(index)))
         self.target_line.setValue(np.log10(target))
@@ -160,21 +133,4 @@ class JitterWindow(KeyedWindow):
         self.plot.setLabel("bottom", TIME_LABEL + units.time_unit)
         self.plot.setXRange(everything.offset_ui[0], everything.offset_ui[-1], padding=0)
         self.plot.setYRange(np.log10(FLOOR), 1.5, padding=0.02)  # With room for the legend.
-        self.summary.setText("\n".join(self._describe(config, openings, name, units)))
-
-    def _describe(self, config, openings, name, units):
-        lines = [f"Measured after: {self.inputs.stage}, at an error rate of {name}"]
-        if not has_jitter(config):
-            return lines
-        total, factor = total_jitter(config, TARGETS[name])
-        lines.append(f"Total jitter of the transmitter: TJ = DJ + DCD + {factor:.2f} x RJ = {units.time(total)}")
-        before, after = openings[NO_JITTER], openings[ALL_TYPES]
-        if before.height <= 0.0:
-            lines.append("The eye is closed even without jitter.")
-        elif after.height <= 0.0:
-            lines.append("All types together close the eye.")
-        else:
-            lost = before.width_ui - after.width_ui
-            compared = "more" if lost > total else "less"
-            lines.append(f"The eye loses {units.time(lost)}, which is {units.time(abs(lost - total))} {compared} than TJ.")
-        return lines
+        self.summary.setText("\n".join(describe_jitter(config, eyes, self.inputs.stage, target, name, units)))

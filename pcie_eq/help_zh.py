@@ -4,7 +4,9 @@ The explanations in Traditional Chinese, by their English text. Technical terms 
 A {} stands for a number or a name. If an explanation is put together from several lines, each line can have its own entry.
 """
 
-__all__ = ["CHINESE_TEXTS"]
+import re
+
+__all__ = ["CHINESE_TEXTS", "to_chinese"]
 
 CHINESE_TEXTS = {
     "Height and width are measured where decisions are wrong at most this often.\n"
@@ -1141,3 +1143,26 @@ CHINESE_TEXTS = {
         "把滑鼠停在按鈕上可以看到原因。"
     ),
 }
+
+# A {} in a translated text stands for a number or a name.
+_TEMPLATES = [
+    (re.compile("(.+?)".join(map(re.escape, english.split("{}")))), chinese)
+    for english, chinese in CHINESE_TEXTS.items() if "{}" in english
+]
+
+
+def to_chinese(text):
+    """Return an English explanation in Chinese. A text or a line without a translation stays English."""
+    whole = _translate(text)
+    # Some explanations are put together from separate lines.
+    return "\n".join(_translate(line) or line for line in text.split("\n")) if whole is None else whole
+
+
+def _translate(text):
+    if text in CHINESE_TEXTS:
+        return CHINESE_TEXTS[text]
+    for pattern, chinese in _TEMPLATES:
+        found = pattern.fullmatch(text)
+        if found:
+            return chinese.format(*(CHINESE_TEXTS.get(part, part) for part in found.groups()))
+    return None

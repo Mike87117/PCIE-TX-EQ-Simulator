@@ -12,7 +12,7 @@ from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_receiver
 from pcie_eq.cursors import ideal_pam4_dfe_taps
 from pcie_eq.eq_search import search_key
 from pcie_eq.gui.channel_menu import REFLECTION, build_reflection_channel
-from pcie_eq.gui.preset_table import dfe_taps_text
+from pcie_eq.result_texts import dfe_taps_text
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pcie6_dfe import PCIE6_TAPS, limit_pcie6_taps, pcie6_tap_ratios
 from pcie_eq.pipeline import run_simulation

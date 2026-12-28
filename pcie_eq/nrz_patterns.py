@@ -5,7 +5,6 @@ Maps menu names to PatternConfig requests. "Random" is not listed here because
 its bits come from the window's own RNG.
 """
 
-from pcie_eq.gui.constants import BIT_COUNT
 from pcie_eq.pattern_config import PatternConfig, generate_pattern
 
 __all__ = ["MENU_PATTERNS", "NRZ_PATTERNS", "RANDOM_PATTERN", "generate_nrz_pattern_bits"]
@@ -25,11 +24,11 @@ NRZ_PATTERNS = {
     "Single Transition": {"pattern_type": "nrz_single_transition", "transition_index": _EVENT_INDEX},
 }
 
-# The eye of a longer PRBS looks like the one of random bits, because BIT_COUNT bits are only a small part of it.
+# The eye of a longer PRBS looks like the one of random bits, because 512 bits are only a small part of it.
 _ONLY_IN_FILES = ("PRBS9", "PRBS15", "PRBS23", "PRBS31")
 MENU_PATTERNS = (RANDOM_PATTERN, *(name for name in NRZ_PATTERNS if name not in _ONLY_IN_FILES))
 
 
-def generate_nrz_pattern_bits(name):
-    """Return BIT_COUNT bits for a deterministic menu pattern."""
-    return generate_pattern(PatternConfig(count=BIT_COUNT, **NRZ_PATTERNS[name])).values
+def generate_nrz_pattern_bits(name, count=512):
+    """Return the bits of a deterministic menu pattern."""
+    return generate_pattern(PatternConfig(count=count, **NRZ_PATTERNS[name])).values

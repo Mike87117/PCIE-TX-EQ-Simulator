@@ -2,7 +2,21 @@
 
 import numpy as np
 
-__all__ = ["accumulate_eye_density"]
+__all__ = ["DENSITY_COLORS", "accumulate_eye_density", "density_levels"]
+
+# One hue from dark to light. Zero is transparent, and the first step is already visible on black.
+DENSITY_COLORS = ((20, 55, 130), (45, 135, 245), (240, 248, 255))
+# Brightness follows the logarithm of the count, so that rare traces stay visible.
+_LOG_RANGE = 20.0
+
+
+def density_levels(density):
+    """Map counts to 0..255. Any trace at all gives at least 1, the first visible color."""
+    peak = density.max()
+    if peak <= 0.0:
+        return np.zeros(density.shape, dtype=np.uint8)
+    level = np.log1p(_LOG_RANGE * density / peak) / np.log1p(_LOG_RANGE)
+    return np.rint(np.where(density > 0.0, np.maximum(level * 255, 1.0), 0.0)).astype(np.uint8)
 
 
 def accumulate_eye_density(wave, starts, length, y_limit, rows=200, columns_per_sample=4):

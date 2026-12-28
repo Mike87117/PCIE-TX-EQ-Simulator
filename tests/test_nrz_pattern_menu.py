@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
 from pcie_eq.gui.constants import BIT_COUNT
-from pcie_eq.gui.nrz_patterns import MENU_PATTERNS, NRZ_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
+from pcie_eq.nrz_patterns import MENU_PATTERNS, NRZ_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.settings_file import apply_settings, check_settings, collect_settings
 from pcie_eq.patterns import generate_prbs_bits
 
@@ -122,7 +122,7 @@ def test_a_settings_file_can_still_use_a_longer_prbs(win, order):
 
     settings = collect_settings(win)
     settings["nrz"]["pattern"] = name
-    apply_settings(win, check_settings(settings, win))
+    apply_settings(win, check_settings(settings))
     assert win.pattern_combo.currentText() == name and items() == [*MENU_PATTERNS, name]
     assert np.array_equal(win.bits, generate_prbs_bits(order, BIT_COUNT))
     assert collect_settings(win)["nrz"]["pattern"] == name

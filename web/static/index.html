@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe TX/RX EQ Teaching Simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loading" role="status">
+  <p>PCIe TX/RX EQ Teaching Simulator</p>
+  <p id="progress" data-text="starting"></p>
+  <small data-text="first"></small>
+</div>
+<main id="page" inert>
+  <section id="controls">
+    <header>
+      <h1>PCIe TX/RX EQ <span data-text="trial"></span></h1>
+    </header>
+    <div id="toolbar">
+      <span class="menu">
+        <button id="open-file" aria-haspopup="menu" aria-expanded="false" aria-controls="file-list">File</button>
+        <span id="file-list" role="menu" aria-label="File" hidden></span>
+      </span>
+      <span class="menu">
+        <button id="open-view" aria-haspopup="menu" aria-expanded="false" aria-controls="view-list">View</button>
+        <span id="view-list" role="menu" aria-label="View" hidden></span>
+      </span>
+      <button id="undo" aria-keyshortcuts="Control+Z" disabled>Undo</button>
+      <button id="redo" aria-keyshortcuts="Control+Y" disabled>Redo</button>
+      <button id="open-guide">Feature Guide</button>
+      <input id="settings-file" type="file" accept=".json" aria-label="Open Settings" hidden>
+    </div>
+    <div id="tabs" role="tablist"></div>
+  </section>
+  <section id="plots">
+    <canvas id="wave" role="img" aria-label="Waveform"></canvas>
+    <section id="parts" aria-label="Cascaded Parts" hidden>
+      <p id="parts-setup"></p>
+      <div class="bar">
+        <select id="example" aria-label="Load Example"></select>
+        <span id="part-values"></span>
+        <button id="add-part">Add Part</button>
+        <button id="close-parts">Close</button>
+      </div>
+      <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+      <p id="parts-summary"></p>
+    </section>
+    <canvas id="eye" role="img" aria-label="Eye diagram"></canvas>
+    <section id="window" aria-labelledby="window-title" hidden>
+      <header>
+        <h2 id="window-title"></h2>
+        <span id="window-status" role="status"></span>
+        <button id="close-window" data-text="close"></button>
+      </header>
+      <progress id="window-progress" aria-labelledby="window-status" hidden></progress>
+      <p id="window-setup"></p>
+      <div id="window-controls"></div>
+      <p id="window-message" class="important"></p>
+      <div id="window-plots"></div>
+      <div class="scroll"><table id="window-table"></table></div>
+      <p id="window-summary"></p>
+    </section>
+    <dl id="results"></dl>
+    <footer><span id="message" role="alert"></span><span id="time"></span><span id="load-time"></span></footer>
+  </section>
+</main>
+<dialog id="guide" aria-label="Feature Guide">
+  <header>
+    <h1>Feature Guide</h1>
+    <span id="languages" role="radiogroup" aria-label="Language"></span>
+    <button id="close-guide" data-text="close"></button>
+  </header>
+  <nav id="guide-list"></nav>
+  <article id="guide-text" tabindex="0"></article>
+</dialog>
+<dialog id="report" aria-label="Export Report">
+  <h2>Export Report</h2>
+  <p id="report-status" role="status"></p>
+  <progress id="report-progress" aria-labelledby="report-status"></progress>
+  <button id="cancel-report" data-text="cancel"></button>
+</dialog>
+<div id="tip" role="tooltip" hidden></div>
+<div id="pointed" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -10,8 +10,8 @@ import pytest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui.channel_menu import CUSTOM, LINE_REFLECTION, LOSSLESS, LOSSY_LINE, NRZ_RATES, REFLECTION, TOUCHSTONE
-from pcie_eq.gui.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
+from pcie_eq.gui.channel_menu import LINE_REFLECTION, LOSSLESS, LOSSY_LINE, NRZ_RATES, REFLECTION, TOUCHSTONE
+from pcie_eq.nrz_patterns import NRZ_PATTERNS, RANDOM_PATTERN
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.impulse_csv import MAX_SAMPLES
 from pcie_eq.tx_eq import NRZ_LOWEST_CM1
