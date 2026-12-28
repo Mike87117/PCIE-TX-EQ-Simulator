@@ -51,7 +51,7 @@ def _row(table, first):
 
 def _result(win):
     """Return the word and the number of the result."""
-    return [win.verdict.word_label.text(), win.verdict.value_label.text()]
+    return [win.nrz_page.verdict.word_label.text(), win.nrz_page.verdict.value_label.text()]
 
 
 def _taps(win):
@@ -68,12 +68,12 @@ def _statistical_eye(win):
 def step_1(win, picture=_no_picture):
     """The start: a line with 20 dB, without equalization."""
     picture("0_start", win)
-    win.lesson_button.setChecked(False)  # As Free Mode does.
-    win.show_stage("Channel")
-    picture("1_no_eq", win.bit_plot)
+    win.nrz_page.lesson_button.setChecked(False)  # As Free Mode does.
+    win.nrz_page.show_stage("Channel")
+    picture("1_no_eq", win.nrz_page.bit_plot)
     return [
-        *_result(win), win.verdict.change_label.text().removeprefix("Error rate "), win.verdict.bits_label.text(),
-        win.verdict.needed_label.text(),
+        *_result(win), win.nrz_page.verdict.change_label.text().removeprefix("Error rate "), win.nrz_page.verdict.bits_label.text(),
+        win.nrz_page.verdict.needed_label.text(),
     ]
 
 
@@ -88,37 +88,37 @@ def step_2(win, picture=_no_picture):
     shown += _row(window.table, "Preset 4")[4:6]
     _click(window.table, best)
     window.close()
-    win.show_stage("TX EQ")
+    win.nrz_page.show_stage("TX EQ")
     picture("2_best_preset", win)
-    win.show_stage("Channel")
-    return [*shown, *_result(win), win.verdict.bits_label.text()]
+    win.nrz_page.show_stage("Channel")
+    return [*shown, *_result(win), win.nrz_page.verdict.bits_label.text()]
 
 
 def step_3(win, picture=_no_picture):
     """The CTLE."""
-    win.ctle_auto.click()
-    assert win.shown_stage == "CTLE"
+    win.nrz_page.ctle_auto.click()
+    assert win.nrz_page.shown_stage == "CTLE"
     picture("3_ctle", win)
     win.action_statistical_eye.trigger()  # It stays open until the end of step 5.
-    return [win.adc_knob.value_label.text(), *_result(win), win.verdict.change_label.text(), *_statistical_eye(win)]
+    return [win.nrz_page.adc_knob.value_label.text(), *_result(win), win.nrz_page.verdict.change_label.text(), *_statistical_eye(win)]
 
 
 def step_4(win, picture=_no_picture):
     """The DFE, and the CTLE that fits to it."""
-    win.dfe_auto.click()
-    assert win.shown_stage == "DFE"
+    win.nrz_page.dfe_auto.click()
+    assert win.nrz_page.shown_stage == "DFE"
     picture("4_dfe", win)
     shown = [_taps(win), *_statistical_eye(win)]
-    win.ctle_auto.click()
-    return [*shown, win.adc_knob.value_label.text(), _taps(win), *_statistical_eye(win)]
+    win.nrz_page.ctle_auto.click()
+    return [*shown, win.nrz_page.adc_knob.value_label.text(), _taps(win), *_statistical_eye(win)]
 
 
 def step_5(win, picture=_no_picture):
     """Noise, jitter and the error rate."""
-    win.more_buttons["noise"].click()
+    win.nrz_page.more_buttons["noise"].click()
     win.slider_noise["slider"].setValue(5)
     win.slider_jitter["slider"].setValue(10)
-    win.show_settings_of(None)
+    win.nrz_page.show_settings_of(None)
     shown = [win.slider_noise["edit"].text(), win.slider_jitter["edit"].text(), *_result(win), *_statistical_eye(win)]
     picture("5_statistical_eye", win.nrz_statistical)
     win.nrz_statistical.close()
@@ -127,7 +127,7 @@ def step_5(win, picture=_no_picture):
 
 def step_6(win, picture=_no_picture):
     """The best preset and CTLE together."""
-    win.find_button.click()
+    win.nrz_page.find_button.click()
     window = win.nrz_eq_search
     wait(window)
     _click(window.table, 0)
@@ -175,26 +175,31 @@ def step_8(win, picture=_no_picture):
 
 def step_9(win, picture=_no_picture):
     """PAM4, from the last row of the data rates."""
-    shown = [win.pam4_channel_menu.keep_label.text(), win.pam4_status_items[(1, 1)][1].text()]
+    page = win.pam4_page
+    shown = [win.pam4_channel_menu.keep_label.text(), page.verdict.word_label.text(), page.verdict.value_label.text()]
+    assert page.shown_stage == "DFE"
+    page.lesson_button.setChecked(False)
     picture("9_pam4", win)
     win.action_statistical_eye.trigger()
     window = win.pam4_statistical
     wait(window)
     picture("9_pam4_statistical", window)
     shown += _pam4_heights(window)
+    page.more_buttons["dfe"].click()
     win.pam4_tap_count_combo.setCurrentIndex(1)
-    win.btn_pam4_auto_dfe.click()
     wait(window)
     shown.append(min(_pam4_heights(window)))
     shown.append(win.pam4_more_taps_label.text().split("limits: ")[1].split(",")[0])
     picture("9_pam4_limit", win)
     window.close()
-    win.action_find_best_eq.trigger()
+    page.show_settings_of(None)
+    page.find_button.click()
     window = win.pam4_eq_search
     wait(window)
     _click(window.table, 0)
     picture("9_pam4_best_equalization", window)
     shown += [window.table.item(0, column).text() for column in (0, 2, 3, 4)]
+    shown.append(page.verdict.value_label.text())
     window.close()
     return shown
 
@@ -220,7 +225,7 @@ def _save_pictures(folder):
 
     def picture(name, widget):
         QTest.qWait(500)  # Windows draw their final colors a moment after they open.
-        while win.contour_finder.is_busy():
+        while any(page.contour_finder.is_busy() for page in win.pages):
             QTest.qWait(50)
         widget.grab().save(str(IMAGES / f"{name}.png"))
 

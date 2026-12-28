@@ -452,7 +452,8 @@ class Pam4ControllerMixin:
                 if result.config.reference_ctle is None:
                     self.pam4_ctle_boost_current = result.config.ctle_gain
                 else:
-                    self.pam4_ctle_menu.set_adc(result.config.reference_ctle.adc_db)
+                    # The search can use the reference CTLE while the CTLE is off.
+                    self.pam4_ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
                 self.pam4_rx_view_mode = "DFE (Sample Margin)"
             self.apply_gen6_preset(result.preset)
             if result.dfe_taps is not None:
@@ -477,6 +478,10 @@ class Pam4ControllerMixin:
                 self.pam4_dfe_hint.remember()
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
+
+    def pam4_search_config(self):
+        """What Find Best Equalization begins with. It decides which type of CTLE is searched."""
+        return self.pam4_config()
 
     def pam4_config(self):
         """Simulation settings for the current PAM4 controls."""

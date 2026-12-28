@@ -46,7 +46,7 @@ def _change(win):
 
 
 def _result(height, rate=1e-14):
-    return LinkResult("DFE", 1e-12, Opening(0.0, height, 0.0, rate))
+    return LinkResult("DFE", 1e-12, (Opening(0.0, height, 0.0, rate),))
 
 
 # ---------- The end of the link ----------

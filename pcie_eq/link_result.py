@@ -6,17 +6,25 @@ from pcie_eq.preset_compare import statistical_config
 from pcie_eq.result_texts import format_rate
 from pcie_eq.statistical_eye import Opening, calculate_statistical_eye
 
-__all__ = ["BETTER", "SAME", "WORSE", "LinkHistory", "LinkResult", "LinkText", "describe_link", "last_stage", "measure_link"]
+__all__ = [
+    "BETTER", "SAME", "WORSE", "LinkHistory", "LinkResult", "LinkText", "describe_link", "last_stage", "measure_link",
+    "measure_openings",
+]
 
 BETTER, WORSE, SAME = "better", "worse", "same"
 
 
 @dataclass(frozen=True)
 class LinkResult:
-    """The statistical eye after the last stage in use, at the sampling point. Its width is not measured."""
+    """The statistical eyes after the last stage in use, at the sampling point. Their width is not measured."""
     stage: str
     target: float
-    opening: Opening
+    openings: tuple[Opening, ...]  # From the lowest to the highest eye: one of NRZ, and three of PAM4.
+
+    @property
+    def opening(self):
+        """The smallest eye. The receiver needs all of them, so this one decides."""
+        return min(self.openings, key=lambda opening: (opening.height, -opening.error_rate))
 
     @property
     def is_closed(self):
@@ -30,11 +38,16 @@ def last_stage(config):
     return "CTLE" if config.reference_ctle is not None or config.ctle_gain > 0.0 else "Channel"
 
 
-def measure_link(config, target):
-    """Return the LinkResult of an NRZ config. This is fast enough to follow a slider."""
+def measure_openings(config, stage, target, phase=None):
+    """Return the opening of each eye after a stage. phase: The sample that decides, or None for the one of the config."""
+    eye = calculate_statistical_eye(config, stage, phase, only_sampling_point=True)
+    return tuple(eye.opening(index, target) for index in range(len(eye.errors)))
+
+
+def measure_link(config, target, phase=None):
+    """Return the LinkResult of a config. This is fast enough to follow a slider."""
     stage = last_stage(config)
-    eye = calculate_statistical_eye(config, stage, only_sampling_point=True)
-    return LinkResult(stage, target, eye.opening(0, target))
+    return LinkResult(stage, target, measure_openings(config, stage, target, phase))
 
 
 class LinkHistory:
@@ -48,15 +61,20 @@ class LinkHistory:
         self.result = self.before = None
         self._settings, self._step = None, 0
 
-    def update(self, config, target, step):
-        """Measure the config if anything that matters has changed. step is the number of the last step."""
-        settings = statistical_config(config, last_stage(config), config.sampling_phase), target
+    def update(self, config, target, step, phase=None):
+        """
+        Measure the config if anything that matters has changed. step is the number of the last step.
+
+        phase: The sample that decides. A PAM4 config does not contain it.
+        """
+        used_phase = config.sampling_phase if phase is None else phase
+        settings = statistical_config(config, last_stage(config), used_phase), target
         if settings == self._settings and step == self._step:
             return
         if step != self._step:
             self.before, self._step = self.result, step
         if settings != self._settings:
-            self.result, self._settings = measure_link(config, target), settings
+            self.result, self._settings = measure_link(config, target, phase), settings
 
 
 @dataclass(frozen=True)

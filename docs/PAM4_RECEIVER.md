@@ -14,12 +14,12 @@ Sources were read on 2026-12-24.
 | Bits | Gray code from the lowest level: 00, 01, 11, 10 | [1] |
 | Thresholds | Middle of each eye without noise and [crosstalk](CROSSTALK.md). Nearly the same as the mean of two neighboring levels, which [2] uses | [2] |
 | DFE feedback | The decided level times the tap, for the last 3 symbols (default) or the last 16 | [2], [3] |
-| Sampling phase | One common phase for all three eyes, chosen after the CTLE, or in the DFE view after a DFE with the best taps for each phase. It does not follow the DFE taps in use, so moving a tap does not move the phase. The search covers 1.5 symbol periods from the start of the symbol, because the channel delays it. The phase has the largest minimum eye of those with the fewest wrong symbols. With jitter, the eyes have to stay open while the edges move, see [the method](NRZ_SAMPLING_PHASE.md) | Program convention. [2] uses one recovered clock |
-| CTLE | The simplified high-frequency boost of the NRZ tab (default), or the [PCIe reference CTLE](REFERENCE_CTLE.md) at 64 GT/s | The default is not from PCIe |
+| Sampling phase | One common phase for all three eyes, chosen after the CTLE, or if the DFE is in use, after a DFE with the best taps for each phase. It does not follow the DFE taps in use, so moving a tap does not move the phase. The search covers 1.5 symbol periods from the start of the symbol, because the channel delays it. The phase has the largest minimum eye of those with the fewest wrong symbols. With jitter, the eyes have to stay open while the edges move, see [the method](NRZ_SAMPLING_PHASE.md) | Program convention. [2] uses one recovered clock |
+| CTLE | The [PCIe reference CTLE](REFERENCE_CTLE.md) at 64 GT/s, or a simplified high-frequency boost | The simplified one is not from PCIe |
 
 - The taps and thresholds are set with known symbols and without noise and crosstalk. The decisions then use the receiver's
   own earlier decisions, so a wrong decision can cause more errors.
-- `auto_pam4_dfe_taps()` uses the first 3 or 16 post-cursors at the phase of the DFE view. The PAM4 transmitter is a
+- `auto_pam4_dfe_taps()` uses the first 3 or 16 post-cursors at the phase for a DFE. The PAM4 transmitter is a
   linear filter, so these are exact. The NRZ transmitter is not, which is why Auto DFE for NRZ needs a search.
 
 ## 16 taps

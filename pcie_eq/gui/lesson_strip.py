@@ -7,7 +7,6 @@ from pcie_eq.gui.help_language import set_tip, translate
 from pcie_eq.gui.overview_tiles import small_button
 from pcie_eq.gui.theme import LESSON_STYLE
 from pcie_eq.overview_texts import LESSON_TIPS
-from pcie_eq.lessons import LESSONS
 
 __all__ = ["LessonStrip"]
 
@@ -18,11 +17,13 @@ class LessonStrip(QFrame):
     started = pyqtSignal(object)
     closed = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, lessons):
         super().__init__()
+        self.lessons = lessons
         self.setStyleSheet(LESSON_STYLE)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.index, self.is_done, self.is_finished = 0, False, False
+        # is_paused: An example has replaced the settings of the lesson.
+        self.index, self.is_done, self.is_finished, self.is_paused = 0, False, False, False
         self.label = QLabel()
         self.label.setMinimumWidth(1)
         self.back_button, self.next_button, self.close_button = (
@@ -41,31 +42,31 @@ class LessonStrip(QFrame):
 
     @property
     def lesson(self):
-        return LESSONS[self.index]
+        return self.lessons[self.index]
 
     def go(self, index):
         """Begin a lesson with its settings. After the last one, the strip closes."""
-        if index >= len(LESSONS):
+        if index >= len(self.lessons):
             self.is_finished = True
             self.closed.emit()
             return
-        self.index, self.is_done, self.is_finished = index, False, False
+        self.index, self.is_done, self.is_finished, self.is_paused = index, False, False, False
         self.started.emit(self.lesson)
         self.show_text()
 
     def follow(self, situation):
         """See whether the task is done. It stays done, so that the user can go on trying."""
-        if not self.is_done and self.lesson.is_done(situation):
+        if not self.is_paused and not self.is_done and self.lesson.is_done(situation):
             self.is_done = True
             self.show_text()
 
     def show_text(self):
         lesson = self.lesson
         text = f"✓ {translate(lesson.result)}" if self.is_done else translate(lesson.task)
-        self.label.setText(f"{self.index + 1} / {len(LESSONS)} &nbsp; <b>{translate(lesson.title)}</b> &nbsp; {text}")
+        self.label.setText(f"{self.index + 1} / {len(self.lessons)} &nbsp; <b>{translate(lesson.title)}</b> &nbsp; {text}")
         self.label.setToolTip(f"{translate(lesson.task)}\n{translate(lesson.result)}" if self.is_done else "")
         self.back_button.setEnabled(self.index > 0)
-        is_last = self.index == len(LESSONS) - 1
+        is_last = self.index == len(self.lessons) - 1
         self.next_button.setText("Finish" if is_last else "Next")
         set_tip(self.next_button, LESSON_TIPS["Finish" if is_last else "Next"])
         self.setProperty("done", self.is_done)

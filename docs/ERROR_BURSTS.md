@@ -14,7 +14,7 @@ same symbols and the same noise:
 
 - Only the samples at the sampling point are calculated. Each is the sum of the cursors times the symbols around it, the
   noise after the CTLE, crosstalk, and the movement of the edges by jitter.
-- The sampling phase is the one of the DFE view, also while another view is selected. The thresholds have the lowest
+- The sampling phase is always the one for a DFE. The thresholds have the lowest
   error rate in the statistical eye. Jitter is not limited to three times its RMS value, as it is in the main window.
 - The simulation ends early after about 10,000 bursts or 100,000 wrong symbols, which is enough for a good average.
 - **Precoding** ([1], [2]): for the data d, the transmitter sends p[n] = (d[n] - p[n-1]) mod 4, and the receiver calculates

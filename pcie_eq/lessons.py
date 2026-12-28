@@ -1,17 +1,19 @@
-"""The examples and the lessons of the NRZ tab. Without an interface."""
+"""The examples and the lessons of both tabs. Without an interface."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from pcie_eq.channel_models import LINE_REFLECTION, LOSSY_LINE
 
-__all__ = ["EXAMPLES", "LESSONS", "START", "Lesson", "Setup", "Situation"]
+__all__ = [
+    "EXAMPLES", "LESSONS", "PAM4_EXAMPLES", "PAM4_LESSONS", "PAM4_START", "START", "Lesson", "Setup", "Situation",
+]
 
 
 @dataclass(frozen=True)
 class Setup:
     """The settings with which an example or a lesson begins. Everything else is at its usual value, or off."""
-    preset: int = 4
+    preset: int = 4  # P4 of NRZ. For PAM4, 0 is Q0.
     model: str = LOSSY_LINE
     loss_db: float = 20.0
     reflection: float = 0.0
@@ -63,7 +65,7 @@ LESSONS = (
     Lesson(
         "Help in the transmitter.",
         "Choose P10 at TX EQ.",
-        "Repeated bits are sent smaller, so a single bit crosses the middle. But the whole signal shrinks, and the eye stays too small.",
+        "Repeated bits are sent smaller, so single bits cross the middle. But the signal shrinks, and the eye stays too small.",
         START, lambda now: now.preset == "Preset 10",
     ),
     Lesson(
@@ -90,5 +92,54 @@ LESSONS = (
         "P10 was best without CTLE and DFE. With them, a larger signal from the transmitter leaves a larger eye.",
         Setup(preset=10, noise_rms=0.005, adc_db=-9, has_dfe=True),
         lambda now: now.preset not in ("Preset 10", "Custom") and now.has_ctle and now.has_dfe and now.is_open,
+    ),
+)
+
+# Almost no loss, so that one first sees what the four levels are.
+PAM4_START = Setup(preset=0, loss_db=3.0)
+
+PAM4_EXAMPLES = (
+    ("Easy Line, 3 dB", PAM4_START),
+    ("Lossy Line, 20 dB", Setup(preset=0)),
+    ("Line with a Reflection", Setup(preset=0, model=LINE_REFLECTION, loss_db=10.0, reflection=0.15, delay_ui=6.0)),
+)
+
+PAM4_LESSONS = (
+    Lesson(
+        "One symbol is two bits: four levels, three eyes.",
+        "Move Loss to the right until the result is no longer green.",
+        "About 6 dB is too much. Levels are a third as far apart as in NRZ, which is fine at 10 dB.",
+        PAM4_START, lambda now: not now.is_open,
+    ),
+    Lesson(
+        "Help in the transmitter.",
+        "Choose Q4 at TX EQ.",
+        "Repeated symbols are sent smaller, so the others get far enough. All three eyes are open again.",
+        Setup(preset=0, loss_db=8.0), lambda now: now.preset == "Q4" and now.is_open,
+    ),
+    Lesson(
+        "The CTLE alone is not enough.",
+        "Press Auto at the CTLE.",
+        "Much better, but many dots are still close to a limit. For NRZ, this was enough at the same loss.",
+        Setup(preset=0), lambda now: now.has_ctle,
+    ),
+    Lesson(
+        "Subtract what is left.",
+        "Press Auto at the DFE.",
+        "The DFE knows the past symbols, and moves each dot by what they left behind. Now all three eyes open.",
+        Setup(preset=0, adc_db=-10), lambda now: now.has_dfe and now.is_open,
+    ),
+    Lesson(
+        "Noise hurts more.",
+        "Move Noise to the right until the result is no longer green.",
+        "The dots spread as much as with NRZ, but the limits are only a third as far away.",
+        Setup(preset=0, adc_db=-10, has_dfe=True), lambda now: not now.is_open,
+    ),
+    Lesson(
+        "Tune everything together.",
+        "Press Find Best Equalization, wait, and click the first row.",
+        "Q4 was best without a CTLE and a DFE. With them, a larger signal from the transmitter leaves larger eyes.",
+        Setup(preset=4, noise_rms=0.002, adc_db=-10, has_dfe=True),
+        lambda now: now.preset not in ("Q4", "Custom") and now.has_ctle and now.has_dfe and now.is_open,
     ),
 )

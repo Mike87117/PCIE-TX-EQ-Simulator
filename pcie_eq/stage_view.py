@@ -1,4 +1,4 @@
-"""What one stage of the NRZ signal chain does to the signal, without an interface."""
+"""What one stage of the signal chain does to a single bit, without an interface."""
 
 from dataclasses import dataclass, replace
 
@@ -7,8 +7,9 @@ import numpy as np
 from pcie_eq.channel_config import ChannelConfig, apply_channel
 from pcie_eq.channel_response import HALF_SPAN, measure_config_channel
 from pcie_eq.crosstalk import crosstalk_wave
-from pcie_eq.cursors import nrz_tx_taps
+from pcie_eq.cursors import nrz_tx_taps, pam4_tx_taps
 from pcie_eq.impairments import add_receiver_noise, jittered_wave
+from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.rx_eq import apply_ctle
 
 __all__ = ["FIRST_UI", "LAST_UI", "StageView", "take_stage_view"]
@@ -40,12 +41,12 @@ class StageView:
     end: int = _USUAL_END
 
 
-def _pulse(impulse, tx_taps, config):
+def _pulse(impulse, tx_taps, config, phase):
     """Return the time in UI and the voltage of one single bit that went through an impulse response."""
     spb = config.spb
     step = np.concatenate([[0.0], np.cumsum(impulse)])
     # Sample s of the wave is step[s + 1] - step[s + 1 - spb], as in measure_cursors().
-    samples = HALF_SPAN + config.sampling_phase + np.arange(FIRST_UI * spb, LAST_UI * spb + 1)
+    samples = HALF_SPAN + phase + np.arange(FIRST_UI * spb, LAST_UI * spb + 1)
     voltage = np.zeros(samples.size)
     for offset, tap in tx_taps.items():
         ends = samples + 1 + offset * spb
@@ -86,30 +87,37 @@ def _impairments(pulse, tx_taps, config):
     )
 
 
-def take_stage_view(stage, config):
-    """stage is a key of the signal chain, and config the settings of an NRZ simulation."""
-    impulse, taps = measure_config_channel(config).impulse, nrz_tx_taps(config.pre_db, config.de_db)
-    received = _pulse(impulse, taps, config)
-    return replace(_take(stage, config, impulse, taps, received), end=_end(received))
+def take_stage_view(stage, config, phase=None):
+    """
+    stage is a key of the signal chain, and config the settings of a simulation.
+
+    For PAM4, phase is the sample at which the receiver decides, and "noise" is no possible stage.
+    """
+    is_nrz = isinstance(config, NrzSimulationConfig)
+    taps = nrz_tx_taps(config.pre_db, config.de_db) if is_nrz else pam4_tx_taps(config.cm2, config.cm1, config.cp1)
+    phase = config.sampling_phase if phase is None else phase
+    impulse = measure_config_channel(config).impulse
+    received = _pulse(impulse, taps, config, phase)
+    return replace(_take(stage, config, impulse, taps, received, phase), end=_end(received))
 
 
-def _take(stage, config, impulse, taps, received):
+def _take(stage, config, impulse, taps, received, phase):
     if stage == "noise":
         return _impairments(received, taps, config)
     if stage == "tx":
         return StageView(
-            "One Bit after the Channel", ("No TX EQ", *_pulse(impulse, _NO_EQ, config)), ("With TX EQ", *received),
+            "One Bit after the Channel", ("No TX EQ", *_pulse(impulse, _NO_EQ, config, phase)), ("With TX EQ", *received),
             _dots(received, config.spb),
         )
     if stage == "channel":
         unit = np.zeros(impulse.size)
         unit[HALF_SPAN] = 1.0
         return StageView(
-            "One Bit through the Channel", ("Sent", *_pulse(unit, taps, config)), ("After channel", *received),
+            "One Bit through the Channel", ("Sent", *_pulse(unit, taps, config, phase)), ("After channel", *received),
             _dots(received, config.spb),
         )
     equalized = _pulse(
-        apply_ctle(impulse, config.ctle_gain, config.ctle_alpha, config.reference_ctle, config.spb), taps, config
+        apply_ctle(impulse, config.ctle_gain, config.ctle_alpha, config.reference_ctle, config.spb), taps, config, phase,
     )
     if stage == "ctle":
         return StageView(
@@ -117,7 +125,9 @@ def _take(stage, config, impulse, taps, received):
         )
     time, before = _dots(equalized, config.spb)
     removed = np.zeros(time.size)
-    removed[1 - FIRST_UI:1 - FIRST_UI + len(config.dfe_taps)] = config.dfe_taps
+    after = removed[1 - FIRST_UI:]  # With 16 taps, the last ones are later than the calculated time.
+    shown = config.dfe_taps[:after.size]
+    after[:len(shown)] = shown
     return StageView(
         "One Bit through the DFE", ("Before DFE", *equalized), ("After DFE", time, before - removed),
         (time, before - removed), (time, before),

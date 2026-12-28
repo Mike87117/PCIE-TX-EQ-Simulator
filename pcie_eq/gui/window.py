@@ -109,7 +109,7 @@ class PCIeTxEqSimulator(
             self.is_found_eq_in_use,
         )
         self.pam4_eq_search = EqSearchWindow(
-            self, "Find Best PAM4 Equalization", True, self.pam4_config, self.apply_found_pam4_eq,
+            self, "Find Best PAM4 Equalization", True, self.pam4_search_config, self.apply_found_pam4_eq,
             self.is_found_pam4_eq_in_use,
         )
         self.nrz_compare = CompareWindow(
@@ -173,7 +173,11 @@ class PCIeTxEqSimulator(
         build_main_window_ui(self)
 
     def screen_help(self):
-        """The sections of the Feature Guide about another arrangement of the NRZ tab. None is the usual one."""
+        """The sections of the Feature Guide about another arrangement of the tabs. None is the usual one."""
+
+    def is_out_of_sight(self, _widget):
+        """Whether a control cannot be reached, because it only belongs to another arrangement."""
+        return False
 
     def fill_tool_buttons(self):
         """Put the functions of the View menu on the NRZ tab, each where it belongs."""

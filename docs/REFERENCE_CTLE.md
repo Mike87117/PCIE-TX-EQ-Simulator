@@ -46,7 +46,7 @@ For comparison, the simplified CTLE reaches at most about 4.2 dB in the last col
 - The channel models other than S-parameters are defined per UI and do not depend on the data rate. The CTLE does,
   so the data rate must be chosen for them as well.
 - **Auto** tries every Adc and keeps the one with the largest [statistical eye](STATISTICAL_EYE.md) height, at an error
-  rate of 1e-12 for NRZ and 1e-6 for PAM4: after the CTLE, or after the DFE if the DFE view is selected. If every eye is
+  rate of 1e-12 for NRZ and 1e-6 for PAM4: after the CTLE, or after the DFE if it is in use. If every eye is
   closed, the lowest error rate decides. Each Adc gets its own sampling phase and, for the DFE, its own tap values. The
   noise, the jitter and the crosstalk are included. For PAM4, the smallest of the three eyes counts.
 - The main window shows the eye of a short simulation, which can be larger at another Adc. An earlier version chose by

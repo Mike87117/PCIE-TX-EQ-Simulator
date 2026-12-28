@@ -63,7 +63,7 @@ def main():
     app = QApplication(sys.argv)
     use_interface_font()
     load_language()
-    # "--old" starts the arrangement of the NRZ tab that was usual before the overview.
+    # "--old" starts the arrangement of both tabs that was usual before the overview.
     win = PCIeTxEqSimulator() if "--old" in sys.argv else OverviewSimulator()
     resize_within_screen(win, *DEFAULT_SIZE)
     center_on_screen(win)

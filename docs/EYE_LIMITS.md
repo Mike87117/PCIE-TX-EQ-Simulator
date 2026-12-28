@@ -35,7 +35,7 @@ smallest of the three eyes counts. A limit of 0 is none.
 
 These are the values for the stressed eye of receiver tests: a receiver has to work with an eye this small.
 For 32 GT/s, the eye is judged after the compensation of the receiver package, the CTLE, the DFE and the clock recovery
-[6]. Choose the DFE view for a fair comparison.
+[6]. Switch the CTLE and the DFE on for a fair comparison.
 
 What to keep in mind:
 

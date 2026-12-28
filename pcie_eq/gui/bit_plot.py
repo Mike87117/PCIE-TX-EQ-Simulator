@@ -1,4 +1,4 @@
-"""The signal bit by bit: where each bit should be sampled, and where it really is."""
+"""The signal symbol by symbol: where each one should be sampled, and where it really is."""
 
 import numpy as np
 import pyqtgraph as pg
@@ -7,7 +7,6 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from pcie_eq.gui.help_language import set_tip, translate
 from pcie_eq.gui.overview_plots import MARKED_COLOR, PlotNames
 from pcie_eq.gui.plot import Plot
-from pcie_eq.overview_texts import BITS_TIP
 
 __all__ = ["BitPlot"]
 
@@ -25,16 +24,20 @@ class BitPlot(Plot):
     """
     A short part of the signal after one stage, with a dot at the sample of each bit.
 
-    A dot has to be in the shaded half: above the middle for a 1, and below it for a 0. On the right are the samples of
-    all bits. For the DFE, each sample is shown before and after its correction. marked has the bit below the mouse, or
-    without one the worst of the visible bits.
+    A dot has to be in the shaded part. For NRZ this is the half above the middle for a 1, and below it for a 0, and for
+    PAM4 one of four bands. On the right are the samples of all symbols. For the DFE, each sample is shown before and
+    after its correction. marked has the symbol below the mouse, or without one the worst of the visible ones. A bit is
+    the symbol of NRZ, and stands here for both.
+
+    texts: Of the tab. levels: The name of each level, from the lowest to the highest.
     """
 
     marked = pyqtSignal(int)
     resized = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, texts, levels):
         super().__init__(title=" ")
+        self._levels = levels
         self.setMouseEnabled(x=False, y=False)
         self.setMenuEnabled(False)
         self.hideButtons()
@@ -44,7 +47,17 @@ class BitPlot(Plot):
         self.marked_band = pg.BarGraphItem(x=[], height=[], width=1.0, brush=_MARKED_BRUSH, pen=None)
         for item in (self.targets, self.marked_band):
             self.addItem(item, ignoreBounds=True)
-        self.addItem(pg.InfiniteLine(angle=0, pen=pg.mkPen("y", width=1, style=Qt.DashLine)))
+        self.limits = [pg.InfiniteLine(angle=0, pen=pg.mkPen("y", width=1, style=Qt.DashLine)) for _ in levels[1:]]
+        for line in self.limits:
+            self.addItem(line)
+        # The two bits of a level say more than its voltage. A 1 above a 0 needs no names.
+        self._has_level_names = len(levels) > 2
+        if self._has_level_names:
+            self.showAxis("right")
+            axis = self.getAxis("right")
+            axis.setGrid(False)
+            axis.setStyle(tickLength=0)
+            axis.setTextPen("w")
         self.reference = self.plot(pen=pg.mkPen(_REFERENCE, width=1, style=Qt.DashLine))
         self.curve = self.plot()
         self.marked_curve = self.plot(pen=pg.mkPen(MARKED_COLOR, width=3))
@@ -57,17 +70,19 @@ class BitPlot(Plot):
         self.addItem(self.separator, ignoreBounds=True)
         # The dots of the plot have a color each, which the name cannot show. Without a point it would not have a color.
         after_look = pg.PlotDataItem([0], [0], pen=None, symbol="o", symbolSize=9, symbolBrush=_AFTER, symbolPen=None)
-        self.names = PlotNames(self, (0, 0), (
-            ("target", pg.mkPen(_TARGET_NAME, width=12)), ("without_eq", self.reference.opts["pen"]),
+        self.names = PlotNames(self, (0, 0), texts.plot_names, (
+            ("target", pg.mkPen(_TARGET_NAME, width=12)),
+            *([("limit", self.limits[0].pen)] if self._has_level_names else []), ("without_eq", self.reference.opts["pen"]),
             ("before_ctle", self.reference.opts["pen"]), ("old", self.before),
             ("moved", pg.mkPen(_MOVED, width=3)), ("new", after_look),
             ("wrong", pg.mkPen(_WRONG, width=8)),
         ), columns=3)
-        set_tip(self, BITS_TIP)
+        set_tip(self, texts.bits_tip)
         self.bits = np.array([], dtype=int)
         self.marked_bit = None
         self._hovered = None
         self._wave = self._phase = self._spb = self._has_before = None
+        self._symbols = f"{texts.symbol}s"
         self.scene().sigMouseMoved.connect(self._on_mouse_moved)
 
     def _dots(self, size, brush, pen):
@@ -77,10 +92,13 @@ class BitPlot(Plot):
     def is_narrow(self):
         return self.width() < _NARROW
 
-    def draw(self, wave, color, phase, spb, sent, first, warmup, end, before=None, reference=None, reference_name=None):
+    def draw(
+        self, wave, color, phase, spb, sent, thresholds, first, warmup, end, before=None, reference=None, reference_name=None,
+    ):
         """
         Show a signal, whose samples are at phase in each bit.
 
+        sent: The number of the level of each symbol. thresholds: The limits between the levels, from the lowest one.
         first: The first bit to show. end: The end of the voltage axis.
         before: The signal before the DFE. It is then the curve, and wave has the corrected samples.
         reference: Another signal to compare with, whose name is reference_name.
@@ -93,10 +111,22 @@ class BitPlot(Plot):
         self.curve.setData(*self._part(self._wave, bits[0], bits[-1], 0.5))
         self.reference.setData(*(([], []) if reference is None else self._part(reference, bits[0], bits[-1], 0.5)))
         positions = bits - first
-        self.targets.setOpts(x=positions, height=np.where(sent[bits] > 0, end, -end))
+        for line, threshold in zip(self.limits, thresholds):
+            line.setValue(threshold)
+        if self._has_level_names:
+            distance = (thresholds[-1] - thresholds[0]) / (len(thresholds) - 1)
+            middles = thresholds[0] + distance * (np.arange(len(self._levels)) - 0.5)
+            self.getAxis("right").setTicks([list(zip(middles.tolist(), self._levels))])
+        low, high = np.array([-np.inf, *thresholds])[sent[:count]], np.array([*thresholds, np.inf])[sent[:count]]
+        bottom, top = np.maximum(low[bits], -end), np.minimum(high[bits], end)
+        self.targets.setOpts(x=positions, y0=bottom, height=top - bottom)
+
+        def margins(values):
+            """How far each sample is inside of its part. Below 0 the receiver reads another level."""
+            return np.minimum(values - low, high - values)
 
         samples = wave[phase::spb][:count]
-        shown, is_wrong = samples[bits], samples[:count] * sent[:count] <= 0.0
+        shown, is_wrong = samples[bits], margins(samples) <= 0.0
         brushes = np.array([pg.mkBrush(_AFTER), pg.mkBrush(_WRONG)], dtype=object)
         self.after.setData(positions, shown, symbolBrush=list(brushes[is_wrong[bits].astype(int)]))
         has_before = before is not None
@@ -105,7 +135,7 @@ class BitPlot(Plot):
         self.moves.setData(*(
             (np.repeat(positions, 2), np.column_stack([old[bits], shown]).ravel()) if has_before else ([], [])
         ))
-        ticks = [(int(position), "1" if sent[bit] > 0 else "0") for position, bit in zip(positions, bits)]
+        ticks = [(int(position), self._levels[sent[bit]]) for position, bit in zip(positions, bits)]
         right = positions[-1] + 0.5
         self.separator.setVisible(not self.is_narrow)
         self.separator.setValue(right)
@@ -117,25 +147,27 @@ class BitPlot(Plot):
             columns = ((self.all_before, old, "Before"), (self.all_after, samples, "After"))[0 if has_before else 1:]
             for number, (dots, values, name) in enumerate(columns):
                 center = right + _COLUMN * (number + 0.5)
-                wrong = values[every] * sent[every] <= 0.0
+                wrong = margins(values)[every] <= 0.0
                 dots.setData(center + spread, values[every], symbolBrush=(
                     list(brushes[wrong.astype(int)]) if dots is self.all_after else pg.mkBrush(_BEFORE)
                 ))
-                ticks.append((center, name if has_before else "All bits"))
+                ticks.append((center, name if has_before else f"All {self._symbols.lower()}"))
         if len(columns) < 2:
             self.all_before.setData([], [])
         if not columns:
             self.all_after.setData([], [])
         self.getAxis("bottom").setTicks([ticks])
-        self.setLabel("bottom", "Sent Bits")
+        self.setLabel("bottom", f"Sent {self._symbols}")
         self.setXRange(-0.5, right + _COLUMN * len(columns), padding=0)
         self.setYRange(-end, end, padding=0)
         has_wrong = is_wrong[bits].any() or (not self.is_narrow and is_wrong[warmup:].any())
         dfe_names = ("old", "moved", "new") if has_before else ()
-        names = [*dfe_names, "target", reference_name, "wrong" if has_wrong else None]
-        self.names.setColumnCount(2 if self.is_narrow else 3)
+        # With the names of the levels at the right edge, a narrow plot has no space for two columns.
+        has_limit = self._has_level_names and not self.is_narrow
+        names = [*dfe_names, "target", "limit" if has_limit else None, reference_name, "wrong" if has_wrong else None]
+        self.names.setColumnCount(3 if not self.is_narrow else 1 if self._has_level_names else 2)
         self.names.show_names([name for name in names if name])
-        self._worst = int(bits[np.argmin(shown * sent[bits])])
+        self._worst = int(bits[np.argmin(margins(samples)[bits])])
         self._mark()
 
     def _part(self, wave, first, last, margin):
