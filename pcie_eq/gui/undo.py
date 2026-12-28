@@ -1,5 +1,6 @@
 """Undo and redo for the settings of both tabs."""
 
+from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QAbstractButton, QSlider
 
 from pcie_eq.gui.help_language import set_tip
@@ -54,6 +55,7 @@ class UndoHistory(Steps):
     def __init__(self, window):
         super().__init__()
         self._window, self._saved, self._is_restoring = window, None, False
+        self._drag, self._is_dragging = 0, False
         self.nrz_steps = self.pam4_steps = 0  # Steps that changed each tab, also those back and forward.
 
     def start(self):
@@ -61,12 +63,31 @@ class UndoHistory(Steps):
         self._sliders = self._window.findChildren(QSlider)
         # Pressing any control starts a new step, even right after another change.
         for slider in self._sliders:
-            slider.sliderPressed.connect(self.begin_step)
+            slider.sliderPressed.connect(self._begin_drag)
+            slider.sliderReleased.connect(self._release)
         for button in self._window.findChildren(QAbstractButton):
             button.pressed.connect(self.begin_step)
         self._current = _capture(self._window)
         self.mark_saved()
         self._update_actions()
+
+    def _begin_drag(self):
+        self._drag, self._is_dragging = self._drag + 1, True
+        self.begin_step()
+
+    def _release(self):
+        """
+        End the drag, but only after the redraw that follows now.
+
+        While a slider is held, some redraws are left out. The last one can then change more settings, such as the
+        sampling phase that follows the loss, and they belong to the same step.
+        """
+        drag = self._drag
+        QTimer.singleShot(0, lambda: self._end_drag(drag))
+
+    def _end_drag(self, drag):
+        if drag == self._drag:
+            self._is_dragging = False
 
     def mark_saved(self):
         """The current settings are now in a file, or are those of a new window."""
@@ -89,7 +110,7 @@ class UndoHistory(Steps):
             return
         state = _capture(self._window)
         names = differences(self._current, state) - set(_VIEW)
-        if self.add(state, names, self._is_slider_down()):
+        if self.add(state, names, self._is_dragging or self._is_slider_down()):
             self._count(names)
         self._update_actions()
 
