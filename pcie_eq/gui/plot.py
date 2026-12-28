@@ -9,20 +9,26 @@ _BOTTOM_MARGIN = 4
 
 
 class Plot(pg.PlotWidget):
-    """A plot with enough space for the label below it."""
+    """A plot with enough space for the label below it, and with a title that never makes it wider than the widget."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.plotItem.layout.setContentsMargins(1, 1, 1, _BOTTOM_MARGIN)
+        self.plotItem.titleLabel.geometryChanged.connect(self._fit_title)
+        self._fit_title()
 
     def setTitle(self, *args, **kwargs):
-        """
-        Change the title, and fit the plot into the widget again.
-
-        A long title makes the plot wide. If the widget has become narrow before the title becomes short, the right part
-        of the plot would stay outside of it.
-        """
         self.plotItem.setTitle(*args, **kwargs)
-        if self.plotItem.width() > self.range.width():
-            self.plotItem.layout.activate()
-            self.plotItem.setGeometry(self.range)
+        self._fit_title()
+
+    def _fit_title(self):
+        """
+        Let a long title extend over the axes.
+
+        It would otherwise make the plot wider than the widget, which would cut off the right part of the plot.
+        """
+        label = self.plotItem.titleLabel
+        label.setMinimumWidth(0)
+        text = label.mapRectToParent(label.item.mapRectToParent(label.item.boundingRect()))
+        if text.right() > self.plotItem.width():
+            label.item.moveBy(max(self.plotItem.width() - text.right(), -text.left()), 0)
