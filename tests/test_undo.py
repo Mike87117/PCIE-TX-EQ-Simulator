@@ -156,16 +156,16 @@ def test_a_long_session_returns_through_the_same_states(win, tmp_path):
     assert _shown(win) == final
 
 
-@pytest.mark.parametrize("button, change, value", [
-    ("btn_reset_all", lambda w: w.slider_cm1["slider"].setValue(-123), lambda w: w.cm1_current),
-    ("btn_reset_channel", lambda w: w.slider_alpha["slider"].setValue(20), lambda w: w.channel_alpha_current),
-    ("btn_reset_rx", lambda w: w.slider_ctle["slider"].setValue(300), lambda w: w.ctle_boost_current),
-    ("btn_pam4_reset_eq", lambda w: w.pam4_slider_cm1["slider"].setValue(-100), lambda w: w.pam4_cm1_current),
+@pytest.mark.parametrize("reset, change, value", [
+    (lambda w: w.action_reset_all.trigger(), lambda w: w.slider_cm1["slider"].setValue(-123), lambda w: w.cm1_current),
+    (lambda w: w.action_reset_channel.trigger(), lambda w: w.slider_alpha["slider"].setValue(20), lambda w: w.channel_alpha_current),
+    (lambda w: w.action_reset_rx.trigger(), lambda w: w.slider_ctle["slider"].setValue(300), lambda w: w.ctle_boost_current),
+    (lambda w: w.btn_pam4_reset_eq.click(), lambda w: w.pam4_slider_cm1["slider"].setValue(-100), lambda w: w.pam4_cm1_current),
 ])
-def test_reset_right_after_a_change_is_its_own_step(win, button, change, value):
+def test_reset_right_after_a_change_is_its_own_step(win, reset, change, value):
     change(win)
     adjusted = value(win)
-    getattr(win, button).click()
+    reset(win)
     assert value(win) != adjusted
     win.action_undo.trigger()
     assert value(win) == adjusted
@@ -319,7 +319,7 @@ def test_loaded_file_stays_available_after_undo(win, tmp_path):
     win.channel_menu.combo.setCurrentText(TOUCHSTONE)
     win.channel_menu.load_sparameters(path)
     label, tip = win.channel_menu.s21_label.text(), win.channel_menu.s21_label.toolTip()
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     assert win.channel_menu.model == LOWPASS
     win.action_undo.trigger()
     assert win.channel_menu.model == TOUCHSTONE

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import as_upload
-from PyQt5.QtWidgets import QMessageBox
+from PyQt5.QtWidgets import QAction, QMessageBox
 
 from main import PCIeTxEqSimulator
 from pcie_eq.cascade import EXAMPLES, MAX_PARTS, PART_FIELDS
@@ -89,15 +89,16 @@ class _Desktop:
             self._sliders |= {"phase": win.slider_phase, "dfe1": win.slider_dfe1, "dfe2": win.slider_dfe2, "dfe3": win.slider_dfe3}
             self._combos |= {"preset": win.preset_combo, "pattern": win.pattern_combo}
             self._buttons |= {
-                "new_waveform": win.btn_new_wave, "reset_transmitter": win.btn_reset_no_eq,
-                "reset_channel": win.btn_reset_channel, "reset_receiver": win.btn_reset_rx, "reset": win.btn_reset_all,
+                "new_waveform": win.btn_new_wave, "reset_transmitter": win.action_reset_no_eq,
+                "reset_channel": win.action_reset_channel, "reset_receiver": win.action_reset_rx, "reset": win.action_reset_all,
                 "auto_dfe": win.btn_auto_dfe, "auto_phase": win.btn_auto_phase,
             }
 
     def change(self, *changes):
         for name, value in changes:
             if name in self._buttons:
-                self._buttons[name].click()
+                control = self._buttons[name]
+                (control.trigger if isinstance(control, QAction) else control.click)()
             elif name in self._combos:
                 assert self._combos[name].findText(value) >= 0, value
                 self._combos[name].setCurrentText(value)
@@ -230,13 +231,11 @@ def _assert_same_nrz_texts(page, win):
     assert page.settings["preset"] == win.current_preset and page.settings["pattern"] == win.pattern_combo.currentText()
     np.testing.assert_allclose((page.settings["cm1"], page.settings["cp1"]), (win.cm1_current, win.cp1_current), atol=1e-12)
     assert round(page.settings["phase"] * channel.SPB) == win.sampling_phase_current
-    # The desktop program shows both in one field.
-    assert win.status_items[(1, 3)][1].text() == (
-        f"{page.results['Eye Height'].removesuffix(' mV')} / {page.results['Center Spread']}"
-    )
+    for name in ("Eye Height", "Center Spread"):
+        assert page.results[name] == win.status_items[name][1].text(), name
     assert bool(page.data["eye_problem"]) == win.is_nrz_eye_closed()
     if page.settings["view"] == "DFE":
-        assert page.results["Wrong Bits"] == win.status_items[(1, 1)][1].text()
+        assert page.results["Wrong Bits"] == win.status_items["Wrong Bits"][1].text()
 
 
 def _assert_same_pam4_texts(page, win):

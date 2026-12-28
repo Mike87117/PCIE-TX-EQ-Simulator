@@ -147,14 +147,15 @@ def test_box(win):
     assert win.nrz_config().crosstalk is None
 
 
-@pytest.mark.parametrize("is_pam4, button, cleared", [
-    (False, "btn_reset_channel", True), (False, "btn_reset_all", True), (False, "btn_reset_rx", False),
+@pytest.mark.parametrize("is_pam4, reset, cleared", [
+    (False, "action_reset_channel", True), (False, "action_reset_all", True), (False, "action_reset_rx", False),
     (True, "btn_pam4_reset_channel", True), (True, "btn_pam4_reset_rx", False),
 ])
-def test_resets(win, is_pam4, button, cleared):
+def test_resets(win, is_pam4, reset, cleared):
     menu = _controls(win, is_pam4)[0]
     menu.restore_state((FAR_END, 0.07))
-    getattr(win, button).click()
+    control = getattr(win, reset)
+    (control.click if is_pam4 else control.trigger)()
     assert menu.state() == (("none", 0.02) if cleared else (FAR_END, 0.07))
 
 

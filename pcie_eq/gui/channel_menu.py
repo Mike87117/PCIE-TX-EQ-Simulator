@@ -507,6 +507,8 @@ class ChannelMenu(ChannelSettings, QWidget):
         uses_alpha = self.model not in (LOSSLESS, LOSSY_LINE, LINE_REFLECTION, CASCADE) and not has_file
         for name in ("slider", "edit"):
             self._alpha_row[name].setEnabled(uses_alpha)
+        if "widget" in self._alpha_row:
+            self._alpha_row["widget"].setVisible(uses_alpha)
 
     def _on_changed(self):
         self._sync()

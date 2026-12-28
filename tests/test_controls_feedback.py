@@ -101,7 +101,7 @@ def test_typed_receiver_values_also_switch_the_view(tab):
 def test_other_controls_and_resets_keep_the_view(tab):
     tab.alpha["slider"].setValue(50)
     tab.cm1["slider"].setValue(-50)
-    (tab.win.btn_reset_rx if tab.nrz else tab.win.btn_pam4_reset_rx).click()
+    (tab.win.action_reset_rx.trigger if tab.nrz else tab.win.btn_pam4_reset_rx.click)()
     assert tab.view.currentText() == CHANNEL
     # A chosen view stays until a receiver value changes.
     tab.ctle["slider"].setValue(300)
@@ -136,6 +136,8 @@ def test_rejected_text_never_stays_on_screen(tab, qapp, name, text, expected, ke
     if expected is None:
         # Only the NRZ waveform stops changing before -0.3.
         expected = -0.2494 if tab.nrz else -0.3
+    if tab.nrz:
+        tab.win.signal_chain.select("channel" if name == "alpha" else "tx")
     row = getattr(tab, name)
     _type(row, text, key)
     assert tab.value(name) == pytest.approx(expected)
@@ -232,9 +234,14 @@ def test_controls_use_the_full_height_and_the_eye_is_the_largest_plot(qapp, tab,
     tab.menu.combo.setCurrentText(REFLECTION)
     for _ in range(3):
         qapp.processEvents()
-    assert tab.page.findChild(QScrollArea).height() >= tab.page.height() - 40
     wave, eye = tab.plots
-    assert eye.height() > 1.3 * wave.height()
+    if tab.nrz:
+        area = tab.win.stage_area
+        assert area.height() == area.sizeHint().height() or eye.height() == eye.minimumHeight()
+        assert eye.height() == wave.height() and eye.width() > wave.width()
+    else:
+        assert tab.page.findChild(QScrollArea).height() >= tab.page.height() - 40
+        assert eye.height() > 1.3 * wave.height()
 
 
 @pytest.mark.parametrize("prefix, exact, moved", [

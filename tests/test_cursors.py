@@ -143,7 +143,7 @@ def test_auto_dfe_updates_controls_and_view_and_keeps_other_settings(win):
 def test_auto_dfe_does_not_depend_on_the_test_pattern(win):
     win.btn_auto_dfe.click()
     expected = win.dfe_tap1_current
-    win.btn_reset_rx.click()
+    win.action_reset_rx.trigger()
     win.pattern_combo.setCurrentText("Alternating (0101)")
     win.btn_auto_dfe.click()
     assert win.dfe_tap1_current == expected != 0

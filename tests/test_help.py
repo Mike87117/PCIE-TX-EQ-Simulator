@@ -249,7 +249,7 @@ def test_status_values_have_the_tip_of_their_label(win):
 def test_status_tips_follow_the_dfe_view(win):
     win.rx_view_combo.setCurrentIndex(win.rx_view_combo.count() - 1)
     shown = [label for label, _ in win.status_items.values() if not label.isHidden()]
-    assert "DFE:" in [label.text() for label in shown]
+    assert "Wrong Bits" in [label.text() for label in shown]
     assert all(english_tip(label.parentWidget()) == NRZ_STATUS_TIPS[label.text()] for label in shown)
 
 
@@ -280,7 +280,7 @@ def test_feature_guide_shows_only_the_chosen_function(win):
     assert shown.split("\n") == [
         "Statistical Eye", "Ctrl+E", english_tip(win.action_statistical_eye), *MENU_DETAILS["Statistical Eye"].split("\n"),
     ]
-    _choose(guide, "NRZ: RX EQ", "Auto DFE")
+    _choose(guide, "NRZ: Sampling / DFE", "Auto DFE")
     assert english_tip(win.btn_auto_dfe).split("\n")[0] in guide.text.toPlainText()
     assert "Statistical Eye" not in guide.text.toPlainText()
     win.help_window.language_buttons[CHINESE].click()  # The chosen function stays.

@@ -245,7 +245,7 @@ def test_controls_and_reset(win, prefix):
     config = win.pam4_config() if prefix else win.nrz_config()
     other = win.nrz_config() if prefix else win.pam4_config()
     assert (config.jitter_dj, config.jitter_dcd) == (0.05, 0.05) and (other.jitter_dj, other.jitter_dcd) == (0.0, 0.0)
-    (win.btn_pam4_reset_channel if prefix else win.btn_reset_channel).click()
+    (win.btn_pam4_reset_channel.click if prefix else win.action_reset_channel.trigger)()
     assert (getattr(win, f"{prefix}slider_dj")["edit"].text(), getattr(win, f"{prefix}slider_dcd")["edit"].text()) == (
         "0.000", "0.000",
     )

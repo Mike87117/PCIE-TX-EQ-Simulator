@@ -43,9 +43,16 @@ class Tab:
         self.alpha = win.slider_alpha if nrz else win.pam4_slider_alpha
         self.tx = win.tx_curve if nrz else win.pam4_tx_curve
         self.ch = win.ch_curve if nrz else win.pam4_ch_curve
-        self.reset = win.btn_reset_channel if nrz else win.btn_pam4_reset_channel
-        self.status = win.status_items[0, 3] if nrz else win.pam4_status_items[0, 2]
+        self.reset = win.action_reset_channel.trigger if nrz else win.btn_pam4_reset_channel.click
+        self._summary = lambda: (
+            win.signal_chain.summary("channel").removeprefix("Low-pass ") if nrz else win.pam4_status_items[0, 2][1].text()
+        )
         self.eye = lambda: win.eye_metrics["eye_height"] if nrz else win.pam4_eye_metrics["minimum_eye"]
+
+    @property
+    def summary(self):
+        """The channel in use, as the tab describes it."""
+        return self._summary()
 
     def wave(self, curve):
         return curve.getOriginalDataset()[1].copy()
@@ -60,14 +67,14 @@ def test_defaults(tab):
     assert tab.menu.model == LOWPASS
     assert tab.menu.channel_config(0.08) is None
     assert tab.menu.reflection_rows.isHidden() and tab.menu.line_row.isHidden()
-    assert tab.status[1].text() == "0.080"
+    assert tab.summary == "0.080"
 
 
 def test_lossless_shows_the_tx_wave_and_disables_alpha(tab):
     tab.menu.combo.setCurrentText(LOSSLESS)
     np.testing.assert_array_equal(tab.wave(tab.ch), tab.wave(tab.tx))
     assert not tab.alpha["slider"].isEnabled() and not tab.alpha["edit"].isEnabled()
-    assert tab.status[1].text() == LOSSLESS
+    assert tab.summary == LOSSLESS
     tab.menu.combo.setCurrentText(LOWPASS)
     assert tab.alpha["slider"].isEnabled() and tab.alpha["edit"].isEnabled()
 
@@ -80,7 +87,7 @@ def test_reflection_adds_a_delayed_copy_of_the_lowpass_wave(tab):
     expected = lowpass[WARMUP:] + 0.2 * lowpass[WARMUP - delay:VIEW - delay]
     np.testing.assert_allclose(tab.wave(tab.ch)[WARMUP:], expected, rtol=0, atol=1e-5)
     assert tab.eye() < eye
-    assert tab.status[1].text() == "0.080, +0.200 @ 3.00 UI"
+    assert tab.summary == "0.080, +0.200 @ 3.00 UI"
 
 
 def test_zero_strength_reflection_equals_lowpass(tab):
@@ -102,7 +109,7 @@ def test_lossy_line_uses_its_loss_and_disables_alpha(tab):
     tab.menu.combo.setCurrentText(LOSSY_LINE)
     assert not tab.menu.line_row.isHidden() and tab.menu.reflection_rows.isHidden()
     assert not tab.alpha["slider"].isEnabled() and not tab.alpha["edit"].isEnabled()
-    assert tab.status[1].text() == "Line, 15.0 dB"
+    assert tab.summary == "Line, 15.0 dB"
     assert tab.menu.full_description(0.08) == "Lossy Line, 15.0 dB at the Nyquist frequency"
     assert tab.menu.channel_config(0.08) == build_lossy_line(15.0)
     eye = tab.eye()
@@ -117,7 +124,7 @@ def test_lossy_line_uses_its_loss_and_disables_alpha(tab):
     shown = slice(0, VIEW - 2 * SPB)
     np.testing.assert_allclose(tab.wave(tab.ch)[shown], expected[shown], rtol=0, atol=1e-12)
     assert tab.eye() > eye
-    tab.reset.click()
+    tab.reset()
     assert (tab.menu.model, tab.menu.loss_db) == (LOWPASS, 15.0)
 
 
@@ -127,7 +134,7 @@ def test_line_with_reflection_adds_a_delayed_copy(tab):
     tab.menu.combo.setCurrentText(LINE_REFLECTION)
     assert not tab.menu.line_row.isHidden() and not tab.menu.reflection_rows.isHidden()
     assert not tab.alpha["slider"].isEnabled()
-    assert tab.status[1].text() == "15.0 dB, +0.200 @ 3.00 UI"
+    assert tab.summary == "15.0 dB, +0.200 @ 3.00 UI"
     assert tab.menu.full_description(0.08) == (
         "Lossy Line + Reflection, 15.0 dB at the Nyquist frequency, strength +0.200, delay 3.000 UI"
     )
@@ -142,7 +149,7 @@ def test_line_with_reflection_adds_a_delayed_copy(tab):
     # Without a reflection, it is the line alone.
     tab.menu.strength_row["slider"].setValue(0)
     np.testing.assert_allclose(tab.wave(tab.ch), line, rtol=0, atol=1e-12)
-    tab.reset.click()
+    tab.reset()
     assert (tab.menu.model, tab.menu.strength, tab.menu.delay_ui) == (LOWPASS, 0.2, 3.0)
 
 
@@ -162,7 +169,7 @@ def test_kept_line_has_more_loss_at_a_higher_rate(tab):
     eye = tab.eye()
     menu.rate_combo.setCurrentText(high)
     assert menu.keep_label.text() == f"Set at {low}. At {high}: 25.6 dB, 6.00 UI" and menu.line_rate == low
-    assert tab.status[1].text() == "25.6 dB, +0.200 @ 6.00 UI" and tab.eye() < eye
+    assert tab.summary == "25.6 dB, +0.200 @ 6.00 UI" and tab.eye() < eye
     assert menu.full_description(0.08) == (
         f"Lossy Line + Reflection, 25.6 dB at the Nyquist frequency of {high} (set to 15.0 dB at {low}), "
         "strength +0.200, delay 6.000 UI"
@@ -173,12 +180,12 @@ def test_kept_line_has_more_loss_at_a_higher_rate(tab):
     assert menu.channel_config(0.08) == build_line_reflection_channel(10.0, 0.2, 6 * SPB, 2.0)
     menu.combo.setCurrentText(LOSSY_LINE)
     assert menu.channel_config(0.08) == build_lossy_line(10.0, SPB, 2.0)
-    assert tab.status[1].text() == f"Line, {loss_at_ratio(10.0, 2.0):.1f} dB" and "UI" not in menu.keep_label.text()
+    assert tab.summary == f"Line, {loss_at_ratio(10.0, 2.0):.1f} dB" and "UI" not in menu.keep_label.text()
     menu.keep_box.click()
     assert menu.channel_config(0.08) == build_lossy_line(10.0, SPB) and menu.keep_label.text() == ""
     menu.keep_box.click()
     assert menu.line_rate == high
-    tab.reset.click()
+    tab.reset()
     assert not menu.keep_box.isChecked() and menu.keep_label.text() == "" and menu.rate == high
 
 
@@ -244,14 +251,14 @@ def test_reset_channel_restores_the_original_wave(tab):
     tab.menu.combo.setCurrentText(REFLECTION)
     tab.menu.strength_row["slider"].setValue(-400)
     tab.menu.delay_row["slider"].setValue(40)
-    tab.reset.click()
+    tab.reset()
     assert (tab.menu.model, tab.menu.strength, tab.menu.delay_ui) == (LOWPASS, 0.2, 3.0)
     np.testing.assert_array_equal(tab.wave(tab.ch), original)
 
 
 def test_nrz_reset_all_resets_the_channel_menu(win):
     win.channel_menu.combo.setCurrentText(LOSSLESS)
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     assert win.channel_menu.model == LOWPASS
     assert win.slider_alpha["slider"].isEnabled()
 
@@ -325,7 +332,7 @@ def test_loading_a_csv_applies_it(tab, impulse_file, monkeypatch):
     expected = 0.5 * tx[2:] + 0.3 * tx[1:-1] + 0.1 * tx[:-2]
     np.testing.assert_allclose(tab.wave(tab.ch)[2:], expected, atol=1e-12)
     assert not tab.alpha["slider"].isEnabled()
-    assert tab.status[1].text() == "Custom CSV"
+    assert tab.summary == "Custom CSV"
     assert "my_channel.csv" in tab.menu.file_label.text() and "0.900" in tab.menu.file_label.text()
 
 
@@ -350,7 +357,7 @@ def test_reset_keeps_the_loaded_file_for_later(tab, impulse_file):
     tab.menu.combo.setCurrentText(CUSTOM)
     tab.menu.load_csv(str(impulse_file))
     wave = tab.wave(tab.ch)
-    tab.reset.click()
+    tab.reset()
     assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
     tab.menu.combo.setCurrentText(CUSTOM)
     np.testing.assert_array_equal(tab.wave(tab.ch), wave)
@@ -385,7 +392,7 @@ def test_loading_an_s2p_applies_it(tab, s2p_file, monkeypatch):
     _pick(monkeypatch, s2p_file)
     tab.menu.s21_button.click()
     assert not tab.alpha["slider"].isEnabled()
-    assert tab.status[1].text() == f"S2P, {tab.menu.rate}"
+    assert tab.summary == f"S2P, {tab.menu.rate}"
     nyquist = tab.menu._rates[tab.menu.rate] / 2e9
     loss = 8 * np.sqrt(nyquist / 8)
     assert f"my_line.s2p ({loss:.1f} dB at {nyquist:g} GHz" in tab.menu.s21_label.text()
@@ -404,7 +411,7 @@ def test_higher_data_rate_means_more_loss(win, s2p_file):
     heights = []
     for rate in ("5 GT/s", "16 GT/s", "32 GT/s"):
         menu.rate_combo.setCurrentText(rate)
-        assert win.status_items[(0, 3)][1].text() == f"S2P, {rate}"
+        assert win.signal_chain.summary("channel") == f"S2P, {rate}"
         win.on_auto_phase()
         heights.append(win.eye_metrics["eye_height"])
     assert heights[0] > heights[1] > heights[2]
@@ -450,14 +457,14 @@ def test_loading_an_s4p_shows_the_port_pairs(tab, s2p_file, s4p_file, monkeypatc
     _pick(monkeypatch, s4p_file)
     menu.s21_button.click()
     assert not menu.pairs_row.isHidden() and menu.pairs_combo.currentText() == "1→3, 2→4"
-    assert tab.status[1].text() == f"S4P, {menu.rate}"
+    assert tab.summary == f"S4P, {menu.rate}"
     nyquist = menu._rates[menu.rate] / 2e9
     assert f"my_pair.s4p ({8 * np.sqrt(nyquist / 8):.1f} dB at {nyquist:g} GHz" in menu.s21_label.text()
     assert "SDD21, 1→3, 2→4" in menu.s21_label.toolTip()
     # The same line as a two-port file gives the same waveform.
     wave = tab.wave(tab.ch)
     menu.load_sparameters(str(s2p_file))
-    assert menu.pairs_row.isHidden() and tab.status[1].text() == f"S2P, {menu.rate}"
+    assert menu.pairs_row.isHidden() and tab.summary == f"S2P, {menu.rate}"
     np.testing.assert_allclose(tab.wave(tab.ch), wave, atol=0.002)
 
 
@@ -517,7 +524,7 @@ def test_reset_keeps_the_s2p_for_later(tab, s2p_file):
     tab.menu.combo.setCurrentText(TOUCHSTONE)
     tab.menu.load_sparameters(str(s2p_file))
     wave = tab.wave(tab.ch)
-    tab.reset.click()
+    tab.reset()
     assert tab.menu.model == LOWPASS and tab.alpha["slider"].isEnabled()
     tab.menu.combo.setCurrentText(TOUCHSTONE)
     np.testing.assert_array_equal(tab.wave(tab.ch), wave)

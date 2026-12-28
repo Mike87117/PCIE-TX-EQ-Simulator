@@ -212,7 +212,7 @@ def _names(window):
 
 def test_the_model_is_used(win, parts):
     menu = win.channel_menu
-    assert parts.isVisible() and menu.parts_row.isVisible() and not win.slider_alpha["slider"].isEnabled()
+    assert parts.isVisible() and not menu.parts_row.isHidden() and not win.slider_alpha["slider"].isEnabled()
     assert menu.parts_label.text() == "4 parts, 28.2 dB at 8 GHz"
     assert menu.describe(0.08) == "Parts, 28.2 dB"
     assert "Root Package (5 dB, 87.5 Ω, 180 ps, 110 fF at its input, 110 fF at its output)" in menu.full_description(0.08)

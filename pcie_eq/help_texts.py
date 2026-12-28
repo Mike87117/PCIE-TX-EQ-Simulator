@@ -1,9 +1,9 @@
 """Explanations of things that have no tooltip of their own, or whose meaning changes with the view."""
 
 __all__ = [
-    "CHANNEL_CHART_TIP", "CURSOR_TIP", "DCD_TIP", "DJ_TIP", "EDIT_TIPS", "EYE_TIP", "FILE_TIPS", "INTRODUCTION",
-    "MENU_DETAILS", "MENU_TIPS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS", "PAM4_TIME_TIP",
-    "PARTS_DETAILS", "PARTS_SETUP", "PLOT_TEXTS", "TABS_TIP", "WINDOW_SETUP",
+    "CHANNEL_CHART_TIP", "CURSOR_TIP", "DCD_TIP", "DJ_TIP", "EDIT_TIPS", "FILE_TIPS", "INTRODUCTION", "MENU_DETAILS",
+    "MENU_TIPS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS", "PAM4_TIME_TIP", "PARTS_DETAILS",
+    "PARTS_SETUP", "PIN_TIP", "PLOT_TEXTS", "RESET_TIP", "STAGE_PLOT_TIP", "STAGE_TIPS", "TABS_TIP", "WAVEFORM_TIP", "WINDOW_SETUP",
 ]
 
 INTRODUCTION = (
@@ -41,42 +41,59 @@ PLOT_TEXTS = (
     )),
 )
 
-EYE_TIP = (
-    "Eye height / range of all samples, at the sampling phase, from every bit after the first 20.\n"
-    "The height compares the samples of sent ones and sent zeros. 0 or less means that the eye is closed.\n"
+_EYE_HEIGHT_TIP = (
+    "The gap between the samples of sent ones and sent zeros at the sampling phase. 0 or less means that the eye is closed.\n"
     "It leaves out the worst 5% of each group, so an open eye can still have a few wrong bits."
 )
+_SPREAD_TIP = "Range of all samples at the sampling time, from the lowest to the highest."
 PAM4_TIME_TIP = (
     "Common sampling time of all three eyes, from the start of the symbol.\n"
     "Above 1 UI, the channel delays the symbol so much that the largest eye comes after its end."
 )
 PAM4_MIN_EYE_TIP = "The smallest of the upper, middle and lower eye. 0 or less means that it is closed."
 
-# The labels of the status panel. The NRZ panel shows other values in the DFE view.
+# The results of the NRZ tab, and the labels of the PAM4 status panel.
 NRZ_STATUS_TIPS = {
-    "Preset:": "TX preset in use. Custom means that the taps were set by hand.",
-    "Mode:": "How TX EQ was set last: with a preset, or with the taps. db is the setting at the start.",
-    "Pre/De:": "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.",
-    "CH:": "Channel model in use, with its main setting.",
-    "C-1:": "Pre-cursor tap in use.",
-    "C0:": "Main tap: what the other taps leave of the full level.",
-    "C+1:": "Post-cursor tap in use.",
-    "RX:": "The values belong to the samples after the DFE.",
-    "CTLE:": "CTLE setting in use.",
-    "DFE:": "The three DFE taps in use.",
-    "Errors:": "Wrong bits in one short sequence. This is not an error rate.",
-    "Eye:": EYE_TIP,
+    "Eye Height": _EYE_HEIGHT_TIP,
+    "Center Spread": _SPREAD_TIP,
+    "Wrong Bits": "Wrong bits in one short sequence. This is not an error rate.",
+    "Pre / De": "Preshoot and de-emphasis in dB, which follow from C-1 and C+1.",
+    "C0": "Main tap: what the other taps leave of the full level.",
 }
 PAM4_STATUS_TIPS = {
-    "Preset:": NRZ_STATUS_TIPS["Preset:"],
+    "Preset:": "TX preset in use. Custom means that the taps were set by hand.",
     "Sym / Bit Errors:": "Wrong symbols and wrong bits in one short sequence. These are not error rates.",
-    "CH:": NRZ_STATUS_TIPS["CH:"],
+    "CH:": "Channel model in use, with its main setting.",
     "tC:": PAM4_TIME_TIP,
     "Taps:": "C-2 / C-1 / C0 / C+1 in use.",
     "U/M/L:": "Heights of the upper, middle and lower eye at the sampling time.",
     "Min Eye:": PAM4_MIN_EYE_TIP,
-    "Spread:": "Range of all samples at the sampling time, from the lowest to the highest.",
+    "Spread:": _SPREAD_TIP,
 }
+
+# The signal chain at the top of the NRZ tab.
+STAGE_TIPS = {
+    "TX EQ": "The transmitter: which bits it sends, and how it prepares them for the channel.",
+    "Channel": "What the signal goes through on its way to the receiver, and at which data rate.",
+    "Noise / Jitter": "What disturbs the signal: noise, timing errors and crosstalk. They are off at the start.",
+    "CTLE": "The first part of the receiver. It raises the high frequencies, which the channel weakens most.",
+    "Sampling / DFE": (
+        "The last part of the receiver: when each bit is sampled, and the DFE, which removes what earlier bits left behind.\n"
+        "A yellow mark means that an Auto button here would now choose something better."
+    ),
+}
+PIN_TIP = "Keep these controls visible while another stage is selected. It is kept for the next start."
+STAGE_PLOT_TIP = (
+    "What the selected stage does to the signal, before and after it.\n"
+    "It is one single bit. The dot at 0 UI is its own sample, and should be high. The other dots are the "
+    "samples of the bits around it, and should be close to zero: what is left there disturbs those bits.\n"
+    "Noise / Jitter shows the same bit as it arrives at many different times. The wider the curves spread, the less "
+    "certain is each sample.\n"
+    "Sampling / DFE shows with orange lines what the DFE removes.\n"
+    "The plot is hidden when there is not enough space next to the controls."
+)
+RESET_TIP = "Reset the transmitter, the channel, the receiver, or everything on this tab."
+WAVEFORM_TIP = "Show the waveform above the eye. Without it, the eye is larger. It is kept for the next start."
 
 DJ_TIP = (
     "Deterministic jitter (DJ), peak to peak: every transmitted edge is either early or late by half of this value.\n"

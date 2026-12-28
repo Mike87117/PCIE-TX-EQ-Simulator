@@ -239,13 +239,13 @@ def test_noise_and_new_bits_do_not_mark_the_nrz_dfe(win):
     assert not win.dfe_hint.is_marked()
 
 
-@pytest.mark.parametrize("button", ["btn_reset_rx", "btn_reset_all"])
-def test_reset_forgets_the_auto_result_and_undo_brings_it_back(win, button):
+@pytest.mark.parametrize("action", ["action_reset_rx", "action_reset_all"])
+def test_reset_forgets_the_auto_result_and_undo_brings_it_back(win, action):
     win.btn_auto_dfe.click()
     win.slider_alpha["slider"].setValue(20)
     _settle(win.dfe_hint)
     assert win.dfe_hint.is_marked()
-    getattr(win, button).click()
+    getattr(win, action).trigger()
     assert not win.dfe_hint.is_marked()
     win.action_undo.trigger()
     _settle(win.dfe_hint)

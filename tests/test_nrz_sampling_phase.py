@@ -199,9 +199,9 @@ def test_phase_box(win, text, phase, shown):
 
 def test_resets(win):
     original = win.eye_metrics
-    for button, expected in ((win.btn_reset_channel, 5), (win.btn_reset_rx, 16), (win.btn_reset_all, 16)):
+    for action, expected in ((win.action_reset_channel, 5), (win.action_reset_rx, 16), (win.action_reset_all, 16)):
         win.slider_phase["slider"].setValue(5)
-        button.click()
+        action.trigger()
         assert win.sampling_phase_current == expected
     assert win.slider_phase["edit"].text() == "0.500"
     assert original.keys() == win.eye_metrics.keys()

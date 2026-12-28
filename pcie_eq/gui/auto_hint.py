@@ -1,6 +1,6 @@
 """Marks an Auto button when it should be pressed."""
 
-from PyQt5.QtCore import QObject, QTimer
+from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
 from pcie_eq.auto_advice import (
     MARKED_COLOR, MARKED_DFE, MARKED_PHASE, MORE_TAPS_ADVICE, describe_outdated, phase_advice,
@@ -24,6 +24,8 @@ class AutoHint(QObject):
     tuples. Values that the user has chosen by hand are marked only if advise(better) returns a
     reason for it. Without advise they are never marked.
     """
+
+    marked = pyqtSignal()  # Also when the mark is removed.
 
     def __init__(self, button, marked_text, current, tune, advise=None):
         super().__init__(button)
@@ -73,10 +75,12 @@ class AutoHint(QObject):
                 self._button.setText(self._text)
                 set_tip(self._button, self._tip)
                 self._button.setStyleSheet("")
+                self.marked.emit()
             return
         self._button.setText(self._marked_text)
         set_tip(self._button, reason)
         self._button.setStyleSheet(_MARKED_STYLE)
+        self.marked.emit()
 
 
 def _phase_advice(window, better):
@@ -107,3 +111,9 @@ def build_auto_hints(window):
         lambda better: _more_taps_advice(window, better),
     )
     window.auto_hints = (window.phase_hint, window.dfe_hint, window.pam4_dfe_hint)
+    # The buttons are hidden while another stage is selected.
+    receiver = window.phase_hint, window.dfe_hint
+    for hint in receiver:
+        hint.marked.connect(
+            lambda: window.signal_chain.set_marked("dfe", any(hint.is_marked() for hint in receiver))
+        )

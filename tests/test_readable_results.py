@@ -108,7 +108,7 @@ def test_nrz_shows_whether_the_eye_is_closed(win, view):
         closed = win.eye_metrics["eye_height"] <= 0
         seen.add(closed)
         assert ("closed" in win.eye_plot.plotItem.titleLabel.text) == closed
-        assert _is_red(win.status_items[(1, 3)][1]) == closed
+        assert _is_red(win.status_items["Eye Height"][1]) == closed
     assert seen == {True, False}
 
 
@@ -129,10 +129,10 @@ def test_pam4_names_the_closed_eyes(win, view):
 
 
 def test_the_mark_of_a_closed_eye_survives_a_smaller_text(win, qapp):
-    win.slider_alpha["slider"].setValue(10)
-    win.status_panel._use_size(11)
-    assert _is_red(win.status_items[(1, 3)][1])
-    assert not _is_red(win.status_items[(0, 0)][1])
+    win.pam4_slider_alpha["slider"].setValue(5)
+    win.pam4_status_panel._use_size(11)
+    assert _is_red(win.pam4_status_items[(1, 2)][1])
+    assert not _is_red(win.pam4_status_items[(0, 0)][1])
 
 
 def test_the_title_follows_a_drag(win):
@@ -203,7 +203,7 @@ def test_no_negative_zero(text, expected):
 
 
 def test_no_negative_zero_is_shown_after_a_reset(win):
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     win.btn_pam4_reset_eq.click()
     win.gen6_preset_combo.setCurrentText("Q1")
     win.channel_menu.combo.setCurrentText(LOSSLESS)

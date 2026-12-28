@@ -38,10 +38,9 @@ from pcie_eq.gui.constants import (
 )
 from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.help_language import set_tip, translate
-from pcie_eq.help_texts import EYE_TIP, NRZ_STATUS_TIPS
 from pcie_eq.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.result_texts import format_rms
+from pcie_eq.result_texts import format_numbers, format_rms, no_negative_zero
 
 __all__ = ["NrzControllerMixin"]
 
@@ -679,6 +678,7 @@ class NrzControllerMixin:
                 self.eye_metrics = res.channel_eye_metrics
             self.update_eye_title()
             self.update_info()
+            self.stage_chart.show_settings(config, self.units.for_tab(is_pam4=False))
         self.after_redraw()
 
     def redraw_all(self):
@@ -705,6 +705,7 @@ class NrzControllerMixin:
             self.eye_metrics = res.channel_eye_metrics
         self.update_eye_title()
         self.update_info()
+        self.stage_chart.show_settings(config, self.units.for_tab(is_pam4=False))
         self.after_redraw()
 
     def full_refresh(self):
@@ -820,43 +821,58 @@ class NrzControllerMixin:
         )
 
     def update_info(self):
-        c0, _, _, _, _, _ = calc_levels(self.cm1_current, self.cp1_current)
-
-        def set_item(r, c, label_text, value_text):
-            self.status_panel.set_text((r, c), label_text, value_text, NRZ_STATUS_TIPS)
-
-        set_item(0, 0, "Preset:", self.current_preset)
-        set_item(0, 1, "Mode:", self.control_mode)
-
-        if "DFE" in self.rx_view_mode:
-            set_item(0, 2, "RX:", "DFE Margin")
-            set_tip(self.status_items[(0, 2)][1], "")
-            set_item(0, 3, "CTLE:", self.ctle_menu.describe(self.ctle_boost_current))
-
-            set_item(1, 0, "DFE:", f"{self.dfe_tap1_current:.3f} / {self.dfe_tap2_current:.3f} / {self.dfe_tap3_current:.3f}")
-            set_item(1, 1, "Errors:", str(self.eye_metrics.get('error_count', 0)))
-            set_item(1, 2, "", "")
-        else:
-            pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
-            pre_de_tip = ""
-            target = self.preset_target_if_clipped()
-            if target is not None:
-                pre_de_text += f" (target {target[0]:.2f} / {target[1]:.2f})"
-                pre_de_tip = (
-                    "The preset target cannot be reached because each tap is limited to 0.3.\n"
-                    "The waveform uses the actual value, not the target."
-                )
-            set_item(0, 2, "Pre/De:", pre_de_text)
-            set_tip(self.status_items[(0, 2)][1], pre_de_tip)
-            set_item(0, 3, "CH:", self.channel_menu.describe(self.channel_alpha_current))
-
-            set_item(1, 0, "C-1:", f"{self.cm1_current:.4f}")
-            set_item(1, 1, "C0:", f"{c0:.4f}")
-            set_item(1, 2, "C+1:", f"{self.cp1_current:.4f}")
-
-        # The same quantity in every view, so that the stages can be compared.
+        """Show the results, and the present setting of every stage in the signal chain."""
         units = self.units.for_tab(is_pam4=False)
+        # The same quantities in every view, so that the stages can be compared.
         height, spread = (self.eye_metrics.get(name, 0.0) for name in ("eye_height", "center_spread"))
-        set_item(1, 3, "Eye:", f"{units.voltage_cell(height)} / {units.voltage(spread)}")
-        self.status_panel.set_alert((1, 3), self.is_nrz_eye_closed())
-        set_tip(self.status_items[(1, 3)][1], EYE_TIP)
+        self.result_cards.show_value("Eye Height", units.voltage(height), is_alert=self.is_nrz_eye_closed())
+        self.result_cards.show_value("Center Spread", units.voltage(spread))
+        errors = self.eye_metrics.get("error_count", 0)
+        # Only the DFE view decides the bits.
+        self.result_cards.show_value(
+            "Wrong Bits", str(errors) if self.nrz_rx_stage() == "DFE" else None, is_alert=errors > 0
+        )
+
+        pre_de_text = f"{self.pre_db_current:.2f} / {self.de_db_current:.2f} dB"
+        pre_de_tip = ""
+        target = self.preset_target_if_clipped()
+        if target is not None:
+            pre_de_text += f" (target {target[0]:.2f} / {target[1]:.2f})"
+            pre_de_tip = (
+                "The preset target cannot be reached because each tap is limited to 0.3.\n"
+                "The waveform uses the actual value, not the target."
+            )
+        pre_de_label = self.status_items["Pre / De"][1]
+        pre_de_label.setText(no_negative_zero(pre_de_text))
+        set_tip(pre_de_label, pre_de_tip)
+        self.status_items["C0"][1].setText(f"{calc_levels(self.cm1_current, self.cp1_current)[0]:.4f}")
+
+        for stage, text in self.describe_stages().items():
+            self.signal_chain.show_summary(stage, no_negative_zero(text))
+
+    def describe_stages(self):
+        """Return the present setting of every stage of the signal chain in a few words."""
+        channel = self.channel_menu.describe(self.channel_alpha_current)
+        if channel.startswith(f"{self.channel_alpha_current:.3f}"):
+            channel = f"Low-pass {channel}"
+        impairments = [
+            f"{name} {format_rms(value)}" for name, value in (
+                ("Noise", self.noise_rms_current), ("RJ", self.jitter_rms_current), ("DJ", self.jitter_dj_current),
+                ("DCD", self.jitter_dcd_current),
+            ) if value > 0.0
+        ]
+        crosstalk = self.crosstalk_menu.crosstalk()
+        if crosstalk is not None:
+            impairments.append(f"Crosstalk {crosstalk.strength:.3f}")
+        has_ctle = self.ctle_menu.is_reference or self.ctle_boost_current > 0.0
+        ctle = self.ctle_menu.describe(self.ctle_boost_current)
+        taps = self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current
+        return {
+            "tx": f"{self.current_preset}, {self.pre_db_current:.1f} / {self.de_db_current:.1f} dB",
+            "channel": channel,
+            "noise": ", ".join(impairments) or "None",
+            "ctle": (ctle if self.ctle_menu.is_reference else f"Boost {ctle}") if has_ctle else "Off",
+            "dfe": f"{self.sampling_phase_current / SPB:.3f} UI, " + (
+                f"DFE {format_numbers(taps, 2)}" if any(taps) else "DFE off"
+            ),
+        }

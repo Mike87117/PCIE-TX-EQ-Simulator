@@ -38,6 +38,8 @@ class Tab:
         self.nrz = name == "NRZ"
         prefix = "" if self.nrz else "pam4_"
         win.tabs.setCurrentIndex(0 if self.nrz else 1)
+        if self.nrz:
+            win.signal_chain.select("ctle")
         self.win = win
         self.ctle = getattr(win, prefix + "ctle_menu")
         self.channel = getattr(win, prefix + "channel_menu")
@@ -45,7 +47,7 @@ class Tab:
         self.view = getattr(win, prefix + "rx_view_combo")
         self.alpha = getattr(win, prefix + "slider_alpha")
         self.curve = getattr(win, prefix + "rx_curve")
-        self.reset_rx = win.btn_reset_rx if self.nrz else win.btn_pam4_reset_rx
+        self.reset_rx = win.action_reset_rx.trigger if self.nrz else win.btn_pam4_reset_rx.click
         self.other_rate = "32 GT/s" if self.nrz else "64 GT/s"
         self.bad_rate = "5 GT/s" if self.nrz else "128 GT/s"
 
@@ -205,20 +207,20 @@ def test_the_cursor_shows_that_auto_is_calculating(tab, monkeypatch):
 def test_reset_returns_to_the_simplified_ctle(tab):
     tab.ctle.combo.setCurrentIndex(REFERENCE)
     tab.ctle.adc_row["slider"].setValue(-9)
-    tab.reset_rx.click()
+    tab.reset_rx()
     assert tab.ctle.state() == ("simplified", -6) and tab.boost["slider"].isVisible()
 
 
 def test_reset_all_returns_to_the_simplified_ctle(win):
     win.ctle_menu.combo.setCurrentIndex(REFERENCE)
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     assert win.nrz_config().reference_ctle is None
 
 
 def test_status_names_the_reference(win):
     win.ctle_menu.combo.setCurrentIndex(REFERENCE)
     win.rx_view_combo.setCurrentText(DFE)
-    assert win.status_items[(0, 3)][1].text() == "PCIe, Adc -6 dB"
+    assert win.signal_chain.summary("ctle") == "PCIe, Adc -6 dB"
 
 
 def test_chart_shows_the_ctle(tab):
@@ -252,7 +254,7 @@ def test_chart_shows_the_ctle(tab):
     boost = float(chart.summary.text().split("DC to Nyquist: ")[1].split()[0])
     assert boost == pytest.approx(np.interp(0.5, frequency, exact) + 11, abs=0.03)
 
-    tab.reset_rx.click()
+    tab.reset_rx()
     assert not (chart.ctle_curve.isVisible() or chart.total_curve.isVisible())
     assert "CTLE" not in chart.summary.text()
 
@@ -294,7 +296,7 @@ def test_settings_file_keeps_the_reference(tab, tmp_path):
     path, data = _settings(tab.win, tmp_path)
     section = data["nrz" if tab.nrz else "pam4"]
     assert (section["ctle_type"], section["ctle_adc_db"]) == ("pcie_reference", -14)
-    tab.win.btn_reset_all.click() if tab.nrz else tab.reset_rx.click()
+    tab.win.action_reset_all.trigger() if tab.nrz else tab.reset_rx()
     tab.channel.rate_combo.setCurrentText(tab.bad_rate)
     tab.win.load_settings(str(path))
     assert tab.config().reference_ctle == ReferenceCtle(tab.other_rate, -14)

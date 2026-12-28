@@ -102,12 +102,12 @@ def test_patterns_do_not_change_the_random_sequence(qapp):
 def test_reset_all_returns_to_random_and_other_resets_keep_the_pattern(win):
     bits = win.bits.copy()
     win.pattern_combo.setCurrentText("PRBS7")
-    for button in (win.btn_reset_no_eq, win.btn_reset_channel, win.btn_reset_rx):
-        button.click()
+    for action in (win.action_reset_no_eq, win.action_reset_channel, win.action_reset_rx):
+        action.trigger()
         assert win.pattern_combo.currentText() == "PRBS7"
     win.preset_combo.setCurrentText("Preset 7")
     assert np.array_equal(win.bits, generate_nrz_pattern_bits("PRBS7"))
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     assert win.pattern_combo.currentText() == RANDOM_PATTERN
     assert np.array_equal(win.bits, bits)
 
@@ -134,7 +134,7 @@ def test_a_settings_file_can_still_use_a_longer_prbs(win, order):
     assert items() == list(MENU_PATTERNS) and np.array_equal(win.bits, generate_prbs_bits(7, BIT_COUNT))
     win.action_undo.trigger()
     assert win.pattern_combo.currentText() == name and np.array_equal(win.bits, generate_prbs_bits(order, BIT_COUNT))
-    win.btn_reset_all.click()
+    win.action_reset_all.trigger()
     assert win.pattern_combo.currentText() == RANDOM_PATTERN and items() == list(MENU_PATTERNS)
 
 

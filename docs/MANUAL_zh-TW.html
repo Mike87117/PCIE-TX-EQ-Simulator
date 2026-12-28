@@ -194,22 +194,27 @@ python main.py</code></pre>
 <section id="screen">
   <h2>認識畫面</h2>
   <div class="map">
-    <img class="shot" src="images/user_guide/0_start.png" width="1280" height="850" alt="主視窗：左邊是設定，右邊由上到下是波形、眼圖和量測結果">
+    <img class="shot" src="images/user_guide/0_start.png" width="1280" height="850" alt="主視窗：上方是訊號經過的每一級，上排是選取那一級的設定、它的效果和整條線路的量測結果，下排是波形和眼圖">
     <i style="left:25.4%;top:4.8%">1</i>
-    <i style="left:36.6%;top:17.6%">2</i>
-    <i style="left:36.6%;top:42.4%">3</i>
-    <i style="left:58%;top:8.7%">4</i>
-    <i style="left:58%;top:40.8%">5</i>
-    <i style="left:97%;top:87.6%">6</i>
+    <i style="left:15%;top:9.8%">2</i>
+    <i style="left:20%;top:15.4%">3</i>
+    <i style="left:63.5%;top:14.9%">4</i>
+    <i style="left:82.5%;top:15.2%">5</i>
+    <i style="left:20.7%;top:47.3%">6</i>
+    <i style="left:79.6%;top:43.4%">7</i>
+    <i style="left:82%;top:47.6%">8</i>
   </div>
   <ol class="legend">
     <li><i>1</i><div>兩個分頁：NRZ（PCIe Gen1 到 Gen5）和 PAM4（Gen6），各有自己的設定</div></li>
-    <li><i>2</i><div><b>TX EQ / Channel</b>：發送端等化、線路、雜訊、抖動和串擾</div></li>
-    <li><i>3</i><div><b>RX EQ</b>：接收端的 CTLE、DFE 和取樣時間</div></li>
-    <li><i>4</i><div>波形：白色是發送端，藍色是線路之後，綠色是 CTLE 之後</div></li>
-    <li><i>5</i><div>眼圖。選 DFE 時，改為顯示 DFE 把每個取樣點移動了多少</div></li>
-    <li><i>6</i><div>目前的設定和量測結果</div></li>
+    <li><i>2</i><div>訊號經過的每一級，下方是目前的設定。點一級，就會顯示它的控制項。最右邊的 <b>Reset</b> 可以重設一部分或全部</div></li>
+    <li><i>3</i><div>選取的那一級的控制項，最下方是只和這一級有關的分析。按 <b>Pin</b> 可以讓它一直顯示</div></li>
+    <li><i>4</i><div>單獨一個 bit 經過這一級之前和之後的樣子。0 UI 的點是它自己的取樣點，其他的點越接近 0 越好</div></li>
+    <li><i>5</i><div>整條線路的量測結果和分析功能。眼圖閉合時，<b>Eye Height</b> 會變成紅色。<b>View</b> 選單裡可以找到全部的分析功能</div></li>
+    <li><i>6</i><div>波形：白色是發送端，藍色是線路之後，綠色是 CTLE 之後。取消 <b>Waveform</b> 會讓眼圖更大</div></li>
+    <li><i>7</i><div><b>RX Eye/Wave View</b>：眼圖和數值在哪一級之後量測</div></li>
+    <li><i>8</i><div>眼圖。選 DFE 時，改為顯示 DFE 把每個取樣點移動了多少</div></li>
   </ol>
+  <p>PAM4 分頁的控制項都在左邊：<b>TX EQ / Channel</b> 是發送端等化、線路和干擾，<b>RX EQ</b> 是接收端。設定和結果在右下角。</p>
 
   <h3>基本操作</h3>
   <div class="wide"><table>
@@ -227,9 +232,9 @@ python main.py</code></pre>
   <h2>五分鐘走一遍</h2>
   <p>目標：一條 16 GT/s、損耗 20 dB 的線路，找出最好的等化，並確認有沒有達到合格線。</p>
   <ol class="steps">
-    <li><b>Channel Model</b> 選 <b>Lossy Line</b>，旁邊的速率選 <b>16 GT/s</b>，<b>Loss (dB)</b> 設為 20。</li>
-    <li><b>Noise (RMS)</b> 設為 0.005，<b>Jitter (UI RMS)</b> 設為 0.010。</li>
-    <li><b>CTLE Type</b> 選 <b>PCIe Reference</b>。</li>
+    <li>點 <b>Channel</b>，<b>Channel Model</b> 選 <b>Lossy Line</b>，旁邊的速率選 <b>16 GT/s</b>，<b>Loss (dB)</b> 設為 20。</li>
+    <li>點 <b>Noise / Jitter</b>，<b>Noise (RMS)</b> 設為 0.005，<b>Jitter (UI RMS)</b> 設為 0.010。</li>
+    <li>點 <b>CTLE</b>，<b>CTLE Type</b> 選 <b>PCIe Reference</b>。</li>
     <li>選 <b>View</b> → <b>Find Best Equalization</b> <kbd>Ctrl+B</kbd>，等它算完，點第一列套用。結果是 Preset 5 搭配 Adc -7 dB。</li>
     <li>選 <b>View</b> → <b>Units and Eye Limits</b> <kbd>Ctrl+I</kbd>，<b>Units</b> 選 <b>mV and ps</b>。</li>
     <li>選 <b>View</b> → <b>Statistical Eye</b> <kbd>Ctrl+E</kbd>。</li>
@@ -319,9 +324,9 @@ python main.py</code></pre>
     <li>取樣時間：按 <b>Sample Phase (UI)</b> 旁邊的 <b>Auto</b>。PAM4 會自動選，沒有這個控制項。</li>
   </ol>
   <ul>
-    <li><b>Auto</b> 按鈕變成黃色，代表其他設定已經改變，需要再按一次。</li>
+    <li><b>Auto</b> 按鈕變成黃色，代表其他設定已經改變，需要再按一次。在 NRZ 分頁，<b>Sampling / DFE</b> 下方的設定也會變成黃色。</li>
     <li><b>RX Eye/Wave View</b> 決定眼圖和數值在哪一級之後量測。改變 CTLE 或 DFE 時會自動切換。</li>
-    <li>重新開始：<b>Reset RX EQ</b> 只關閉接收端等化。NRZ 的 <b>Reset All</b> 會連發送端等化、線路和 pattern 一起重設。</li>
+    <li>重新開始：<b>Reset RX EQ</b> 只關閉接收端等化。NRZ 的重設都在右上角的 <b>Reset</b> 裡，其中 <b>Reset All</b> 會連發送端等化、線路和 pattern 一起重設。</li>
   </ul>
 </section>
 
@@ -331,14 +336,14 @@ python main.py</code></pre>
   <div class="wide"><table class="three">
     <thead><tr><th></th><th>模擬的眼圖</th><th>統計眼圖</th></tr></thead>
     <tbody>
-      <tr><th>在哪裡</th><td>右下角的 <b>Eye:</b> 或 <b>Min Eye:</b>，表格的 Simulated Eye</td><td><b>Statistical Eye</b>，表格的 Height 和 Width</td></tr>
+      <tr><th>在哪裡</th><td>主視窗的 <b>Eye Height</b> 或 <b>Min Eye:</b>，表格的 Simulated Eye</td><td><b>Statistical Eye</b>，表格的 Height 和 Width</td></tr>
       <tr><th>資料量</th><td>一段 512 個符號的序列</td><td>無限長的隨機資料</td></tr>
       <tr><th>回答的問題</th><td>這段波形看起來怎樣</td><td>錯誤率要在目標以下，眼圖還剩多少</td></tr>
     </tbody>
   </table></div>
   <ul>
     <li>眼高是 0 或負數，代表眼圖閉合。</li>
-    <li><b>Errors:</b> 是 0 不代表錯誤率很低，只代表這一小段沒有出錯。</li>
+    <li><b>Wrong Bits</b> 是 0 不代表錯誤率很低，只代表這一小段沒有出錯。</li>
     <li><b>Target Error Rate</b>：NRZ 用 1e-12，PAM4 用 1e-6。數字越小越嚴格，眼圖越小。</li>
     <li>PAM4 有三個眼，以最小的為準。</li>
   </ul>
