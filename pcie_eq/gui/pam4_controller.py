@@ -624,7 +624,7 @@ class Pam4ControllerMixin:
         set_eye_title(self.pam4_eye_plot, "PAM4 DFE Correction of Each Sample", self.pam4_eye_problem())
         self.pam4_dfe_plot.draw(
             res, self.pam4_symbols, SPB, res.t_center_phase, PAM4_WARMUP_SYMBOLS,
-            thresholds=res.stages["DFE"].thresholds, levels=PAM4_LEVELS,
+            thresholds=res.stages["DFE"].thresholds, levels=PAM4_LEVELS, units=self.units.for_tab(is_pam4=True),
         )
 
     def update_pam4_waveform(self, tx_wave, ch_wave, rx_wave=None):

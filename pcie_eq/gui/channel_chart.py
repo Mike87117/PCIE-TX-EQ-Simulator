@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QDialog, QLabel, QVBoxLayout
 from pcie_eq.channel_response import HALF_SPAN, gain_db, measure_channel_response
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import set_tip
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 
 __all__ = ["ChannelChart"]
@@ -35,15 +36,15 @@ class ChannelChart(QDialog):
         resize_within_screen(self, 760, 820, parent.window().screen())
 
         self.summary = QLabel()
-        self.impulse_plot = pg.PlotWidget(title="Impulse Response")
+        self.impulse_plot = Plot(title="Impulse Response")
         self.impulse_plot.setLabel("bottom", "Time (UI)")
         self.impulse_plot.setLabel("left", "Weight per 1/32 UI")
-        self.gain_plot = pg.PlotWidget(title="Channel Gain (insertion loss is the drop below 0 dB)")
+        self.gain_plot = Plot(title="Channel Gain (insertion loss is the drop below 0 dB)")
         self.gain_plot.setLabel("bottom", "Frequency / Symbol Rate")
         self.gain_plot.setLabel("left", "Gain (dB)")
         # Gains fall with frequency, so the lower left corner stays free.
         self.gain_legend = self.gain_plot.addLegend(offset=(70, -10))
-        self.cursor_plot = pg.PlotWidget(title="Pulse Cursors (after TX EQ)")
+        self.cursor_plot = Plot(title="Pulse Cursors (after TX EQ)")
         self.cursor_plot.setLabel("left", "Amplitude")
         ticks = [(k, _cursor_name(k)) for k in range(FIRST_CURSOR, LAST_CURSOR + 1)]
         self.cursor_plot.getAxis("bottom").setTicks([ticks])

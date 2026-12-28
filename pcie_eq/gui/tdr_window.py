@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 from pcie_eq.gui.channel_menu import CASCADE
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.help_texts import WINDOW_SETUP
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.tdr import calculate_tdr
@@ -49,10 +50,10 @@ class TdrWindow(QDialog):
         top.addWidget(self.rise_combo)
         top.addStretch()
 
-        self.impedance_plot = pg.PlotWidget(title="Impedance along the Channel")
+        self.impedance_plot = Plot(title="Impedance along the Channel")
         self.impedance_plot.setLabel("bottom", "Delay from the Input, One Way (ps)")
         self.impedance_plot.setLabel("left", "Impedance (Ω)")
-        self.reflection_plot = pg.PlotWidget(title="Reflection (return loss is the drop below 0 dB)")
+        self.reflection_plot = Plot(title="Reflection (return loss is the drop below 0 dB)")
         self.reflection_plot.setLabel("bottom", "Frequency (GHz)")
         self.reflection_plot.setLabel("left", "Reflected (dB)")
         self.curves = {}

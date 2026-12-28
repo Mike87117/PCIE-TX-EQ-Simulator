@@ -42,6 +42,9 @@ class _Tab:
     def result(self):
         return run_simulation(self.config())
 
+    def units(self):
+        return self.win.units.for_tab(not self.nrz)
+
     def phase(self, result):
         return self.win.sampling_phase_current if self.nrz else result.t_center_phase
 
@@ -86,6 +89,39 @@ def test_columns_have_every_sample(tab):
     np.testing.assert_array_equal(after, result.dfe_corrected_samples[WARMUP:])
     assert _data(tab.plot.wave)[0].max() < x_before.min() < x_before.max() < x_after.min()
     assert x_after.max() < tab.eye_plot.viewRange()[0][1]
+
+
+def _spreads(tab):
+    """The largest difference between samples of the same symbol, before and after the DFE."""
+    result, found = tab.result(), []
+    for samples in (result.dfe_input_samples, result.dfe_corrected_samples):
+        sent = np.asarray(tab.sent)[WARMUP:len(samples)]
+        found.append(max(np.ptp(samples[WARMUP:][np.isclose(sent, level)]) for level in tab.levels))
+    return found
+
+
+def test_note_tells_what_the_dfe_does_with_the_isi(tab):
+    note = tab.plot.note
+    assert note.isVisible() and note.text.startswith("Same ISI: spread ")
+    tab.auto_dfe.click()
+    before, after = _spreads(tab)
+    assert after < 0.9 * before
+    units = tab.units()
+    assert note.text == f"Less ISI: spread {units.voltage_cell(before)} → {units.voltage(after)}"
+    # Below all samples, and inside the plot.
+    tab.win.tabs.setCurrentIndex(0 if tab.nrz else 1)
+    QApplication.processEvents()
+    box, samples = note.sceneBoundingRect(), tab.eye_plot.plotItem.vb.sceneBoundingRect()
+    # The offscreen platform draws very wide text, which can make the content wider than the widget.
+    whole = tab.eye_plot.plotItem.sceneBoundingRect()
+    assert box.top() >= samples.bottom() and box.width() > 50
+    assert whole.contains(box)
+    tab.tap.setValue(-500)
+    tab.win.redraw_all()
+    before, after = _spreads(tab)
+    assert after > before and note.text.startswith("More ISI: ")
+    tab.view.setCurrentText("CTLE")
+    assert not note.isVisible()
 
 
 def test_without_taps_nothing_moves(tab):
@@ -177,5 +213,5 @@ def test_scale_follows_the_signal_in_a_few_sizes():
 def test_a_result_that_ends_in_the_warm_up_can_be_drawn(tab):
     result = tab.result()
     count = len(result.dfe_corrected_samples)
-    tab.plot.draw(result, tab.sent, SPB, tab.phase(result), count, None, tab.levels)
-    assert tab.plot.is_visible() and _data(tab.plot.all_after)[0].size == 0
+    tab.plot.draw(result, tab.sent, SPB, tab.phase(result), count, None, tab.levels, tab.units())
+    assert tab.plot.is_visible() and _data(tab.plot.all_after)[0].size == 0 and not tab.plot.note.isVisible()

@@ -10,6 +10,8 @@ SHOWN_SYMBOLS = 20
 _BEFORE_COLOR, _AFTER_COLOR, _MOVE_COLOR, _ERROR_COLOR = "w", (100, 200, 255), (255, 176, 0), (255, 80, 80)
 # The columns with all samples, to the right of the waveform. In symbols from its end.
 _COLUMNS, _COLUMN_WIDTH, _END = (2.0, 5.0), 2.2, 6.6
+# A smaller change of the spread is not called more or less ISI.
+_SAME_SPREAD = 0.02
 
 
 def first_shown_symbol(sent, warmup):
@@ -19,6 +21,16 @@ def first_shown_symbol(sent, warmup):
     if changes.size and changes[0] >= SHOWN_SYMBOLS // 2:
         start += changes[0] - 3
     return int(max(0, min(start, len(sent) - SHOWN_SYMBOLS - 2)))
+
+
+def _spread(samples, symbols):
+    """Largest difference between two samples of the same symbol. Without ISI and noise it would be 0."""
+    return max((float(np.ptp(samples[symbols == symbol])) for symbol in np.unique(symbols)), default=0.0)
+
+
+def _describe_isi(before, after):
+    change = after - before
+    return "Same ISI" if abs(change) <= _SAME_SPREAD * before else "Less ISI" if change < 0 else "More ISI"
 
 
 def _scale(largest):
@@ -38,7 +50,7 @@ class DfePlot:
     Draws into an eye plot, which has other items for its other views.
 
     On the left, a part of the waveform with each sample before and after the DFE, and a line for the difference.
-    On the right, all samples after the warm-up, before and after the DFE.
+    On the right, all samples after the warm-up, before and after the DFE, and what this means for the ISI.
     """
 
     def __init__(self, plot, zoom, threshold_count):
@@ -76,6 +88,9 @@ class DfePlot:
             (self.after, "After DFE"), (self.errors, "Wrong decision"),
         ):
             self.legend.addItem(item, name)
+        # Below the columns, next to the name of the axis, where it cannot cover any samples.
+        self.note = pg.LabelItem(color=(230, 230, 230))
+        self.note.setParentItem(plot.plotItem)
         self.hide()
 
     def hide(self):
@@ -87,15 +102,16 @@ class DfePlot:
         return self.legend.isVisible()
 
     def _show(self, visible):
-        for item in (*self._curves, *self._others, self.legend):
+        for item in (*self._curves, *self._others, self.legend, self.note):
             item.setVisible(visible)
 
-    def draw(self, result, sent, spb, phase, warmup, thresholds, levels):
+    def draw(self, result, sent, spb, phase, warmup, thresholds, levels, units):
         """
         Show a simulation result, also if the plot was hidden.
 
         thresholds: Slicer thresholds, or None if the levels cannot be told apart. No decision is then marked.
         levels: The voltages of the symbols 0, 1, ... in this order.
+        units: The Units of the tab.
         """
         before, after, decided = result.dfe_input_samples, result.dfe_corrected_samples, result.dfe_decisions
         self._show(True)
@@ -132,6 +148,13 @@ class DfePlot:
         self.separator.setValue(end)
 
         ymax = _scale(max(np.max(np.abs(values), initial=0.0) for values in (wave, before[every], after[every])))
+        self.note.setVisible(every.size > 0)
+        spreads = [_spread(samples[every], sent[every]) for samples in (before, after)]
+        self.note.setText(
+            f"{_describe_isi(*spreads)}: spread {units.voltage_cell(spreads[0])} → {units.voltage(spreads[1])}"
+        )
+        self.note.resize(self.note.minimumSize())
+        self.note.anchor(itemPos=(1, 1), parentPos=(1, 1), offset=(-4, -3))
         numbers = np.argmin(np.abs(np.subtract.outer(decided[index], levels)), axis=1)
         for position, item in enumerate(self.decided):
             item.setVisible(position < len(index))

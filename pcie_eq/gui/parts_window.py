@@ -55,7 +55,7 @@ class PartsWindow(QDialog):
         set_tip(
             self.example_combo,
             "Replace all parts with an example. It has the largest loss that a link of this PCIe generation may have.\n"
-            "Edit > Undo brings your parts back."
+            "The name of the example is shown until you change a part. Edit > Undo brings your parts back."
         )
         self.example_combo.activated.connect(self._on_example)
         self.frequency_edit = self._number_box(
@@ -170,6 +170,9 @@ class PartsWindow(QDialog):
                 self.table.item(index, _NAME).setToolTip(part.file_name)
         self.table.setCurrentCell(min(row, len(cascade.parts) - 1), max(0, self.table.currentColumn()))
         self.table.blockSignals(False)
+        # Changed parts are no example any more. The first entry then tells what the box is for.
+        example = next((name for name, parts in EXAMPLES.items() if parts == cascade), CHOOSE_EXAMPLE)
+        self.example_combo.setCurrentText(example)
         self.frequency_edit.show_value(f"{cascade.loss_frequency_ghz:g}")
         self.termination_edit.show_value(f"{cascade.termination_ohm:g}")
         self._update_buttons()
@@ -230,9 +233,10 @@ class PartsWindow(QDialog):
         self._use(replace(self._channel_menu().cascade, parts=tuple(parts)), row)
 
     def _on_example(self, index):
-        self.example_combo.setCurrentIndex(0)
         if index > 0:
             self._use(EXAMPLES[self.example_combo.itemText(index)], 0)
+        else:
+            self._fill()  # Shows the name of the present parts again.
 
     def _on_values(self):
         try:

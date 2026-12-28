@@ -221,7 +221,7 @@ class PresetTable(QDialog):
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
             header.setSectionResizeMode(
-                column, QHeaderView.ResizeToContents if column in (1, 7) else QHeaderView.Stretch
+                column, QHeaderView.ResizeToContents if column in (1, 4, 7) else QHeaderView.Stretch
             )
         self._write_summary(openings, best, units)
 

@@ -265,7 +265,7 @@ python main.py</code></pre>
   <p>想知道整條 link 的損耗有多大、哪一段占最多，就用 <b>Cascaded Parts</b>：</p>
   <ol>
     <li><b>Channel Model</b> 選 <b>Cascaded Parts</b>，按 <b>Edit Parts</b>。</li>
-    <li>在 <b>Load Example</b> 選一個 PCIe 世代的範例，每一段的損耗就是規範分配的上限。</li>
+    <li>在 <b>Load Example</b> 選一個 PCIe 世代的範例，每一段的損耗就是規範分配的上限。選完會顯示範例的名稱，改動任何一段之後才變回 <b>Load Example</b>。</li>
     <li>點兩下格子，改成你自己的損耗、阻抗、延遲和電容。損耗是 <b>Loss Given at (GHz)</b> 那個頻率的數值。</li>
     <li>某一段有 S 參數檔時，選那一列，按 <b>Load S-params</b>。</li>
   </ol>
@@ -374,7 +374,7 @@ python main.py</code></pre>
 <section id="limits">
   <h2>單位和合格線</h2>
   <p>選 <b>View</b> → <b>Units and Eye Limits</b> <kbd>Ctrl+I</kbd>：</p>
-  <figure><img class="shot" src="images/manual/units.png" width="420" height="333" loading="lazy" alt="單位和合格線的視窗：上面選單位和 TX Swing，下面是每個速率的最小眼高和眼寬"></figure>
+  <figure><img class="shot" src="images/manual/units.png" width="420" height="345" loading="lazy" alt="單位和合格線的視窗：上面選單位和 TX Swing，下面是每個速率的最小眼高和眼寬"></figure>
   <ul>
     <li><b>Units</b>：選 <b>mV and ps</b> 或相對值。程式會記住這個選擇。</li>
     <li><b>TX Swing (mV)</b>：發送端的差動 peak-to-peak 電壓。它只用來換算，不會改變模擬結果。</li>

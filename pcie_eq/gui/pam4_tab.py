@@ -19,6 +19,7 @@ from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.dfe_plot import DfePlot
 from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.help_texts import DCD_TIP, DJ_TIP
+from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
@@ -33,12 +34,12 @@ def build_pam4_tab(owner):
     Builds the PAM4 Gen6 Tab UI layout and widgets on owner.pam4_tab.
     Attaches all PAM4 plots, curves, status items, controls, and sliders to owner.
     """
-    owner.pam4_wave_plot = pg.PlotWidget(title="PCIe Gen6 PAM4 TX EQ Waveform")
+    owner.pam4_wave_plot = Plot(title="PCIe Gen6 PAM4 TX EQ Waveform")
     owner.pam4_wave_plot.setLabel("bottom", "Symbol / UI")
     owner.pam4_wave_plot.setLabel("left", "Normalized Level")
     owner.pam4_wave_plot.showGrid(x=True, y=True)
 
-    owner.pam4_eye_plot = pg.PlotWidget(title="PAM4 Eye Diagram after Simplified Channel")
+    owner.pam4_eye_plot = Plot(title="PAM4 Eye Diagram after Simplified Channel")
     owner.pam4_eye_plot.setLabel("bottom", "UI")
     owner.pam4_eye_plot.setLabel("left", "Normalized Level")
     owner.pam4_eye_plot.showGrid(x=True, y=True)
