@@ -1,15 +1,17 @@
 """Undo and redo must return exactly to earlier settings."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
-from main import PCIeTxEqSimulator
+from main import OverviewSimulator, PCIeTxEqSimulator
 from pcie_eq.gui.channel_menu import CUSTOM, LOSSLESS, LOWPASS, REFLECTION, TOUCHSTONE
 from pcie_eq.gui.settings_file import apply_settings, check_settings, collect_settings
+from pcie_eq.undo_steps import differences
 from test_settings_file import _write_s4p
 
 
@@ -198,6 +200,35 @@ def test_one_drag_is_one_step(win, name):
     assert slider.value() == first
     win.action_undo.trigger()
     assert slider.value() == start
+
+
+@pytest.mark.parametrize("tab, name, values, others", [
+    (0, "loss", (30, 28, 26), "sampling_phase_current"), (1, "pam4_slider_cm1", (-2, -4, -6), "pam4_dfe_taps_current"),
+])
+def test_what_follows_a_drag_belongs_to_its_step(tab, name, values, others):
+    """Some redraws are left out while a slider is held, so other settings can follow only when it is released."""
+    window = OverviewSimulator()
+    window.tabs.setCurrentIndex(tab)
+    window.show()
+    window.pam4_page.dfe_auto.click()
+    # Only the first change is drawn at once, as in a quick drag.
+    turns = iter([True, False, False])
+    window.realtime_eye_timer = window._pam4_timer = SimpleNamespace(hasExpired=lambda _ms: next(turns), restart=lambda: None)
+    slider = window.nrz_page.loss_knob.slider if name == "loss" else getattr(window, name)["slider"]
+    start, before = window.undo_history.current_state(), getattr(window, others)
+    steps = len(window.undo_history._undo)
+    _drag(slider, values)
+    assert getattr(window, others) != before and len(window.undo_history._undo) == steps + 1
+    QApplication.processEvents()
+    after = window.undo_history.current_state()
+    # A change without pressing anything is not a part of the drag any more.
+    window.nrz_page.preset_knob.setCurrentIndex(3)
+    assert len(window.undo_history._undo) == steps + 2
+    window.action_undo.trigger()
+    assert differences(after, window.undo_history.current_state()) == set()
+    window.action_undo.trigger()
+    assert differences(start, window.undo_history.current_state()) - {"auto_results"} == set()
+    window.close()
 
 
 def test_quick_key_presses_are_one_step_and_other_settings_are_not(win):
