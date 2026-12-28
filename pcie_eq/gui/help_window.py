@@ -40,7 +40,7 @@ def _menu_section(menu):
 
 
 def _usual_screen(window):
-    """What only the usual arrangement of the NRZ tab has."""
+    """What only the usual arrangement of the tabs has."""
     return [
         ("Signal Chain", [
             *STAGE_TIPS.items(), ("Pin", PIN_TIP), ("Stage Plot", STAGE_PLOT_TIP),
@@ -48,6 +48,7 @@ def _usual_screen(window):
             ("Waveform", WAVEFORM_TIP), *_tips(("Detail", window.btn_nrz_detail)),
         ]),
         ("NRZ: Whole Link", [(window.link_panel.main.name_label.text(), LINK_EYE_TIP), *LINK_TIPS.items()]),
+        ("PAM4: Status Panel", [(label.rstrip(":"), text) for label, text in PAM4_STATUS_TIPS.items()]),
     ]
 
 
@@ -89,7 +90,7 @@ def _sections(window, screen):
             ("DFE Tap 3", window.slider_dfe3["slider"]), ("Auto DFE", window.btn_auto_dfe),
         )),
         ("NRZ: TX EQ Results", [(name, NRZ_STATUS_TIPS[name]) for name in ("Pre / De", "C0")]),
-        ("PAM4: Differences from NRZ", _tips(
+        ("PAM4: Differences from NRZ", _tips(*((name, control) for name, control in (
             ("Gen6 Preset", window.gen6_preset_combo), ("PAM4 Eye Mode", window.pam4_eye_mode_combo),
             ("New PAM4 Wave", window.btn_pam4_new_wave), ("Reset EQ", window.btn_pam4_reset_eq),
             ("Reset CH", window.btn_pam4_reset_channel), ("Detail", window.btn_pam4_detail),
@@ -99,8 +100,7 @@ def _sections(window, screen):
             ("Reset RX EQ", window.btn_pam4_reset_rx), ("Auto DFE", window.btn_pam4_auto_dfe),
             ("CTLE Adc: Auto", window.pam4_ctle_menu.auto_button), ("DFE Taps", window.pam4_tap_count_combo),
             ("DFE Tap 1", window.pam4_slider_dfe[0]["slider"]),
-        )),
-        ("PAM4: Status Panel", [(label.rstrip(":"), text) for label, text in PAM4_STATUS_TIPS.items()]),
+        ) if not window.is_out_of_sight(control)))),
     ]
 
 
@@ -191,7 +191,7 @@ def build_help_menu(window, screen=None):
     """
     Call this after everything else is built, because it collects the explanations.
 
-    screen: The sections about the arrangement of the NRZ tab, if it is not the usual one.
+    screen: The sections about the arrangement of the tabs, if it is not the usual one.
     """
     window.help_window = HelpWindow(window, _sections(window, screen or _usual_screen(window)))
     menu = window.menuBar().addMenu("&Help")

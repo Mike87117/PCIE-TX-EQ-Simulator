@@ -1,13 +1,14 @@
-"""The eye after every stage of an NRZ link at the same time, for drawing. Without an interface."""
+"""The eye after every stage of a link at the same time, for drawing. Without an interface."""
 
 import numpy as np
 
 from pcie_eq.dfe_view import first_shown_symbol
-from pcie_eq.link_result import last_stage
+from pcie_eq.link_result import last_stage, measure_openings
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, select_phase_centered_trace_starts
-from pcie_eq.statistical_eye import calculate_statistical_eye
 
-__all__ = ["RECEIVER_STAGES", "bit_trace", "eye_traces", "first_shown_bit", "is_in_use", "measure_stages", "pick_range", "receiver_waves"]
+__all__ = [
+    "RECEIVER_STAGES", "bit_trace", "eye_traces", "first_shown_bit", "is_in_use", "measure_stages", "pick_range", "receiver_waves",
+]
 
 RECEIVER_STAGES = ("Channel", "CTLE", "DFE")
 _RANGES = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.55, 0.8, 1.0, 1.3, 1.8, 2.5, 4.0, 6.0, 10.0)
@@ -24,9 +25,9 @@ def is_in_use(config):
     }
 
 
-def receiver_waves(result, config):
+def receiver_waves(result, config, phase):
     """
-    Return the waveform after every receiver stage.
+    Return the waveform after every receiver stage. phase: The sample of each symbol at which the receiver decides.
 
     The DFE corrects samples. Its correction is held here from half a UI before a sample to half a UI after it,
     as in the usual pictures of an eye after a DFE. At the samples themselves the wave is exact.
@@ -35,7 +36,7 @@ def receiver_waves(result, config):
     feedback = np.zeros(decisions.size)
     for delay, tap in enumerate(config.dfe_taps, start=1):
         feedback[delay:] += tap * decisions[:-delay]
-    first = config.sampling_phase - config.spb // 2
+    first = phase - config.spb // 2
     bits = np.clip((np.arange(result.ctle_wave.size) - first) // config.spb, 0, decisions.size - 1)
     return {"Channel": result.ch_wave, "CTLE": result.ctle_wave, "DFE": result.ctle_wave - feedback[bits]}
 
@@ -44,14 +45,16 @@ def first_shown_bit(symbols):
     """
     Return the first bit of a part that shows best what a line does: several equal bits, and then a single other one.
 
-    The signal goes far to one side during the equal bits, and has only one bit of time to come back.
+    The signal goes far to one side during the equal bits, and has only one bit of time to come back. With more than
+    two levels, the first one of the largest changes is shown.
     """
-    symbols = np.asarray(symbols)
+    symbols = np.asarray(symbols, dtype=float)
+    changes = {}
     for bit in range(NRZ_WARMUP_SYMBOLS + _RUN, len(symbols) - 20):
         run, single, after = symbols[bit - _RUN:bit], symbols[bit], symbols[bit + 1]
         if (run == run[0]).all() and single != run[0] and after == run[0]:
-            return bit - _RUN
-    return first_shown_symbol(symbols, NRZ_WARMUP_SYMBOLS)
+            changes[bit - _RUN] = abs(single - run[0])
+    return max(changes, key=changes.get) if changes else first_shown_symbol(symbols, NRZ_WARMUP_SYMBOLS)
 
 
 def bit_trace(wave, phase, spb, bit, has_steps=False):
@@ -83,12 +86,15 @@ def eye_traces(wave, phase, spb, count, has_steps=False):
     return np.tile(times, len(traces)), traces.ravel()
 
 
-def measure_stages(config, target, last):
-    """Return {stage: Opening} for every stage in use. last is the opening after the last one, which is known already."""
+def measure_stages(config, target, last, phase=None):
+    """
+    Return {stage: the openings of its eyes} for every stage in use.
+
+    last: The openings after the last one, which are known already. phase: As for measure_openings().
+    """
     end = last_stage(config)
     return {
-        stage: last if stage == end else
-        calculate_statistical_eye(config, stage, only_sampling_point=True).opening(0, target)
+        stage: last if stage == end else measure_openings(config, stage, target, phase)
         for stage, is_used in is_in_use(config).items() if is_used
     }
 

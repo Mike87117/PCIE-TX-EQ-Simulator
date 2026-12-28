@@ -1,9 +1,13 @@
-"""Explanations of the overview, the NRZ screen that shows all stages at once. The Chinese ones are in help_zh.py."""
+"""Explanations of the overview, the screen that shows all stages at once. The Chinese ones are in help_zh.py."""
+
+from dataclasses import dataclass
+
+from pcie_eq.help_texts import STAGE_TIPS
 
 __all__ = [
     "BITS_TIP", "BITS_TITLE", "CAUSE_TIP", "CAUSE_TITLE", "KNOB_TIPS", "LESSON_TIPS", "NARROW_RESULT_TITLES",
-    "OFF_TITLE",
-    "PLOT_NAMES", "RESET_TIPS", "RESULT_TITLES", "SENTENCES", "STAGES_TIP", "TOOLBAR_TIPS", "VERDICT_TIP",
+    "NRZ_TEXTS", "OFF_TITLE", "PAM4_TEXTS", "PLOT_NAMES", "RESET_TIPS", "RESULT_TITLES", "SENTENCES", "STAGES_TIP",
+    "TOOLBAR_TIPS", "VERDICT_TIP", "ScreenTexts",
 ]
 
 # What each stage does, in a few words that are always visible.
@@ -17,7 +21,9 @@ STAGES_TIP = (
     "The signal goes through these four stages from left to right. Click a picture to show the signal after its stage in "
     "both large plots.\n"
     "A later stage is shown by itself as soon as you change it.\n"
-    "The result on the right always belongs to the end of the link, whichever stage is shown."
+    "The result on the right always belongs to the end of the link, whichever stage is shown.\n"
+    "The number in each corner is the height of the eye after this stage, at the moment at which the receiver reads. "
+    "Another DFE can move this moment, and with it the numbers of the stages before it."
 )
 BITS_TITLE = "Bit by bit, after the {}"
 OFF_TITLE = "The {} is off and changes nothing"
@@ -40,7 +46,7 @@ RESULT_TITLES = (
 NARROW_RESULT_TITLES = "Eye after the {}", "As sent, before the channel"
 # What the colors in the two large plots mean.
 PLOT_NAMES = {
-    "target": "Shaded: the dot has to be here",
+    "target": "The dot belongs here",
     "without_eq": "Without EQ",
     "before_ctle": "Before the CTLE",
     "old": "Before",
@@ -76,7 +82,10 @@ KNOB_TIPS = {
     "close": "Close these settings. They stay in use.",
 }
 TOOLBAR_TIPS = {
-    "Examples": "Begin with a line that shows something typical. Undo brings your settings back.",
+    "Examples": (
+        "Begin with a line that shows something typical. Undo brings your settings back.\n"
+        "This hides the lesson. The button Lesson starts it again."
+    ),
     "Lesson": "Show or hide the short lesson. It is kept for the next start.",
     "Analyze": "Windows that examine the link more closely, and other plots.",
 }
@@ -91,3 +100,97 @@ LESSON_TIPS = {
     "Finish": "Hide the lesson. The button Lesson starts it again.",
     "Free Mode": "Hide the lesson. The button Lesson shows it again.",
 }
+
+
+@dataclass(frozen=True)
+class ScreenTexts:
+    """The explanations that are not the same on both tabs."""
+    sentences: dict
+    tile_tips: dict
+    symbol: str  # What the receiver decides at each sample.
+    bits_title: str
+    bits_tip: str
+    cause_title: str
+    cause_tip: str
+    result_titles: tuple
+    narrow_titles: tuple  # Beside the settings of a stage.
+    plot_names: dict
+    verdict_tip: str
+    reset_tips: dict
+
+
+NRZ_TEXTS = ScreenTexts(
+    SENTENCES,
+    {"tx": STAGE_TIPS["TX EQ"], "channel": STAGE_TIPS["Channel"], "ctle": STAGE_TIPS["CTLE"], "dfe": STAGE_TIPS["Sampling / DFE"]},
+    "Bit", BITS_TITLE, BITS_TIP, CAUSE_TITLE, CAUSE_TIP, RESULT_TITLES, NARROW_RESULT_TITLES, PLOT_NAMES, VERDICT_TIP, RESET_TIPS,
+)
+PAM4_TEXTS = ScreenTexts(
+    sentences={
+        "tx": "Makes changes stand out",
+        "channel": "Weakens fast changes the most",
+        "ctle": "Weakens slow parts, not fast noise",
+        "dfe": "Subtracts the effect of past symbols",
+    },
+    tile_tips={
+        "tx": (
+            "The transmitter: it sends two bits at once, as one of four levels. Such a step is called a symbol.\n"
+            "Here it can prepare the symbols for the channel."
+        ),
+        "channel": STAGE_TIPS["Channel"],
+        "ctle": STAGE_TIPS["CTLE"],
+        "dfe": (
+            "The last part of the receiver: it removes what earlier symbols left behind.\n"
+            "The moment at which the symbols are read is always chosen automatically."
+        ),
+    },
+    symbol="Symbol",
+    bits_title="Symbol by symbol, after the {}",
+    bits_tip=(
+        "The signal of a few symbols. Each symbol is one of four levels, and carries two bits.\n"
+        "Each dot is the moment at which the receiver reads a symbol. The dashed lines are its three limits between the "
+        "levels, so every dot has to be in the shaded band of its symbol, far from both limits.\n"
+        "The numbers at the right edge are the two bits of each level. Neighboring levels differ in only one bit, so that a "
+        "small error makes only one bit wrong. This is why 10 is above 11.\n"
+        "On the right are the dots of all symbols.\n"
+        "Keep the mouse over a symbol to see its line in the eye. Without the mouse, the worst one of these symbols is marked."
+    ),
+    cause_title="Why: one symbol disturbs the others",
+    cause_tip=(
+        "One single symbol as the receiver sees it. The white bar is its own sample, which should be high.\n"
+        "The red bars are what is left of it in the samples of the symbols before and after it. They add up, and close the "
+        "eyes. The levels are only a third as far apart as those of NRZ, so the same red bars do three times the harm.\n"
+        "Dotted bars show the size before the DFE."
+    ),
+    result_titles=(
+        "All symbols on top of each other: the eyes after the {}",
+        "All symbols on top of each other: as sent, before the channel",
+    ),
+    narrow_titles=("The three eyes after the {}", NARROW_RESULT_TITLES[1]),
+    plot_names=PLOT_NAMES | {
+        "limit": "Limit",
+        "wrong": "Wrong level",
+        "marked": "The marked symbol",
+        "own": "This symbol",
+        "other": "What it leaves in other symbols",
+        "left": "Open at 1e-6",
+    },
+    verdict_tip=(
+        "Height of the smallest of the three eyes at the end of the link, calculated for endless random data at this error "
+        "rate.\n"
+        "The receiver has to tell four levels apart, so all three eyes have to be open. In the eyes of the last stage, the "
+        "thick yellow bars are their heights.\n"
+        "PCIe allows more errors here than for NRZ, because it corrects them afterwards.\n"
+        "The thin yellow lines are the borders of the eyes at this error rate. They are smaller than the gaps between the "
+        "traces, because these show only a few hundred symbols, and the worst combinations are rare.\n"
+        "The number with a sign is what the last change has added or taken away.\n"
+        "After a DFE the traces jump halfway between two samples, because its correction changes there.\n"
+        "The white marks show the height that is needed. This is a teaching model and not a compliance result."
+    ),
+    reset_tips={
+        "menu": "Reset the transmitter, the channel, the receiver, or everything on this tab.",
+        "transmitter": "Switch the transmitter equalization off, which is Q0.",
+        "channel": "Return to the line of the start: Lossy Line with 3 dB, without noise, jitter and crosstalk.",
+        "receiver": "Switch the CTLE and the DFE off, and return to 3 DFE taps.",
+        "all": "Return to the start: Q0, Lossy Line with 3 dB, no noise, and CTLE and DFE off.",
+    },
+)

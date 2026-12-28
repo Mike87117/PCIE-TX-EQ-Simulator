@@ -6,7 +6,7 @@ validators, and connects UI signals to handlers on owner.
 """
 
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QGroupBox
 )
 from PyQt5.QtCore import Qt
 import pyqtgraph as pg
@@ -27,6 +27,17 @@ from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
 from pcie_eq.pcie6_dfe import PCIE6_TAPS
 
 __all__ = ["build_pam4_tab"]
+
+
+def _box(rows):
+    """Put layouts and widgets below each other in one widget, so that all settings of a stage can be moved together."""
+    box = QWidget()
+    column = QVBoxLayout(box)
+    column.setContentsMargins(0, 0, 0, 0)
+    column.setSpacing(4)
+    for row in rows:
+        (column.addWidget if isinstance(row, QWidget) else column.addLayout)(row)
+    return box
 
 
 def build_pam4_tab(owner):
@@ -77,8 +88,7 @@ def build_pam4_tab(owner):
     make_compact(tx_layout)
     make_compact(rx_layout)
 
-    # Control Layout
-    control_layout = QGridLayout()
+    preset_row, eye_mode_row = QHBoxLayout(), QHBoxLayout()
     preset_label = QLabel("Gen6 Preset")
     preset_label.setFixedWidth(120)
     owner.gen6_preset_combo = QComboBox()
@@ -87,8 +97,8 @@ def build_pam4_tab(owner):
         owner.gen6_preset_combo.addItem(f"Q{q}")
     owner.gen6_preset_combo.currentIndexChanged.connect(owner.on_gen6_preset_change)
     set_tip(owner.gen6_preset_combo, PAM4_TIPS["preset"])
-    control_layout.addWidget(link_label(preset_label, owner.gen6_preset_combo), 0, 0)
-    control_layout.addWidget(owner.gen6_preset_combo, 0, 1)
+    preset_row.addWidget(link_label(preset_label, owner.gen6_preset_combo))
+    preset_row.addWidget(owner.gen6_preset_combo, stretch=1)
 
     eye_mode_label = QLabel("PAM4 Eye Mode")
     eye_mode_label.setFixedWidth(120)
@@ -97,9 +107,12 @@ def build_pam4_tab(owner):
     owner.pam4_eye_mode_combo.addItem("Common t_center Eye")
     owner.pam4_eye_mode_combo.currentIndexChanged.connect(owner.on_pam4_eye_mode_change)
     set_tip(owner.pam4_eye_mode_combo, PAM4_TIPS["eye_mode"])
-    control_layout.addWidget(link_label(eye_mode_label, owner.pam4_eye_mode_combo), 1, 0)
-    control_layout.addWidget(owner.pam4_eye_mode_combo, 1, 1)
-    controls_layout.addLayout(control_layout)
+    eye_mode_row.addWidget(link_label(eye_mode_label, owner.pam4_eye_mode_combo))
+    eye_mode_row.addWidget(owner.pam4_eye_mode_combo, stretch=1)
+    # All settings by stage. The overview takes these boxes out of this arrangement.
+    owner.pam4_boxes = {"preset": _box([preset_row])}
+    controls_layout.addWidget(owner.pam4_boxes["preset"])
+    controls_layout.addLayout(eye_mode_row)
 
     owner.btn_pam4_new_wave = QPushButton("New PAM4 Wave")
     owner.btn_pam4_new_wave.clicked.connect(owner.on_pam4_generate_new_waveform)
@@ -146,14 +159,9 @@ def build_pam4_tab(owner):
     owner.pam4_slider_cp1["edit"].set_range(-0.25, 0.0, 4)
     owner.pam4_slider_alpha["edit"].set_range(0.001, 0.3, 3)
 
-    tx_layout.addLayout(owner.pam4_slider_cm2["layout"])
-    tx_layout.addLayout(owner.pam4_slider_cm1["layout"])
-    tx_layout.addLayout(owner.pam4_slider_cp1["layout"])
-    tx_layout.addLayout(owner.pam4_slider_alpha["layout"])
     owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel", PAM4_RATES)
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     owner.pam4_channel_menu.parts_button.clicked.connect(owner.pam4_parts.show_window)
-    tx_layout.addWidget(owner.pam4_channel_menu)
 
     owner.pam4_slider_noise = owner.make_slider("Noise (RMS)", 0, 200, round(owner.pam4_noise_rms_current * 1000))
     owner.pam4_slider_noise["edit"].set_range(0.0, 0.2, 4)
@@ -171,12 +179,20 @@ def build_pam4_tab(owner):
         (owner.pam4_slider_noise, "noise"), (owner.pam4_slider_jitter, "jitter"), (owner.pam4_slider_dj, "dj"),
         (owner.pam4_slider_dcd, "dcd"),
     ):
-        tx_layout.addLayout(row["layout"])
         row["slider"].valueChanged.connect(owner.on_pam4_impairment_slider_change)
         row["edit"].committed.connect(lambda target=target: owner.on_pam4_edit_change(target))
     owner.pam4_crosstalk_menu = CrosstalkMenu(owner)
     owner.pam4_crosstalk_menu.changed.connect(owner.on_pam4_channel_menu_change)
-    tx_layout.addWidget(owner.pam4_crosstalk_menu)
+    owner.pam4_boxes["tx"] = _box(
+        row["layout"] for row in (owner.pam4_slider_cm2, owner.pam4_slider_cm1, owner.pam4_slider_cp1)
+    )
+    owner.pam4_boxes["channel"] = _box([owner.pam4_slider_alpha["layout"], owner.pam4_channel_menu])
+    owner.pam4_boxes["noise"] = _box([
+        owner.pam4_slider_noise["layout"], owner.pam4_slider_jitter["layout"], owner.pam4_slider_dj["layout"],
+        owner.pam4_slider_dcd["layout"], owner.pam4_crosstalk_menu,
+    ])
+    for stage in ("tx", "channel", "noise"):
+        tx_layout.addWidget(owner.pam4_boxes[stage])
 
     owner.pam4_slider_cm2["slider"].valueChanged.connect(owner.on_pam4_slider_change)
     owner.pam4_slider_cm1["slider"].valueChanged.connect(owner.on_pam4_slider_change)
@@ -225,7 +241,6 @@ def build_pam4_tab(owner):
     set_tip(owner.pam4_ctle_menu.auto_button, PAM4_TIPS["auto_ctle"])
     owner.pam4_ctle_menu.auto_button.clicked.connect(owner.on_pam4_auto_ctle)
     owner.pam4_ctle_menu.changed.connect(owner.on_pam4_ctle_menu_change)
-    rx_layout.addWidget(owner.pam4_ctle_menu)
     tap_count_layout = QHBoxLayout()
     tap_count_label = QLabel("DFE Taps")
     tap_count_label.setFixedWidth(120)
@@ -235,13 +250,15 @@ def build_pam4_tab(owner):
     owner.pam4_tap_count_combo.currentIndexChanged.connect(owner.on_pam4_tap_count_change)
     tap_count_layout.addWidget(link_label(tap_count_label, owner.pam4_tap_count_combo))
     tap_count_layout.addWidget(owner.pam4_tap_count_combo, stretch=1)
-    rx_layout.addLayout(tap_count_layout)
-    for row in owner.pam4_slider_dfe:
-        rx_layout.addLayout(row["layout"])
     owner.pam4_more_taps_label = QLabel()
     owner.pam4_more_taps_label.setWordWrap(True)
     owner.pam4_more_taps_label.hide()
-    rx_layout.addWidget(owner.pam4_more_taps_label)
+    owner.pam4_boxes["ctle"] = _box([owner.pam4_ctle_menu])
+    owner.pam4_boxes["dfe"] = _box([
+        tap_count_layout, *(row["layout"] for row in owner.pam4_slider_dfe), owner.pam4_more_taps_label,
+    ])
+    for stage in ("ctle", "dfe"):
+        rx_layout.addWidget(owner.pam4_boxes[stage])
     for index, row in enumerate([owner.pam4_slider_ctle, *owner.pam4_slider_dfe]):
         row["slider"].valueChanged.connect(owner.on_pam4_rx_slider_change)
         row["edit"].committed.connect(lambda index=index: owner.on_pam4_rx_edit_change(index))

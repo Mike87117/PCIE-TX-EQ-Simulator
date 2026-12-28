@@ -1189,10 +1189,14 @@ CHINESE_TEXTS = {
     "The signal goes through these four stages from left to right. Click a picture to show the signal after its stage in "
     "both large plots.\n"
     "A later stage is shown by itself as soon as you change it.\n"
-    "The result on the right always belongs to the end of the link, whichever stage is shown.": (
+    "The result on the right always belongs to the end of the link, whichever stage is shown.\n"
+    "The number in each corner is the height of the eye after this stage, at the moment at which the receiver reads. "
+    "Another DFE can move this moment, and with it the numbers of the stages before it.": (
         "訊號由左到右經過這四級。點一格的圖，下面兩張大圖就會顯示這一級之後的訊號。\n"
         "改變後面的級時，會自動切換過去。\n"
-        "右邊的結果一律是整條線路的最後，和目前顯示哪一級無關。"
+        "右邊的結果一律是整條線路的最後，和目前顯示哪一級無關。\n"
+        "每一格右上角的數字，是接收端讀取的那個時間、這一級之後的眼高。"
+        "改變 DFE 可能會移動讀取的時間，所以前面幾級的數字也會跟著變。"
     ),
     "Makes bits at a change stand out": "讓變化處的 bit 相對更大",
     "Weakens fast changes the most": "變化越快，減弱越多",
@@ -1215,7 +1219,7 @@ CHINESE_TEXTS = {
         "最右邊是所有 bit 的圓點。\n"
         "滑鼠停在某個 bit 上，可以看到它在眼圖裡的那條線。滑鼠移開時，標示的是這幾個 bit 中最差的一個。"
     ),
-    "Shaded: the dot has to be here": "底色區：圓點要落在這裡",
+    "The dot belongs here": "底色區：圓點要落在這裡",
     "Without EQ": "沒有 EQ",
     "Before the CTLE": "CTLE 之前",
     "Before": "修正前",
@@ -1261,8 +1265,10 @@ CHINESE_TEXTS = {
     "Show or hide all settings of this stage.": "顯示或隱藏這一級的全部設定。",
     "Show or hide all settings of noise, jitter and crosstalk.": "顯示或隱藏 noise、jitter 和 crosstalk 的全部設定。",
     "Close these settings. They stay in use.": "關閉這個設定面板，設定值仍然有效。",
-    "Begin with a line that shows something typical. Undo brings your settings back.": (
-        "從一條典型的線路開始。Undo 可以回到你原本的設定。"
+    "Begin with a line that shows something typical. Undo brings your settings back.\n"
+    "This hides the lesson. The button Lesson starts it again.": (
+        "從一條典型的線路開始。Undo 可以回到你原本的設定。\n"
+        "課程會先收起來，按 Lesson 可以重新開始這一課。"
     ),
     "Show or hide the short lesson. It is kept for the next start.": "顯示或隱藏短課程。下次啟動時會記得。",
     "Windows that examine the link more closely, and other plots.": "更仔細分析這條 link 的視窗，以及其他的圖。",
@@ -1284,9 +1290,9 @@ CHINESE_TEXTS = {
     "After several equal bits, a single other bit has too little time to cross the middle. Less loss gives it more reach.": (
         "連續相同的 bit 之後，單獨一個相反的 bit 來不及越過中線。Loss 變小，它就過得去。"
     ),
-    "Help in the transmitter.": "在傳送端幫忙。",
+    "Help in the transmitter.": "在發送端幫忙。",
     "Choose P10 at TX EQ.": "在 TX EQ 選 P10。",
-    "Repeated bits are sent smaller, so a single bit crosses the middle. But the whole signal shrinks, and the eye stays too small.": (
+    "Repeated bits are sent smaller, so single bits cross the middle. But the signal shrinks, and the eye stays too small.": (
         "重複的 bit 送小一點，單獨的 bit 就能越過中線。但整個訊號也變小，眼圖還是太小。"
     ),
     "Repair it in the receiver.": "在接收端修復。",
@@ -1307,8 +1313,42 @@ CHINESE_TEXTS = {
     "Tune everything together.": "全部一起調整。",
     "Press Find Best Equalization, wait, and click the first row.": "按 Find Best Equalization，等它算完，再點第一列。",
     "P10 was best without CTLE and DFE. With them, a larger signal from the transmitter leaves a larger eye.": (
-        "沒有 CTLE 和 DFE 時 P10 最好。有了它們，傳送端送大一點的訊號，眼圖反而更大。"
+        "沒有 CTLE 和 DFE 時 P10 最好。有了它們，發送端送大一點的訊號，眼圖反而更大。"
     ),
+    # The PAM4 screen.
+    "Makes changes stand out": "讓變化處相對更大",
+    "Subtracts the effect of past symbols": "扣掉前面 symbol 的影響",
+    "The transmitter: it sends two bits at once, as one of four levels. Such a step is called a symbol.\nHere it can prepare the symbols for the channel.": "發送端：一次送兩個 bit，用四個電壓的其中一個表示。這樣的一步叫做一個 symbol。\n這裡可以事先調整 symbol 來應付 channel。",
+    "The last part of the receiver: it removes what earlier symbols left behind.\nThe moment at which the symbols are read is always chosen automatically.": "接收端的最後一級：去除前面 symbol 留下的影響。\n讀取 symbol 的時間一律自動選擇。",
+    "Symbol by symbol, after the {}": "一個一個 symbol 看：{} 之後",
+    "The signal of a few symbols. Each symbol is one of four levels, and carries two bits.\nEach dot is the moment at which the receiver reads a symbol. The dashed lines are its three limits between the levels, so every dot has to be in the shaded band of its symbol, far from both limits.\nThe numbers at the right edge are the two bits of each level. Neighboring levels differ in only one bit, so that a small error makes only one bit wrong. This is why 10 is above 11.\nOn the right are the dots of all symbols.\nKeep the mouse over a symbol to see its line in the eye. Without the mouse, the worst one of these symbols is marked.": "幾個 symbol 的實際訊號。每個 symbol 是四個電壓的其中一個，代表兩個 bit。\n每個圓點是接收端讀取一個 symbol 的瞬間。虛線是分開四個電壓的三條界線，所以每個圓點都要落在自己那條有底色的範圍裡，離上下界線越遠越好。\n右邊緣的數字是每個電壓代表的兩個 bit。相鄰的電壓只差一個 bit，所以小誤差只會錯一個 bit，這就是 10 在 11 上面的原因。\n右側是所有 symbol 的圓點。\n滑鼠停在某個 symbol 上，可以看到它在眼圖裡的那條線。滑鼠移開時，標示的是這幾個 symbol 中最差的一個。",
+    "Why: one symbol disturbs the others": "原因：symbol 干擾前後的 symbol",
+    "One single symbol as the receiver sees it. The white bar is its own sample, which should be high.\nThe red bars are what is left of it in the samples of the symbols before and after it. They add up, and close the eyes. The levels are only a third as far apart as those of NRZ, so the same red bars do three times the harm.\nDotted bars show the size before the DFE.": "接收端看到的單一個 symbol。白色長條是它自己的取樣值，越高越好。\n紅色長條是它留在前後 symbol 取樣點上的殘餘。這些殘餘會累加，讓三個眼閉合。四個電壓的間隔只有 NRZ 的三分之一，所以同樣的紅色長條，傷害是三倍。\n虛線長條是 DFE 處理前的大小。",
+    "All symbols on top of each other: the eyes after the {}": "把所有 symbol 疊起來：{} 之後的三個眼",
+    "All symbols on top of each other: as sent, before the channel": "把所有 symbol 疊起來：剛送出，還沒經過線路",
+    "Wrong level": "判斷錯誤",
+    "The marked symbol": "左圖標示的 symbol",
+    "This symbol": "這個 symbol",
+    "What it leaves in other symbols": "留給其他 symbol 的干擾",
+    "Open at 1e-6": "1e-6 時的開口",
+    "Height of the smallest of the three eyes at the end of the link, calculated for endless random data at this error rate.\nThe receiver has to tell four levels apart, so all three eyes have to be open. In the eyes of the last stage, the thick yellow bars are their heights.\nPCIe allows more errors here than for NRZ, because it corrects them afterwards.\nThe thin yellow lines are the borders of the eyes at this error rate. They are smaller than the gaps between the traces, because these show only a few hundred symbols, and the worst combinations are rare.\nThe number with a sign is what the last change has added or taken away.\nAfter a DFE the traces jump halfway between two samples, because its correction changes there.\nThe white marks show the height that is needed. This is a teaching model and not a compliance result.": "整條 link 最後三個眼之中最小的眼高，以無限長的隨機資料、在這個錯誤率下計算。\n接收端要分辨四個電壓，所以三個眼都要打開。在最後一級的眼圖上，三條黃色粗線就是它們的高度。\nPCIe 在這裡允許的錯誤比 NRZ 多，因為之後會再修正錯誤。\n黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 symbol，最差的組合很少出現。\n有正負號的數字是最後一次修改造成的增減。\nDFE 之後，波形在兩個取樣點中間會跳一下，因為修正量在那裡改變。\n白色標記是需要的眼高。這是教學模型，不是 compliance 結果。",
+    "Switch the transmitter equalization off, which is Q0.": "關閉發送端的等化，也就是 Q0。",
+    "Return to the line of the start: Lossy Line with 3 dB, without noise, jitter and crosstalk.": "回到一開始的線路：3 dB 的 Lossy Line，沒有 noise、jitter 和 crosstalk。",
+    "Switch the CTLE and the DFE off, and return to 3 DFE taps.": "關閉 CTLE 和 DFE，並回到 3 個 DFE tap。",
+    "Return to the start: Q0, Lossy Line with 3 dB, no noise, and CTLE and DFE off.": "回到一開始的設定：Q0、3 dB 的 Lossy Line、沒有 noise，CTLE 和 DFE 都關閉。",
+    "One symbol is two bits: four levels, three eyes.": "一個 symbol 代表兩個 bit：四個電壓，三個眼。",
+    "The three eyes after the {}": "{} 之後的三個眼",
+    "Limit": "界線",
+    "Move Loss to the right until the result is no longer green.": "把 Loss 往右拉，直到右下的結果不再是綠色。",
+    "About 6 dB is too much. Levels are a third as far apart as in NRZ, which is fine at 10 dB.": "大約 6 dB 就不行了。四個電壓的間隔只有 NRZ 的三分之一，而 NRZ 到 10 dB 都還能用。",
+    "Choose Q4 at TX EQ.": "在 TX EQ 選 Q4。",
+    "Repeated symbols are sent smaller, so the others get far enough. All three eyes are open again.": "重複的 symbol 送小一點，其他的就能到達該有的電壓。三個眼又都打開了。",
+    "The CTLE alone is not enough.": "只靠 CTLE 不夠。",
+    "Much better, but many dots are still close to a limit. For NRZ, this was enough at the same loss.": "好很多，但很多圓點離界線還是太近。同樣的 loss，NRZ 這樣就夠了。",
+    "The DFE knows the past symbols, and moves each dot by what they left behind. Now all three eyes open.": "DFE 知道前面的 symbol 是什麼，就把每個圓點修正它們留下的影響。現在三個眼都打開了。",
+    "Noise hurts more.": "Noise 的影響更大。",
+    "The dots spread as much as with NRZ, but the limits are only a third as far away.": "圓點散開的程度跟 NRZ 一樣，但界線的距離只有三分之一。",
+    "Q4 was best without a CTLE and a DFE. With them, a larger signal from the transmitter leaves larger eyes.": "沒有 CTLE 和 DFE 時 Q4 最好。有了它們，發送端送大一點的訊號，眼圖反而更大。",
 }
 
 # A {} in a translated text stands for a number or a name.

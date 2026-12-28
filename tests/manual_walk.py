@@ -34,7 +34,7 @@ def walkthrough(win, picture=_no_picture):
     win.action_reset_all.trigger()
     win.slider_noise["slider"].setValue(5)
     win.slider_jitter["slider"].setValue(10)
-    win.find_button.click()
+    win.nrz_page.find_button.click()
     search = win.nrz_eq_search
     wait(search)
     first = _row(search.table, "")
@@ -89,7 +89,7 @@ def _save_pictures():
         # It starts with the line of the walkthrough, without any equalization.
         save_eye(win, "eye_before", "#58a6ff")
         print(*walkthrough(win, picture), sep="\n", flush=True)
-        win.show_stage("CTLE")
+        win.nrz_page.show_stage("CTLE")
         save_eye(win, "eye_after", "#46d369")
 
 

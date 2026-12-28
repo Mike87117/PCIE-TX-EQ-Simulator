@@ -14,3 +14,15 @@ class Plot(pg.PlotWidget):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.plotItem.layout.setContentsMargins(1, 1, 1, _BOTTOM_MARGIN)
+
+    def setTitle(self, *args, **kwargs):
+        """
+        Change the title, and fit the plot into the widget again.
+
+        A long title makes the plot wide. If the widget has become narrow before the title becomes short, the right part
+        of the plot would stay outside of it.
+        """
+        self.plotItem.setTitle(*args, **kwargs)
+        if self.plotItem.width() > self.range.width():
+            self.plotItem.layout.activate()
+            self.plotItem.setGeometry(self.range)

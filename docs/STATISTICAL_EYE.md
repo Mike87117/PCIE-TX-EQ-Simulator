@@ -20,7 +20,7 @@ from the response of the channel and combined with noise and jitter by convoluti
   names the nearest time.
 
 The table of **View > Compare Presets** uses the same height and width for every preset, each with its own sampling
-phase, and with its own DFE taps in the DFE view. For PAM4 it shows the smallest height and the smallest width of the
+phase, and with its own DFE taps if the DFE is in use. For PAM4 it shows the smallest height and the smallest width of the
 three eyes. The best preset is the one with the largest height. It can differ from the preset with the largest eye in
 the short simulation, because rare noise and jitter count here.
 
