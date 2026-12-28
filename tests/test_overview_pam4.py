@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from conftest import wait_for_border
 from PyQt5.QtCore import QEvent
-from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QComboBox, QPushButton, QSlider
 
 from pcie_eq.auto_tune import auto_pam4_dfe_taps
@@ -48,14 +48,6 @@ def _height(page):
 
 def _results(page):
     return [page.tiles[key].result_label.text() for key in ("channel", "ctle", "dfe")]
-
-
-def _wait_for_the_border(page):
-    for _ in range(300):
-        if not page.contour_finder.is_busy():
-            return
-        QTest.qWait(10)
-    raise AssertionError("The border was not found.")
 
 
 # ---------- Start, lessons and examples ----------
@@ -222,9 +214,9 @@ def test_the_wave_after_the_dfe_is_exact_at_the_samples(win, page):
     assert np.allclose(samples[PAM4_WARMUP_SYMBOLS:size], result.dfe_corrected_samples[PAM4_WARMUP_SYMBOLS:size])
 
 
-def test_the_borders_of_all_eyes_contain_their_heights(page):
+def test_the_borders_of_all_eyes_contain_their_heights(own_border_worker, page):
     page.use_setup(PAM4_LESSONS[4].setup)
-    _wait_for_the_border(page)
+    wait_for_border(page)
     times, voltages = page.opening_marks.contour.getData()
     openings = page.link_history.result.openings
     parts = np.split(voltages, np.flatnonzero(np.isnan(voltages)))

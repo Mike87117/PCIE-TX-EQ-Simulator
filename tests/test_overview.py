@@ -1,10 +1,10 @@
 """The NRZ tab of the overview: all stages at once, the lessons, and Auto results that follow the settings."""
 
-import time
 from dataclasses import replace
 
 import numpy as np
 import pytest
+from conftest import wait_for_border
 from PyQt5.QtCore import QEvent, QPoint, Qt
 from PyQt5.QtGui import QMouseEvent
 from PyQt5.QtTest import QTest
@@ -569,11 +569,9 @@ def test_density_eye_and_waveform(win):
     assert not win.eye_density.isVisible()  # The DFE is off.
 
 
-def test_the_border_of_the_eye_appears_after_a_pause(win):
+def test_the_border_of_the_eye_appears_after_a_pause(own_border_worker, win):
     win.nrz_page.use_setup(LESSONS[4].setup)
-    end = time.monotonic() + 20
-    while win.nrz_page.contour_finder.is_busy() and time.monotonic() < end:
-        QApplication.processEvents()
+    wait_for_border(win.nrz_page)
     times, voltages = win.nrz_page.opening_marks.contour.getData()
     at_sample = voltages[np.isclose(times, 1.0)]
     assert np.ptp(at_sample) == pytest.approx(_height(win), rel=0.1)
