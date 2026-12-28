@@ -81,6 +81,51 @@ def test_jitter_follows_the_dual_edge_formula(jitter):
             assert bathtub[_column(eye, offset)] == pytest.approx(expected, rel=0.1)
 
 
+@pytest.mark.parametrize("dj, dcd", [(0.15, 0.0), (0.0, 0.12), (0.1, 0.08)])
+def test_deterministic_jitter_and_duty_cycle_distortion_follow_the_formula(dj, dcd):
+    """As above. DJ moves each edge by half of it to either side, and DCD moves the two edges of a bit apart or together."""
+    jitter = 0.03
+    config = replace(
+        NRZ, pre_db=0.0, de_db=0.0, channel=LOSSLESS, jitter_rms=jitter, jitter_dj=dj, jitter_dcd=dcd
+    )
+    eye = calculate_statistical_eye(config, "Channel", 15)
+    bathtub, compared = eye.bathtub(0), 0
+    for offset in range(-12, 13):
+        before, after = (15.5 + offset) / SPB, (16.5 - offset) / SPB
+        expected = np.mean([
+            (_tail((before - moved) / jitter) + _tail((after - moved) / jitter)) / 2
+            for moved in (dj / 2 + dcd / 2, dj / 2 - dcd / 2, -dj / 2 + dcd / 2, -dj / 2 - dcd / 2)
+        ])
+        if expected > 1e-12:
+            compared += 1
+            assert bathtub[_column(eye, offset)] == pytest.approx(expected, rel=0.1)
+    assert compared >= 8
+
+
+def test_duty_cycle_distortion_alone_takes_its_half_from_each_side_of_the_eye():
+    config = replace(NRZ, pre_db=0.0, de_db=0.0, channel=LOSSLESS)
+    for change in ({"jitter_dcd": 0.125}, {"jitter_dj": 0.125}, {"jitter_dcd": 0.0625, "jitter_dj": 0.0625}):
+        # The samples have steps of 1/32 UI. The edges themselves lie half a step after the last open sample.
+        width = calculate_statistical_eye(replace(config, **change), "Channel", 15).opening(0, 1e-12).width_ui
+        assert width == pytest.approx(1 - 0.125 - 1 / SPB, abs=1 / SPB)
+
+
+@pytest.mark.parametrize("phase", [2, 8, 15, 22, 28])
+def test_width_is_the_same_from_every_phase(phase):
+    """Near one end of the eye, the other end is almost 1 UI away. The eye used to be cut off at 0.75 UI."""
+    config = replace(NRZ, pre_db=0.0, de_db=0.0, channel=LOSSLESS, noise_rms=0.01)
+    opening = calculate_statistical_eye(config, "Channel", phase).opening(0, 1e-12)
+    assert opening.width_ui == pytest.approx(1.0, abs=1 / SPB + 0.001)
+    assert opening.offsets_ui[0] == pytest.approx(-phase / SPB, abs=1 / SPB)
+
+
+def test_the_far_end_of_a_wide_eye_is_not_cut_off():
+    config = replace(NRZ, channel_alpha=0.3, noise_rms=0.01)
+    openings = [calculate_statistical_eye(config, "CTLE", phase).opening(0, 1e-12) for phase in (5, 15)]
+    assert openings[0].offsets_ui[1] > 0.8
+    assert openings[0].width_ui == pytest.approx(openings[1].width_ui, abs=0.02)
+
+
 @pytest.mark.parametrize("alpha", [0.08, 0.04])
 def test_height_without_noise_is_the_worst_pattern(alpha):
     bits = np.array(list(product((-1.0, 1.0), repeat=13)))
@@ -144,6 +189,10 @@ def _long_simulation(config, stage, count, phase, offsets):
         levels = gen6_pam4_fir(symbols, config.cm2, config.cm1, config.cp1)[0]
     wave = np.repeat(levels, SPB)
     late = rng.normal(0, config.jitter_rms * SPB, count) if config.jitter_rms else np.zeros(count)
+    if config.jitter_dj or config.jitter_dcd:
+        late += rng.choice([-0.5, 0.5], count) * config.jitter_dj * SPB
+        late[::2] += config.jitter_dcd / 2 * SPB
+        late[1::2] -= config.jitter_dcd / 2 * SPB
     change, edges = np.diff(levels, prepend=levels[-1]), SPB * np.arange(count)
     for offset in range(-SPB + 1, SPB - 1):
         wave[(edges + offset) % wave.size] += change * (np.clip(offset + 1 - late, 0, 1) - (offset >= 0))
@@ -163,6 +212,8 @@ def _long_simulation(config, stage, count, phase, offsets):
 @pytest.mark.parametrize("config, stage", [
     (replace(NRZ, jitter_rms=0.03), "Channel"),
     (replace(NRZ, dfe_taps=TAPS, jitter_rms=0.02, noise_rms=0.02, reference_ctle=ReferenceCtle("32 GT/s", -7)), "DFE"),
+    (replace(NRZ, dfe_taps=TAPS, jitter_rms=0.015, jitter_dj=0.1, jitter_dcd=0.1, noise_rms=0.01, ctle_gain=0.4), "DFE"),
+    (replace(PAM4, jitter_dj=0.06, jitter_dcd=0.08, noise_rms=0.005), "CTLE"),
     (replace(PAM4, noise_rms=0.01), "CTLE"),
     (replace(PAM4, dfe_taps=TAPS, jitter_rms=0.02, noise_rms=0.005), "DFE"),
     (replace(NRZ, crosstalk=Crosstalk(NEAR_END, 0.08), ctle_gain=0.5, noise_rms=0.01), "Channel"),
@@ -354,6 +405,9 @@ def _simulate_nrz_samples(config, stage, phase, size, random):
     # One sample cannot show that the noise of neighboring samples is related.
     samples += config.noise_rms * np.sqrt(np.sum(equalize(unit) ** 2)) * random.standard_normal(size)
     moves = config.jitter_rms * SPB * random.standard_normal(size)
+    if config.jitter_dj or config.jitter_dcd:
+        moves += (random.randint(2, size=size) - 0.5) * config.jitter_dj * SPB
+        moves += (0.5 - np.arange(size) % 2) * config.jitter_dcd * SPB
     edges = levels - np.roll(levels, 1)
     for age in range(-4, 25):
         still = time + SPB * age
@@ -368,7 +422,9 @@ def _simulate_nrz_samples(config, stage, phase, size, random):
           dfe_taps=[0.15, 0.05, 0.0]), "DFE", 24),
     (dict(pre_db=2.5, de_db=-3.5, channel_alpha=0.05, noise_rms=0.03, jitter_rms=0.02, ctle_gain=0.5,
           crosstalk=Crosstalk(NEAR_END, 0.08)), "CTLE", 24),
-], ids=["noise", "jitter", "DFE", "crosstalk"])
+    (dict(pre_db=1.9, de_db=-3.5, channel_alpha=0.05, noise_rms=0.03, jitter_rms=0.02, jitter_dj=0.12, jitter_dcd=0.1,
+          ctle_gain=0.5), "CTLE", 24),
+], ids=["noise", "jitter", "DFE", "crosstalk", "DJ and DCD"])
 def test_nrz_agrees_with_millions_of_bits(settings, stage, phase):
     config, size, random = replace(NRZ, **settings), 2 ** 17, np.random.RandomState(6)
     eye = calculate_statistical_eye(config, stage, phase, only_sampling_point=True)
@@ -388,7 +444,8 @@ def test_nrz_agrees_with_millions_of_bits(settings, stage, phase):
     (dict(pre_db=3.5, de_db=0.0, channel_alpha=0.058, jitter_rms=0.03, ctle_gain=0.5), "CTLE", 24),
     (dict(pre_db=0.0, de_db=-9.5, channel_alpha=0.086, jitter_rms=0.03, crosstalk=Crosstalk(FAR_END, 0.04)), "CTLE", 20),
     (dict(pre_db=3.5, de_db=-6.0, channel_alpha=0.06, noise_rms=0.01, dfe_taps=TAPS), "DFE", 24),
-], ids=["jitter", "crosstalk", "noise"])
+    (dict(pre_db=3.5, de_db=0.0, channel_alpha=0.07, jitter_rms=0.01, jitter_dj=0.08, jitter_dcd=0.08, ctle_gain=0.5), "CTLE", 24),
+], ids=["jitter", "crosstalk", "noise", "DJ and DCD"])
 def test_nrz_agrees_with_a_very_fine_calculation(settings, stage, phase, monkeypatch):
     def heights():
         eye = calculate_statistical_eye(replace(NRZ, **settings), stage, phase, only_sampling_point=True)
@@ -406,7 +463,8 @@ def test_nrz_agrees_with_a_very_fine_calculation(settings, stage, phase, monkeyp
     dict(cm2=0.0, cm1=0.0, cp1=0.0, channel_alpha=0.05, jitter_rms=0.03, noise_rms=0.01, ctle_gain=0.4),
     dict(cm2=0.0, cm1=-0.1, cp1=-0.05, channel_alpha=0.05, noise_rms=0.05),
     dict(cm2=0.0, cm1=-0.1, cp1=-0.05, channel_alpha=0.05, jitter_rms=0.05),
-], ids=["three TX taps", "no TX taps", "noise only", "jitter only"])
+    dict(cm2=0.04, cm1=-0.1, cp1=-0.05, channel_alpha=0.06, jitter_dj=0.08, jitter_dcd=0.05, noise_rms=0.01),
+], ids=["three TX taps", "no TX taps", "noise only", "jitter only", "DJ and DCD"])
 def test_pam4_agrees_with_a_very_fine_calculation(settings, monkeypatch):
     config = replace(PAM4, phase_stage="DFE", **settings)
     config = replace(config, dfe_taps=auto_pam4_dfe_taps(config))

@@ -11,7 +11,6 @@ from pcie_eq.auto_tune import auto_pam4_dfe_taps, auto_receiver
 from pcie_eq.crosstalk import NEAR_END, Crosstalk
 from pcie_eq.dfe_phase import resolve_pam4_dfe_sampling_phase
 from pcie_eq.eq_search import search_key
-from pcie_eq.metrics import PAM4_JITTER_REACH
 from pcie_eq.models import Pam4SimulationConfig
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_pam4_presets, smallest_opening
@@ -102,7 +101,7 @@ def test_jitter_keeps_the_distance_from_the_edge():
     wave = _wave(shape)
 
     def phase(reach):
-        return resolve_pam4_dfe_sampling_phase(wave, SYMBOLS, reach / PAM4_JITTER_REACH / SPB)
+        return resolve_pam4_dfe_sampling_phase(wave, SYMBOLS, reach)
 
     # The largest eye without jitter, then the phases nearest the middle whose whole range has large eyes.
     assert (phase(0), phase(5), phase(7), phase(8)) == (26, 16, 17, 18)
@@ -111,7 +110,7 @@ def test_jitter_keeps_the_distance_from_the_edge():
 def test_all_movements_share_the_thresholds():
     """Every eye is open at every phase, but from phase 18 on at other voltages."""
     moved = (SYMBOLS[:, None] + np.where(np.arange(SPB) < 18, 0.0, 0.5)).ravel()
-    assert resolve_pam4_dfe_sampling_phase(moved, SYMBOLS, 4 / PAM4_JITTER_REACH / SPB) == 13
+    assert resolve_pam4_dfe_sampling_phase(moved, SYMBOLS, 4) == 13
 
 
 def test_wrong_symbols_count_more_than_a_large_eye():

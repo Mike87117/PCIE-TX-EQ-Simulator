@@ -1,7 +1,7 @@
 """Explanations of things that have no tooltip of their own, or whose meaning changes with the view."""
 
 __all__ = [
-    "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PARTS_DETAILS", "PARTS_SETUP", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
+    "DCD_TIP", "DJ_TIP", "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PARTS_DETAILS", "PARTS_SETUP", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
     "PAM4_TIME_TIP", "PLOT_TEXTS", "RATES_TIP", "SWEEP_TIP", "TABS_TIP", "WINDOW_SETUP",
 ]
 
@@ -75,6 +75,14 @@ PAM4_STATUS_TIPS = {
     "Spread:": "Range of all samples at the sampling time, from the lowest to the highest.",
 }
 
+DJ_TIP = (
+    "Deterministic jitter (DJ), peak to peak: every transmitted edge is either early or late by half of this value.\n"
+    "Measurement reports call it DJ(dd). If theirs contains the DCD, subtract the DCD here."
+)
+DCD_TIP = (
+    "Duty cycle distortion (DCD), peak to peak: the edges are early and late in turn, by half of this value.\n"
+    "Long and short symbols then follow each other. It is also called even-odd jitter."
+)
 SWEEP_TIP = "Try many values of one setting, to find where the eye is largest and where it closes."
 RATES_TIP = "Show how fast the same line can run: 8, 16, 32 or 64 GT/s."
 # What to select for a window of the View menu. Only this is shown in the window itself.
@@ -104,6 +112,9 @@ WINDOW_SETUP = {
     "PAM4 Error Bursts": (
         "Set the noise and the DFE taps in the PAM4 tab, for example with Auto DFE, and here the number of "
         "Symbols."
+    ),
+    "Jitter Breakdown": (
+        "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure."
     ),
     "Impedance Profile (TDR)": (
         "Load an S-parameter file or choose Cascaded Parts in the main window, and choose here how fast the test edge "
@@ -222,6 +233,25 @@ MENU_DETAILS = {
         "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
         "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
         "symbols. There is no error correction. This is a teaching model and not a compliance result.",
+    )),
+    "Jitter Breakdown": "\n".join((
+        "Jitter means that an edge comes too early or too late, which makes the eye narrower. Its types have different "
+        "causes, so it helps to know which one takes the most width.",
+        "RJ, random jitter: comes from noise in the clock. The rarer the errors that count, the more width it takes. Set "
+        "it with Jitter, as an RMS value.",
+        "DJ, deterministic jitter: has a largest value, for example from power supply noise. It takes the same width at "
+        "every error rate.",
+        "DCD, duty cycle distortion: long and short symbols follow each other, because the clock is high for longer than "
+        "it is low, or the other way round.",
+        "How to use it: enter the three values of your transmitter from a measurement report. Use those of the "
+        "transmitter alone, because the program already simulates the jitter that the channel adds.",
+        "How to read it: each row has only one type of jitter. Width Lost is what it takes from the eye without jitter. "
+        "Reduce the type with the largest value first. The lost widths do not add up exactly.",
+        "In the plot, DJ and DCD move the walls of the eye inwards, and RJ makes them less steep.",
+        "TJ is the total jitter of the transmitter at the target error rate, by the usual dual-Dirac formula. The eye can "
+        "lose more than TJ, because a lossy channel makes jitter larger. With noise it can also lose less, because noise and "
+        "RJ are rarely large at the same time.",
+        _ENDLESS,
     )),
     "Impedance Profile (TDR)": "\n".join((
         "A fast edge is sent into the channel. Wherever the impedance changes, a part of it comes back. Its time shows "

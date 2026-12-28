@@ -3,7 +3,6 @@
 import numpy as np
 
 from pcie_eq.cursors import DFE_TAP_LIMIT
-from pcie_eq.metrics import NRZ_JITTER_REACH, PAM4_JITTER_REACH, jitter_reach_samples
 from pcie_eq.pam4_rx import PAM4_LEVELS, pam4_level_index
 from pcie_eq.pcie6_dfe import PCIE6_TAPS, limit_pcie6_taps
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count
@@ -39,19 +38,19 @@ def _nearest_middle_order(heights, phases, spb):
     return np.lexsort((phases, abs(phases - spb // 2), -np.round(heights, 9)))
 
 
-def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
+def resolve_dfe_sampling_phase(wave, symbols, reach=0, spb=32):
     """
     Return the phase with the largest eye height after the DFE.
 
     wave is the output of the CTLE for random symbols, without noise, crosstalk and jitter. The eye has to stay
-    open while the edges move by NRZ_JITTER_REACH times the jitter, so the smallest height in this range counts.
+    open while the edges move by reach samples to each side, so the smallest height in this range counts. See
+    jitter_reach_samples().
     A short simulation with jitter would hardly contain such rare edges. Without jitter only the phase itself
     counts, even right before the edge of the bit.
 
     Ties go to the phase nearest the middle of the symbol, then to the smaller phase.
     """
     phases = np.arange(sampling_phase_count(spb))
-    reach = jitter_reach_samples(jitter_rms, spb, NRZ_JITTER_REACH)
     samples, sent, earlier = _samples_at_phases(wave, symbols, phases, reach, spb)
 
     def smallest_heights(phases, taps):
@@ -68,19 +67,18 @@ def resolve_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32):
     return int(phases[order(phases, taps)[0]])
 
 
-def resolve_pam4_dfe_sampling_phase(wave, symbols, jitter_rms=0.0, spb=32, tap_count=_TAPS):
+def resolve_pam4_dfe_sampling_phase(wave, symbols, reach=0, spb=32, tap_count=_TAPS):
     """
     Return the phase with the largest minimum eye after the DFE, of the phases with the fewest wrong symbols.
 
     wave is the output of the CTLE for random symbols, without noise, crosstalk and jitter. The transmitter is
     a linear filter, so the taps with the smallest average error need no search. 16 taps keep the limits of the
     PCIe 6.0 reference receiver. With jitter, the eyes have to stay
-    open at fixed thresholds while the edges move by PAM4_JITTER_REACH times the jitter.
+    open at fixed thresholds while the edges move by reach samples to each side.
 
     Ties are resolved as for NRZ. If the eyes cannot be measured, the result is the middle of the symbol.
     """
     phases = np.arange(sampling_phase_count(spb))
-    reach = jitter_reach_samples(jitter_rms, spb, PAM4_JITTER_REACH)
     samples, sent, earlier = _samples_at_phases(np.asarray(wave, dtype=float), symbols, phases, reach, spb, tap_count)
     groups = [np.isclose(sent, level) for level in PAM4_LEVELS]
     if sent.size < 20 or min(np.count_nonzero(group) for group in groups) < 5:

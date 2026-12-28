@@ -25,6 +25,7 @@ from pcie_eq.pam4_rx import (
 from pcie_eq.rx_eq import apply_ctle, run_rx_pipeline
 from pcie_eq.metrics import (
     PAM4_JITTER_REACH,
+    has_jitter,
     jitter_reach_samples,
     estimate_pam4_common_t_center_phase,
     measure_pam4_openings,
@@ -51,6 +52,12 @@ def _resolve_channel(config) -> ChannelConfig:
     return ChannelConfig(mode="legacy_lowpass", alpha=config.channel_alpha)
 
 
+def _transmitted_wave(tx_symbols, config):
+    return jittered_wave(
+        tx_symbols, config.spb, config.jitter_rms, config.impairment_seed, config.jitter_dj, config.jitter_dcd
+    )
+
+
 def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
     """Execute the full NRZ simulation pipeline."""
     validate_sampling_phase(config.spb, config.sampling_phase)
@@ -58,7 +65,7 @@ def run_nrz_simulation(config: NrzSimulationConfig) -> NrzSimulationResult:
     tx_symbols = tx_eq_levels(
         config.symbols, config.pre_db, config.de_db
     )
-    tx_wave = jittered_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
+    tx_wave = _transmitted_wave(tx_symbols, config)
     channel = _resolve_channel(config)
     ch_wave = apply_channel(tx_wave, channel).values
     if config.crosstalk is not None:
@@ -141,7 +148,7 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
         config.cm1,
         config.cp1,
     )
-    tx_wave = jittered_wave(tx_symbols, config.spb, config.jitter_rms, config.impairment_seed)
+    tx_wave = _transmitted_wave(tx_symbols, config)
     channel = _resolve_channel(config)
     ctle = config.ctle_gain, config.ctle_alpha, config.reference_ctle, config.spb
     clean_ch = apply_channel(tx_wave, channel).values
@@ -151,16 +158,16 @@ def run_pam4_simulation(config: Pam4SimulationConfig) -> Pam4SimulationResult:
     # so they would only make the phase and the thresholds random.
     # The jitter counts, but its rare large values are not in this short waveform.
     still_ctle = clean_ctle
-    if config.jitter_rms > 0.0:
+    if has_jitter(config):
         still_ctle = apply_ctle(apply_channel(np.repeat(tx_symbols, config.spb), channel).values, *ctle)
+    reach = jitter_reach_samples(config, PAM4_JITTER_REACH)
     if config.phase_stage == "DFE":
         phase = resolve_pam4_dfe_sampling_phase(
-            still_ctle, config.symbols, config.jitter_rms, config.spb, len(config.dfe_taps)
+            still_ctle, config.symbols, reach, config.spb, len(config.dfe_taps)
         )
     else:
         phase, _ = estimate_pam4_common_t_center_phase(
-            still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb,
-            reach=jitter_reach_samples(config.jitter_rms, config.spb, PAM4_JITTER_REACH),
+            still_ctle, config.symbols, old_phase=config.old_phase, spb=config.spb, reach=reach,
         )
     ch_wave = clean_ch
     if config.crosstalk is not None:

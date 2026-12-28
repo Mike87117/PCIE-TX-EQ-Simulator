@@ -17,6 +17,7 @@ from pcie_eq.tx_eq import (
 )
 from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
 from pcie_eq.eq_search import auto_ctle
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
@@ -73,6 +74,8 @@ class Pam4ControllerMixin:
         self.set_slider_value_silent(
             self.pam4_slider_jitter["slider"], round(self.pam4_jitter_rms_current * 1000)
         )
+        self.set_slider_value_silent(self.pam4_slider_dj["slider"], round(self.pam4_jitter_dj_current * 1000))
+        self.set_slider_value_silent(self.pam4_slider_dcd["slider"], round(self.pam4_jitter_dcd_current * 1000))
         self.set_slider_value_silent(
             self.pam4_slider_ctle["slider"], round(self.pam4_ctle_boost_current * 1000)
         )
@@ -116,6 +119,8 @@ class Pam4ControllerMixin:
             (self.pam4_slider_alpha["edit"], f"{self.pam4_alpha_current:.3f}"),
             (self.pam4_slider_noise["edit"], format_rms(self.pam4_noise_rms_current)),
             (self.pam4_slider_jitter["edit"], format_rms(self.pam4_jitter_rms_current)),
+            (self.pam4_slider_dj["edit"], format_rms(self.pam4_jitter_dj_current)),
+            (self.pam4_slider_dcd["edit"], format_rms(self.pam4_jitter_dcd_current)),
             (self.pam4_slider_ctle["edit"], f"{self.pam4_ctle_boost_current:.3f}"),
             *((row["edit"], f"{tap:.3f}") for row, tap in zip(self.pam4_slider_dfe, self.pam4_dfe_taps_current)),
         ]
@@ -178,6 +183,8 @@ class Pam4ControllerMixin:
                 return
             self.pam4_noise_rms_current = self.slider_value(self.pam4_slider_noise, self.pam4_noise_rms_current)
             self.pam4_jitter_rms_current = self.slider_value(self.pam4_slider_jitter, self.pam4_jitter_rms_current)
+            self.pam4_jitter_dj_current = self.slider_value(self.pam4_slider_dj, self.pam4_jitter_dj_current)
+            self.pam4_jitter_dcd_current = self.slider_value(self.pam4_slider_dcd, self.pam4_jitter_dcd_current)
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
 
@@ -215,6 +222,12 @@ class Pam4ControllerMixin:
                 elif target == "jitter":
                     value = float(self.pam4_slider_jitter["edit"].text())
                     self.pam4_jitter_rms_current = float(np.clip(value, 0.0, 0.1))
+                elif target == "dj":
+                    value = float(self.pam4_slider_dj["edit"].text())
+                    self.pam4_jitter_dj_current = float(np.clip(value, 0.0, MAX_DJ_UI))
+                elif target == "dcd":
+                    value = float(self.pam4_slider_dcd["edit"].text())
+                    self.pam4_jitter_dcd_current = float(np.clip(value, 0.0, MAX_DCD_UI))
             except ValueError:
                 self.pam4_sync_ui_from_state(update_edits=True)
                 return
@@ -365,7 +378,7 @@ class Pam4ControllerMixin:
                 return
             self.pam4_alpha_current = 0.08
             self.pam4_noise_rms_current = 0.0
-            self.pam4_jitter_rms_current = 0.0
+            self.pam4_jitter_rms_current = self.pam4_jitter_dj_current = self.pam4_jitter_dcd_current = 0.0
             self.pam4_crosstalk_menu.reset()
             self.pam4_channel_menu.reset()
             self.pam4_sync_ui_from_state(update_edits=True)
@@ -466,6 +479,8 @@ class Pam4ControllerMixin:
             self.pam4_ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
             self.pam4_noise_rms_current = result.config.noise_rms
             self.pam4_jitter_rms_current = result.config.jitter_rms
+            self.pam4_jitter_dj_current = result.config.jitter_dj
+            self.pam4_jitter_dcd_current = result.config.jitter_dcd
         self.apply_found_pam4_eq(result)
         self.tabs.setCurrentWidget(self.pam4_tab)
         if message:
@@ -522,6 +537,8 @@ class Pam4ControllerMixin:
             eye_ui=EYE_UI,
             noise_rms=self.pam4_noise_rms_current,
             jitter_rms=self.pam4_jitter_rms_current,
+            jitter_dj=self.pam4_jitter_dj_current,
+            jitter_dcd=self.pam4_jitter_dcd_current,
             crosstalk=self.pam4_crosstalk_menu.crosstalk(),
             ctle_gain=self.pam4_ctle_boost_current,
             reference_ctle=self.pam4_ctle_menu.reference(),
@@ -535,6 +552,7 @@ class Pam4ControllerMixin:
         self.pam4_compare.schedule_update()
         self.pam4_sweep.schedule_update()
         self.pam4_tap_map.schedule_update()
+        self.pam4_jitter.schedule_update()
         self.pam4_error_bursts.schedule_update()
         res = run_simulation(self.pam4_config())
         self.pam4_t_center_phase = res.t_center_phase

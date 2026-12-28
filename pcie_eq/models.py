@@ -34,6 +34,9 @@ class NrzSimulationConfig:
     # Standard deviations: noise at the receiver input, and transmitter edge timing in UI.
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
+    # Deterministic jitter and duty cycle distortion of the transmitter, peak to peak in UI. See impairments.py.
+    jitter_dj: float = 0.0
+    jitter_dcd: float = 0.0
     impairment_seed: int = 0
     # From a neighboring lane, before the receiver EQ. None means no crosstalk.
     crosstalk: Crosstalk | None = None
@@ -57,6 +60,9 @@ class Pam4SimulationConfig:
     # Standard deviations: noise at the receiver input, and transmitter edge timing in UI.
     noise_rms: float = 0.0
     jitter_rms: float = 0.0
+    # Deterministic jitter and duty cycle distortion of the transmitter, peak to peak in UI. See impairments.py.
+    jitter_dj: float = 0.0
+    jitter_dcd: float = 0.0
     impairment_seed: int = 0
     # From a neighboring lane, before the receiver EQ. None means no crosstalk.
     crosstalk: Crosstalk | None = None

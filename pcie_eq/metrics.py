@@ -8,6 +8,7 @@ from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, validate_
 __all__ = [
     "NRZ_JITTER_REACH",
     "PAM4_JITTER_REACH",
+    "has_jitter",
     "jitter_reach_samples",
     "calc_pam4_eye_openings_at_phase",
     "measure_pam4_openings",
@@ -21,14 +22,19 @@ __all__ = [
     "calculate_eye_metrics",
 ]
 
-# The eye has to stay open while the edges move by this many times the RMS jitter. Gaussian jitter is beyond it about as
+# The eye has to stay open while the edges move by this many times the RMS jitter, and by all of the DJ and DCD. Gaussian jitter is beyond it about as
 # often as the usual error rate: 1e-12 for NRZ, and 1e-6 for PAM4.
 NRZ_JITTER_REACH, PAM4_JITTER_REACH = 7.0, 5.0
 
 
-def jitter_reach_samples(jitter_rms, spb, reach):
-    """Return how many samples the edges can move, for NRZ_JITTER_REACH or PAM4_JITTER_REACH."""
-    return int(np.ceil(reach * jitter_rms * spb))
+def has_jitter(config):
+    """Return whether any type of jitter is on."""
+    return max(config.jitter_rms, config.jitter_dj, config.jitter_dcd) > 0.0
+
+
+def jitter_reach_samples(config, reach):
+    """Return how many samples the edges can move to each side, for NRZ_JITTER_REACH or PAM4_JITTER_REACH."""
+    return int(np.ceil((reach * config.jitter_rms + (config.jitter_dj + config.jitter_dcd) / 2) * config.spb))
 
 
 def _worst_within_reach(lows, highs, errors, reach):

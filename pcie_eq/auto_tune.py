@@ -45,12 +45,12 @@ def auto_sampling_phase(config, stage="CTLE"):
     tuned for this phase. The channel stage has the phase of the CTLE stage.
     """
     # The jitter is part of the choice, but a short simulation does not have its rare large values.
-    clean = replace(_without_noise(config), jitter_rms=0.0)
+    clean = replace(_without_noise(config), jitter_rms=0.0, jitter_dj=0.0, jitter_dcd=0.0)
+    reach = jitter_reach_samples(config, NRZ_JITTER_REACH)
     if stage == "DFE":
         symbols = _training_symbols()
         wave = run_simulation(replace(clean, symbols=symbols)).ctle_wave
-        return resolve_dfe_sampling_phase(wave, symbols, config.jitter_rms, config.spb)
-    reach = jitter_reach_samples(config.jitter_rms, config.spb, NRZ_JITTER_REACH)
+        return resolve_dfe_sampling_phase(wave, symbols, reach, config.spb)
     return resolve_nrz_sampling_phase(run_simulation(clean).ctle_wave, config.symbols, config.spb, reach)
 
 

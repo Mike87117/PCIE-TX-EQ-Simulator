@@ -193,10 +193,68 @@ CHINESE_TEXTS = {
         "接收端輸入的隨機 noise，在 CTLE 之前加入。發送端的滿刻度是 1。\n"
         "CTLE 也會放大這個 noise。"
     ),
-    "Random timing error of each transmitted edge, limited to 3 times this value.\n"
+    "Random jitter (RJ): a random timing error of each transmitted edge, limited to 3 times this value.\n"
     "Equal settings always give the same noise and jitter.": (
-        "每個發送 edge 的隨機時間誤差，最多到這個數值的 3 倍。\n"
+        "隨機抖動（RJ）：每個發送 edge 的隨機時間誤差，最多到這個數值的 3 倍。\n"
         "相同的設定一定會得到相同的 noise 和 jitter。"
+    ),
+    "Deterministic jitter (DJ), peak to peak: every transmitted edge is either early or late by half of this value.\n"
+    "Measurement reports call it DJ(dd). If theirs contains the DCD, subtract the DCD here.": (
+        "確定性抖動（DJ），峰對峰值：每個發送 edge 不是提早，就是延後這個數值的一半。\n"
+        "量測報告裡叫做 DJ(dd)。如果報告的 DJ 已經包含 DCD，這裡要先扣掉 DCD。"
+    ),
+    "Duty cycle distortion (DCD), peak to peak: the edges are early and late in turn, by half of this value.\n"
+    "Long and short symbols then follow each other. It is also called even-odd jitter.": (
+        "佔空比失真（DCD），峰對峰值：edge 輪流提早和延後這個數值的一半，\n"
+        "所以 symbol 會一長一短交替。也叫做 even-odd jitter。"
+    ),
+    "Show how much of the eye width of the shown tab each type of jitter takes.": (
+        "顯示目前分頁裡，每一種 jitter 各吃掉多少 eye width。"
+    ),
+    "Set Jitter, DJ and DCD in the main window, and choose in its RX Eye/Wave View where to measure.": (
+        "在主視窗設定 Jitter、DJ 和 DCD，並用 RX Eye/Wave View 選擇要在哪裡量測。"
+    ),
+    "All jitter is 0. Set Jitter, DJ or DCD in the main window.": "Jitter 都是 0。請在主視窗設定 Jitter、DJ 或 DCD。",
+    "The eye with all other settings, but without any jitter.": "其他設定都不變，但完全沒有 jitter 的 eye。",
+    "Only the random jitter, which is Jitter in the main window.": "只有隨機抖動，也就是主視窗的 Jitter。",
+    "Only the deterministic jitter.": "只有確定性抖動。",
+    "Only the duty cycle distortion.": "只有佔空比失真。",
+    "The eye with all of your settings.": "包含所有設定的 eye。",
+    "Jitter means that an edge comes too early or too late, which makes the eye narrower. Its types have different "
+    "causes, so it helps to know which one takes the most width.": (
+        "Jitter 是 edge 太早或太晚到，會讓 eye 變窄。每一種 jitter 的原因不同，所以要知道哪一種吃掉最多寬度。"
+    ),
+    "RJ, random jitter: comes from noise in the clock. The rarer the errors that count, the more width it takes. Set "
+    "it with Jitter, as an RMS value.": (
+        "RJ（隨機抖動）：來自 clock 的雜訊。要求的錯誤率越低，它吃掉的寬度越多。用 Jitter 設定，單位是 RMS。"
+    ),
+    "DJ, deterministic jitter: has a largest value, for example from power supply noise. It takes the same width at "
+    "every error rate.": (
+        "DJ（確定性抖動）：有固定的最大值，例如電源雜訊造成的抖動。不管錯誤率多低，吃掉的寬度都差不多。"
+    ),
+    "DCD, duty cycle distortion: long and short symbols follow each other, because the clock is high for longer than "
+    "it is low, or the other way round.": (
+        "DCD（佔空比失真）：clock 的高電位和低電位時間不一樣長，所以 symbol 一長一短交替。"
+    ),
+    "How to use it: enter the three values of your transmitter from a measurement report. Use those of the "
+    "transmitter alone, because the program already simulates the jitter that the channel adds.": (
+        "怎麼用：把量測報告裡發送端的三個數值填進主視窗。請用發送端本身的數值，因為 channel 造成的抖動程式已經模擬了。"
+    ),
+    "How to read it: each row has only one type of jitter. Width Lost is what it takes from the eye without jitter. "
+    "Reduce the type with the largest value first. The lost widths do not add up exactly.": (
+        "怎麼看：每一列只有一種 jitter，Width Lost 是它吃掉的寬度。先改善數值最大的那一種。各列相加不會剛好等於總和。"
+    ),
+    "In the plot, DJ and DCD move the walls of the eye inwards, and RJ makes them less steep.": (
+        "在圖上，DJ 和 DCD 會把兩側的曲線往內推，RJ 則讓曲線變得比較斜。"
+    ),
+    "TJ is the total jitter of the transmitter at the target error rate, by the usual dual-Dirac formula. The eye can "
+    "lose more than TJ, because a lossy channel makes jitter larger. With noise it can also lose less, because noise and "
+    "RJ are rarely large at the same time.": (
+        "TJ 是發送端在目標錯誤率下的總抖動，用常見的 dual-Dirac 公式計算。Eye 損失的寬度可能比 TJ 多，因為有 loss 的 "
+        "channel 會放大 jitter。有 noise 時也可能比較少，因為 noise 和 RJ 很少同時很大。"
+    ),
+    "The simulation can have a DJ and a DCD of at most {} UI each, so this rate was not tried.": (
+        "模擬的 DJ 和 DCD 各自最多只能到 {} UI，所以沒有計算這個速率。"
     ),
     "A neighboring lane sends its own random data at the same rate. Its transitions couple into this lane.\n"
     "Far-end: the crosstalk travels through the same channel as the signal, which weakens it.\n"

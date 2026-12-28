@@ -35,6 +35,8 @@ def test_nrz_simulation_config_field_contract_and_defaults():
         "channel",
         "noise_rms",
         "jitter_rms",
+        "jitter_dj",
+        "jitter_dcd",
         "impairment_seed",
         "crosstalk",
         "reference_ctle",
@@ -56,6 +58,7 @@ def test_nrz_simulation_config_field_contract_and_defaults():
     assert cfg.eye_ui == 2
     assert cfg.channel is None
     assert (cfg.noise_rms, cfg.jitter_rms, cfg.impairment_seed) == (0.0, 0.0, 0)
+    assert (cfg.jitter_dj, cfg.jitter_dcd) == (0.0, 0.0)
     assert cfg.reference_ctle is None
     assert cfg.crosstalk is None
 
@@ -102,6 +105,8 @@ def test_pam4_simulation_config_field_contract_and_defaults():
         "channel",
         "noise_rms",
         "jitter_rms",
+        "jitter_dj",
+        "jitter_dcd",
         "impairment_seed",
         "crosstalk",
         "ctle_gain",
@@ -126,6 +131,7 @@ def test_pam4_simulation_config_field_contract_and_defaults():
     assert cfg_default.eye_ui == 2
     assert cfg_default.channel is None
     assert (cfg_default.noise_rms, cfg_default.jitter_rms, cfg_default.impairment_seed) == (0.0, 0.0, 0)
+    assert (cfg_default.jitter_dj, cfg_default.jitter_dcd) == (0.0, 0.0)
     assert cfg_default.reference_ctle is None
     assert cfg_default.crosstalk is None
 

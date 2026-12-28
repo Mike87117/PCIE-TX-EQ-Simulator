@@ -56,6 +56,7 @@ def _sections(window):
             ("Load CSV", channel.load_button), ("Load S-params", channel.s21_button), ("Port Pairs", channel.pairs_combo),
             ("Edit Parts", channel.parts_button),
             ("Noise (RMS)", window.slider_noise["slider"]), ("Jitter (UI RMS)", window.slider_jitter["slider"]),
+            ("DJ (UI p-p)", window.slider_dj["slider"]), ("DCD (UI p-p)", window.slider_dcd["slider"]),
             ("Crosstalk", window.crosstalk_menu.combo), ("Crosstalk Strength", window.crosstalk_menu.strength_row["slider"]),
         )),
         ("NRZ: RX EQ", _tips(

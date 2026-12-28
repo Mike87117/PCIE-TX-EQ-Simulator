@@ -12,7 +12,7 @@ from main import PCIeTxEqSimulator
 from pcie_eq import impairments
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.gui.constants import SPB
-from pcie_eq.impairments import MAX_JITTER_RMS_UI, add_receiver_noise, jittered_wave
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI, MAX_JITTER_RMS_UI, add_receiver_noise, jittered_wave
 from pcie_eq.metrics import resolve_nrz_sampling_phase
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.patterns import generate_random_nrz_bits
@@ -53,6 +53,42 @@ def test_jitter_moves_edges_by_the_requested_amount():
     np.testing.assert_allclose(_edge_times(jittered_wave(levels, SPB, 0.001)), shift / 50, atol=1e-12)
 
 
+def test_deterministic_jitter_moves_every_edge_by_half_of_it():
+    levels = np.tile([1.0, -1.0], 20_000)
+    shift = _edge_times(jittered_wave(levels, SPB, 0.0, dj=0.1))
+    np.testing.assert_allclose(np.abs(shift), 0.05, atol=1e-12)
+    # Both sides are equally likely, and do not depend on the edge before.
+    assert abs(shift.mean()) < 0.05 * 0.03
+    assert abs(np.corrcoef(shift[:-1], shift[1:])[0, 1]) < 0.03
+
+
+def test_duty_cycle_distortion_makes_long_and_short_symbols():
+    levels = np.tile([1.0, -1.0], 50)
+    shift = _edge_times(jittered_wave(levels, SPB, 0.0, dcd=0.08))
+    np.testing.assert_allclose(shift[1::2], 0.04, atol=1e-12)  # Before the even symbols.
+    np.testing.assert_allclose(shift[::2], -0.04, atol=1e-12)
+    # A late edge and then an early one: every second symbol is shorter by the whole value.
+    np.testing.assert_allclose(1 + np.diff(shift)[1::2], 0.92, atol=1e-12)
+
+
+def test_types_of_jitter_add_up():
+    levels = np.tile([1.0, -1.0], 500)
+    together = _edge_times(jittered_wave(levels, SPB, 0.02, dj=0.1, dcd=0.06))
+    alone = [_edge_times(jittered_wave(levels, SPB, *types)) for types in ((0.02,), (0.0, 0, 0.1), (0.0, 0, 0.0, 0.06))]
+    np.testing.assert_allclose(together, np.sum(alone, axis=0), atol=1e-12)
+
+
+def test_largest_jitter_of_all_types_never_passes_the_middle_of_a_bit():
+    levels = np.array([0.5, 1.0, -0.7, -0.5, 0.9] * 2000)
+    wave = jittered_wave(levels, SPB, MAX_JITTER_RMS_UI, dj=MAX_DJ_UI, dcd=MAX_DCD_UI).reshape(-1, SPB)
+    before, after = np.concatenate([levels[:1], levels[:-1]]), np.concatenate([levels[1:], levels[-1:]])
+    # The first half can only have this level and the one before it, and the second half this one and the next.
+    for half, other in ((wave[:, :SPB // 2], before), (wave[:, SPB // 2:], after)):
+        low, high = np.minimum(levels, other)[:, None], np.maximum(levels, other)[:, None]
+        assert np.all(half >= low - 1e-12) and np.all(half <= high + 1e-12)
+    assert np.any(np.abs(wave[:, SPB // 2 - 2] - levels) > 0.1)  # It comes close.
+
+
 def test_largest_jitter_keeps_levels_and_never_reaches_the_middle_of_a_bit():
     levels = np.array([0.5, 1.0, -0.7, -0.5, 0.9] * 200)
     wave = jittered_wave(levels, SPB, MAX_JITTER_RMS_UI).reshape(-1, SPB)
@@ -85,6 +121,10 @@ def test_bad_values_are_rejected(value):
         jittered_wave(SYMBOLS, SPB, value)
     with pytest.raises(ValueError, match="jitter_rms"):
         jittered_wave(SYMBOLS, SPB, MAX_JITTER_RMS_UI + 0.001)
+    for name, limit in (("dj", MAX_DJ_UI), ("dcd", MAX_DCD_UI)):
+        for wrong in (value, limit + 0.001):
+            with pytest.raises(ValueError, match=name):
+                jittered_wave(SYMBOLS, SPB, 0.0, **{name: wrong})
 
 
 def test_noise_enters_after_the_channel_and_before_the_ctle():

@@ -23,7 +23,7 @@ from pcie_eq.gui.preset_table import BEST_COLOR, make_item
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, UPDATE_DELAY_MS, format_rate
 from pcie_eq.gui.value_edit import format_rms
-from pcie_eq.impairments import MAX_JITTER_RMS_UI
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI, MAX_JITTER_RMS_UI
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
 from pcie_eq.statistical_eye import DEFAULT_TARGET
@@ -56,12 +56,29 @@ class _Case:
         return self.config.jitter_rms > MAX_JITTER_RMS_UI
 
     @property
+    def is_beyond_model(self):
+        """The simulation cannot have this DJ or DCD. The eye may still be open, so the result is not known."""
+        return self.config.jitter_dj > MAX_DJ_UI or self.config.jitter_dcd > MAX_DCD_UI
+
+    @property
+    def can_be_searched(self):
+        return not self.is_too_much_jitter and not self.is_beyond_model
+
+    @property
     def is_pam4(self):
         return isinstance(self.config, Pam4SimulationConfig)
 
 
 def _picoseconds(jitter_rms, symbol_rate):
     return f"{jitter_rms / symbol_rate * 1e12:.3f} ps"
+
+
+def _bounded_jitter(config, symbol_rate):
+    """Return a text for the DJ and one for the DCD, without those that are off."""
+    return [
+        f"{name} {format_rms(value)} UI ({_picoseconds(value, symbol_rate)})"
+        for name, value in (("DJ", config.jitter_dj), ("DCD", config.jitter_dcd)) if value > 0.0
+    ]
 
 
 def _noise_density(noise_rms, symbol_rate, level_mv):
@@ -75,9 +92,10 @@ def _describe_tab(name, config, menu, level_mv):
         kind = "near-end" if config.crosstalk.kind == NEAR_END else "far-end"
         crosstalk = f"{kind} crosstalk {config.crosstalk.strength:.3f}"
     density = _noise_density(config.noise_rms, menu.symbol_rate, level_mv)
+    bounded = "".join(f"{text}, " for text in _bounded_jitter(config, menu.symbol_rate))
     return (
         f"{name} tab at {menu.rate}: noise {format_rms(config.noise_rms)} ({density}), "
-        f"jitter {format_rms(config.jitter_rms)} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {crosstalk}, "
+        f"jitter {format_rms(config.jitter_rms)} UI ({_picoseconds(config.jitter_rms, menu.symbol_rate)}), {bounded}{crosstalk}, "
         f"{len(config.dfe_taps)} DFE taps"
     )
 
@@ -212,14 +230,18 @@ class RateWindow(QDialog):
                     continue
                 loss_db, channel = line.line_at(symbol_rate)
                 ratio = symbol_rate / menu.symbol_rate
+                jitter_ratio = ratio if self.jitter_box.isChecked() else 1.0
                 at_rate = replace(
                     config, channel=channel, reference_ctle=ReferenceCtle(rate, DEFAULT_ADC_DB),
                     noise_rms=config.noise_rms * (sqrt(ratio) if self.noise_box.isChecked() else 1.0),
-                    jitter_rms=config.jitter_rms * (ratio if self.jitter_box.isChecked() else 1.0),
+                    jitter_rms=config.jitter_rms * jitter_ratio,
+                    jitter_dj=config.jitter_dj * jitter_ratio, jitter_dcd=config.jitter_dcd * jitter_ratio,
                 )
                 target = DEFAULT_TARGET[name]
                 # A value that was converted to another rate and back can differ in its last digit.
-                rounded = replace(at_rate, noise_rms=round(at_rate.noise_rms, 9), jitter_rms=round(at_rate.jitter_rms, 9))
+                rounded = replace(at_rate, **{
+                    name: round(getattr(at_rate, name), 9) for name in ("noise_rms", "jitter_rms", "jitter_dj", "jitter_dcd")
+                })
                 cases.append(_Case(rate, loss_db, at_rate, symbol_rate, target, search_key(rounded, target)))
         return cases
 
@@ -233,7 +255,7 @@ class RateWindow(QDialog):
         return next((found for key, found in results if key == case.key), None)
 
     def _is_missing(self, case):
-        return not case.is_too_much_jitter and self._result(case) is None
+        return case.can_be_searched and self._result(case) is None
 
     def _take_settings(self):
         """Show the results that still belong to the settings, and stop a search that does not."""
@@ -314,6 +336,9 @@ class RateWindow(QDialog):
                 texts += ["-", "-", "closed", "closed", f"Closed at {_target_name(case.target)}"]
                 tip = f"More than {MAX_JITTER_RMS_UI:g} UI of jitter closes the eye with every setting, so none was tried."
                 color = CLOSED_COLOR
+            elif case.is_beyond_model:
+                texts += ["-", "-", "-", "-", "Not calculated"]
+                tip = f"The simulation can have a DJ and a DCD of at most {MAX_DJ_UI:g} UI each, so this rate was not tried."
             elif found is not None:
                 is_open, at_rate = found.opening.height > 0.0, units.at(case.rate)
                 preset, config = found.result.preset, found.result.config
@@ -340,7 +365,7 @@ class RateWindow(QDialog):
                     else BELOW_LIMITS_COLOR if at_rate.is_below_limits(found.opening, case.target) else BEST_COLOR
                 )
             limit = self._channel_menus()[self._is_pam4].explain_reflection_limit(case.symbol_rate)
-            tip = "\n".join(filter(None, (tip, limit)))
+            tip = "\n".join(filter(None, (tip, ", ".join(_bounded_jitter(case.config, case.symbol_rate)), limit)))
             for column in range(len(HEADERS)):
                 item = make_item(texts[column] if column < len(texts) else "", is_best=False)
                 if column == len(HEADERS) - 1 and color is not None:
@@ -368,10 +393,14 @@ class RateWindow(QDialog):
             return [*lines, "The settings have changed. Press Calculate."]
         opened = [
             case.rate for case in self._cases
-            if not case.is_too_much_jitter and self._result(case).opening.height > 0.0
+            if case.can_be_searched and self._result(case).opening.height > 0.0
         ]
-        closed = [case.rate for case in self._cases if case.rate not in opened]
-        parts = [f"{word} at {', '.join(rates)}" for word, rates in (("open", opened), ("closed", closed)) if rates]
+        unknown = [case.rate for case in self._cases if case.is_beyond_model and not case.is_too_much_jitter]
+        closed = [case.rate for case in self._cases if case.rate not in (*opened, *unknown)]
+        parts = [
+            f"{word} at {', '.join(rates)}"
+            for word, rates in (("open", opened), ("closed", closed), ("not calculated", unknown)) if rates
+        ]
         lines.append(f"The eye is {', and '.join(parts)}.")
         units = self.parent().units
         below = [

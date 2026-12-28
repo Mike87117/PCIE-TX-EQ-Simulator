@@ -25,6 +25,7 @@ from pcie_eq.gui.pam4_tab import build_pam4_tab
 from pcie_eq.gui.compare_window import CompareWindow
 from pcie_eq.gui.eq_search_window import EqSearchWindow
 from pcie_eq.gui.error_burst_window import ErrorBurstWindow
+from pcie_eq.gui.jitter_window import JitterWindow
 from pcie_eq.gui.preset_table import PresetTable
 from pcie_eq.gui.rate_window import RateWindow
 from pcie_eq.gui.nrz_controller import NrzControllerMixin
@@ -143,6 +144,12 @@ class PCIeTxEqSimulator(
             )
             for is_pam4 in (False, True)
         )
+        self.nrz_jitter = JitterWindow(
+            self, "NRZ Jitter Breakdown", False, lambda: (self.nrz_config(), self.nrz_rx_stage())
+        )
+        self.pam4_jitter = JitterWindow(
+            self, "PAM4 Jitter Breakdown", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
+        )
         self.nrz_tdr = TdrWindow(self, "NRZ Impedance Profile (TDR)", lambda: self.channel_menu)
         self.pam4_tdr = TdrWindow(self, "PAM4 Impedance Profile (TDR)", lambda: self.pam4_channel_menu)
         self.nrz_parts = PartsWindow(self, "NRZ Channel Parts", lambda: self.channel_menu)
@@ -218,6 +225,10 @@ class PCIeTxEqSimulator(
 
     def on_error_bursts(self):
         self.pam4_error_bursts.show_window()
+
+    def on_jitter_breakdown(self):
+        on_pam4 = self.tabs.currentWidget() is self.pam4_tab
+        (self.pam4_jitter if on_pam4 else self.nrz_jitter).show_window()
 
     def on_tdr(self):
         on_pam4 = self.tabs.currentWidget() is self.pam4_tab

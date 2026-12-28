@@ -142,7 +142,9 @@ heights with the noise and the DFE of the table above, for the line with 15 dB a
   same time for both. 64 GT/s PAM4 has the same symbol rate as 32 GT/s NRZ.
 - The simulation is limited to 0.1 UI of jitter (RMS). There the eye is closed at the error rates of the window even
   without a line, noise and crosstalk. A row with more jitter is therefore shown as closed without a search.
-- A real clock also has jitter that a receiver follows, and jitter with a fixed pattern. Neither is in this model.
+- [DJ and DCD](JITTER.md) keep their time in the same way. Each is limited to 0.2 UI. The eye can still be open there, so a
+  row with more is shown as not calculated.
+- A real clock also has slow jitter that a receiver follows. This is not in this model.
 
 ## Line with a reflection
 

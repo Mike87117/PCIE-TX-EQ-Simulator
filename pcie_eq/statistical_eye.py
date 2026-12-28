@@ -16,6 +16,8 @@ import numpy as np
 from pcie_eq.channel_response import HALF_SPAN, measure_config_channel
 from pcie_eq.crosstalk import worst_crosstalk
 from pcie_eq.cursors import pam4_tx_taps
+from pcie_eq.impairments import edge_sides
+from pcie_eq.metrics import has_jitter
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.pam4_rx import PAM4_LEVELS
 from pcie_eq.pipeline import run_simulation
@@ -29,7 +31,10 @@ STAGES = ("Channel", "CTLE", "DFE")
 DEFAULT_TARGET = {"NRZ": 1e-12, "PAM4": 1e-6}
 
 _GRID = {"NRZ": 4096, "PAM4": 2048}
-_REACH_UI = 0.75
+# No eye is wider than 1 UI, so both of its ends are seen from every sampling phase.
+_REACH_UI = 1.0
+# How often the time steps of 1/32 UI are halved at the ends of a width that is asked for more exactly.
+_HALVINGS = 4
 # Rounding in the Fourier transform makes smaller rates meaningless.
 FLOOR = 1e-14
 # Jitter kernels are calculated for this many sizes of an edge, up to the largest one.
@@ -310,13 +315,20 @@ class _Calculation:
         self.crosstalk = np.array([])
         if config.crosstalk is not None:
             self.crosstalk = worst_crosstalk(config, with_ctle=stage != "Channel")[0]
-        self.jitter = config.jitter_rms * self.spb
         self.symbol_index = np.arange(-(HALF_SPAN // self.spb - 4), HALF_SPAN // self.spb - 4)
         self.grid_size = _GRID["NRZ" if is_nrz else "PAM4"]
-        # Jitter in samples, in cells of equal width with their probabilities.
-        cells = np.linspace(-8.0, 8.0, 641)
-        self.moves = (cells[1:] + cells[:-1]) / 2 * self.jitter
-        self.move_weights = np.diff([erf(cell / sqrt(2)) for cell in cells]) / 2
+        # Jitter in samples with its probabilities. Random jitter has cells of equal width.
+        self.moves, self.move_weights = np.zeros(1), np.ones(1)
+        if config.jitter_rms > 0.0:
+            cells = np.linspace(-8.0, 8.0, 641)
+            self.moves = (cells[1:] + cells[:-1]) / 2 * config.jitter_rms * self.spb
+            self.move_weights = np.diff([erf(cell / sqrt(2)) for cell in cells]) / 2
+        if config.jitter_dj > 0.0:
+            side = config.jitter_dj / 2 * self.spb
+            self.moves = np.concatenate([self.moves - side, self.moves + side])
+            self.move_weights = np.tile(self.move_weights / 2, 2)
+        self.distortion = config.jitter_dcd / 2 * self.spb
+        self.has_jitter = has_jitter(config)
 
     def _response(self, samples):
         """Response to a step, this many samples after it. Values between samples are interpolated."""
@@ -326,8 +338,7 @@ class _Calculation:
         """Return the voltage grid and a density for each value of the symbol that is sampled."""
         tx, k = self.tx, self.symbol_index
         # What a level that is held during symbol k adds at this time.
-        ends = HALF_SPAN + time - self.spb * k
-        held = self.step[ends] - self.step[ends - self.spb]
+        held = self._response(time - self.spb * k) - self._response(time - self.spb * (k + 1))
         if tx.taps is not None:
             # The transmitter is linear, so its taps can be moved into the pulse.
             held = sum(tap * np.roll(held, offset) for offset, tap in tx.taps.items())
@@ -337,11 +348,12 @@ class _Calculation:
         weight = held - dfe if tx.taps is not None else held
 
         largest = np.abs(tx.level).max() if tx.taps is None else 1.0
-        moved = self._moved_edges(time)
+        # With duty cycle distortion, the sampled symbol begins either with a late or with an early edge.
+        cases = [self._moved_edges(time, side) for side in ((1, -1) if self.distortion > 0.0 else (1,))]
         half_range = 1.05 * (
             largest * np.abs(held).sum() + np.abs(dfe).sum() + 8 * self.noise
             + np.abs(self.crosstalk).sum()
-            + np.abs(tx.edge).max() * sum(np.abs(change).max() for change in moved.values())
+            + np.abs(tx.edge).max() * max(sum(np.abs(change).max() for change in moved.values()) for moved in cases)
         ) + 1e-6
         step = 2 * half_range / self.grid_size
         # Symbols that add less than half a grid step would be rounded to nothing.
@@ -352,14 +364,17 @@ class _Calculation:
         grid = _Grid(self.grid_size, half_range, sqrt(variance), is_exact=tx.taps is not None)
         # The same holds for edges whose jitter moves the voltage by less than half a step.
         reach = np.abs(tx.edge).max()
-        moved = {index: change for index, change in moved.items() if reach * np.abs(change).max() >= step / 2}
-        linked, alone = self._split_edges(moved)
         kept = {int(index): (weight[i], held[i], dfe[i]) for i, index in enumerate(k) if not small[i]}
         solve = self._linear if tx.taps is not None else self._with_states
-        transform = solve(grid, kept, linked) * _far_transform(grid, tx.symbols, self.crosstalk[~few])
-        for change in alone:
-            transform = transform * self._jitter_kernels(grid, change, average=True)
-        return grid.voltage, grid.density(transform)
+        far, densities = _far_transform(grid, tx.symbols, self.crosstalk[~few]), []
+        for moved in cases:
+            moved = {index: change for index, change in moved.items() if reach * np.abs(change).max() >= step / 2}
+            linked, alone = self._split_edges(moved)
+            transform = solve(grid, kept, linked) * far
+            for change in alone:
+                transform = transform * self._jitter_kernels(grid, change, average=True)
+            densities.append(grid.density(transform))
+        return grid.voltage, sum(densities) / len(densities)
 
     def _split_edges(self, moved):
         """
@@ -374,13 +389,18 @@ class _Calculation:
             linked = {k: v for k, v in moved.items() if min(important) <= k <= max(important)} if important else {}
         return linked, [change for index, change in moved.items() if index not in linked]
 
-    def _moved_edges(self, time):
-        """Return {k: change of the response to the edge before symbol k, for every jitter value}."""
-        if self.jitter <= 0.0:
+    def _moved_edges(self, time, side=1):
+        """
+        Return {k: change of the response to the edge before symbol k, for every jitter value}.
+
+        side is 1 if duty cycle distortion makes the edge before symbol 0 late, and -1 if it makes it early.
+        """
+        if not self.has_jitter:
             return {}
         indexes = np.arange(-24, 5)
         start = time - self.spb * indexes
-        changes = self._response(start[:, None] - self.moves) - self._response(start)[:, None]
+        moves = self.moves + (side * edge_sides(indexes) * self.distortion)[:, None]
+        changes = self._response(start[:, None] - moves) - self._response(start)[:, None]
         return {
             int(index): change for index, change in zip(indexes, changes) if np.abs(change).max() > 1e-6
         }
@@ -464,7 +484,24 @@ class _Calculation:
         return result * _far_transform(grid, tx.symbols, weights.values())
 
 
-def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=False):
+def _measure_column(axis, parts, voltage):
+    """Return the density on the given voltages, and the error rate of every eye at each of them."""
+    step = axis[1] - axis[0]
+    # Rate of samples below each edge between two grid points, for each sent symbol.
+    below = np.cumsum(parts, axis=1)
+    above = np.cumsum(parts[:, ::-1], axis=1)[:, ::-1]
+    edges = axis + step / 2
+    below, above = (
+        np.array([np.interp(voltage, points, row, left, right) for row in rows])
+        for points, rows, left, right in ((edges, below, 0.0, 1.0), (edges - step, above, 1.0, 0.0))
+    )
+    errors = [(above[:eye].sum(axis=0) + below[eye:].sum(axis=0)) / len(parts) for eye in range(1, len(parts))]
+    half = (voltage[1] - voltage[0]) / 2
+    total = np.interp([voltage - half, voltage + half], edges, np.cumsum(parts.mean(axis=0)), 0.0, 1.0)
+    return np.maximum(total[1] - total[0], 0.0), np.maximum(errors, FLOOR)
+
+
+def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=False, exact_targets=()):
     """
     Return the StatisticalEye of an NRZ or PAM4 config after a receiver stage.
 
@@ -473,6 +510,9 @@ def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=Fal
 
     only_sampling_point leaves out all other times. This is many times faster, and gives the height and the
     error rate of the eye, but every width is 0.
+
+    exact_targets are error rates whose widths are needed more exactly than the steps of 1/32 UI. Where a bathtub curve
+    crosses one of them, the eye gets more times. The steps of offset_ui are then not equal.
     """
     if stage not in STAGES:
         raise ValueError(f"Unknown stage: {stage}")
@@ -486,24 +526,22 @@ def calculate_statistical_eye(config, stage, phase=None, only_sampling_point=Fal
 
     # Middles of equal cells.
     voltage = np.linspace(-1.0, 1.0, 1201) * max(axis[-1] for axis, _ in columns)
-    density, errors = [], []
-    for axis, parts in columns:
-        step = axis[1] - axis[0]
-        # Rate of samples below each edge between two grid points, for each sent symbol.
-        below = np.cumsum(parts, axis=1)
-        above = np.cumsum(parts[:, ::-1], axis=1)[:, ::-1]
-        edges = axis + step / 2
-        below, above = (
-            np.array([np.interp(voltage, points, row, left, right) for row in rows])
-            for points, rows, left, right in ((edges, below, 0.0, 1.0), (edges - step, above, 1.0, 0.0))
-        )
-        errors.append([
-            (above[:eye].sum(axis=0) + below[eye:].sum(axis=0)) / len(parts) for eye in range(1, len(parts))
-        ])
-        half = (voltage[1] - voltage[0]) / 2
-        total = np.interp([voltage - half, voltage + half], edges, np.cumsum(parts.mean(axis=0)), 0.0, 1.0)
-        density.append(np.maximum(total[1] - total[0], 0.0))
-    return StatisticalEye(
-        offset_ui=offsets / config.spb, voltage=voltage,
-        density=np.array(density), errors=np.maximum(np.moveaxis(np.array(errors), 0, 1), FLOOR),
-    )
+    measured = {float(offset): _measure_column(*column, voltage) for offset, column in zip(offsets, columns)}
+
+    def make_eye():
+        times = sorted(measured)
+        density, errors = (np.array([measured[time][part] for time in times]) for part in (0, 1))
+        return StatisticalEye(np.array(times) / config.spb, voltage, density, np.moveaxis(errors, 0, 1))
+
+    eye = make_eye()
+    for _ in range(_HALVINGS if exact_targets else 0):
+        times = eye.offset_ui * config.spb
+        crossed = np.zeros(times.size - 1, dtype=bool)
+        for index in range(len(eye.errors)):
+            rates = eye.bathtub(index)
+            for target in exact_targets:
+                crossed |= np.diff(rates <= target)
+        for time in ((times[:-1] + times[1:]) / 2)[crossed].tolist():
+            measured[time] = _measure_column(*calculation.distributions(phase + 1 + time), voltage)
+        eye = make_eye()
+    return eye

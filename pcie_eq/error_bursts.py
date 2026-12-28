@@ -13,6 +13,8 @@ import numpy as np
 from pcie_eq.channel_response import HALF_SPAN, measure_config_channel
 from pcie_eq.crosstalk import worst_crosstalk
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
+from pcie_eq.impairments import edge_sides
+from pcie_eq.metrics import has_jitter
 from pcie_eq.pam4_rx import PAM4_LEVELS, count_pam4_errors, slice_pam4
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.rx_eq import apply_ctle
@@ -151,12 +153,17 @@ class _Receiver:
             self.crosstalk_gain = _circular_gain(dict(enumerate(worst_crosstalk(config)[0].tolist())), size)
 
         self.edges = []
-        if config.jitter_rms > 0.0:
+        if has_jitter(config):
             # How much each edge changes the sample, for every size of its movement.
             step = np.concatenate([[0.0], np.cumsum(apply_ctle(response.impulse, *ctle, spb))])
             times = np.arange(step.size) - HALF_SPAN
             count = round(_JITTER_LIMIT / _JITTER_STEP)
             moves = np.arange(-count, count + 1) * _JITTER_STEP * config.jitter_rms * spb
+            # One row for each side of the DJ, and in it one for each side of the DCD.
+            self.has_dj, sides = config.jitter_dj > 0.0, np.array([-0.5, 0.5]) * spb
+            moves = moves + (sides * config.jitter_dcd)[:, None] + (sides * config.jitter_dj)[:, None, None]
+            # Duty cycle distortion makes every second edge late.
+            self.late = (edge_sides(np.arange(size)) + 1) // 2
             for age in _EDGE_AGES.tolist():
                 still = phase + 1 + spb * age
                 change = np.interp(still - moves, times, step) - np.interp(still, times, step)
@@ -181,8 +188,9 @@ class _Receiver:
             count = round(_JITTER_LIMIT / _JITTER_STEP)
             moves = np.rint(random.standard_normal(self.size) / _JITTER_STEP).astype(np.int64) + count
             moves = np.clip(moves, 0, 2 * count)
+            dj_side = random.randint(2, size=self.size) if self.has_dj else 0
             for age, change in self.edges:
-                samples += np.roll(edge * change[moves], age)
+                samples += np.roll(edge * change[dj_side, self.late, moves], age)
         return samples, sent
 
 
