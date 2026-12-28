@@ -16,7 +16,7 @@ from pcie_eq import report_html as report_module
 from pcie_eq.gui import report_export
 from pcie_eq.gui.background_job import Stopped
 from pcie_eq.gui.channel_menu import CUSTOM, REFLECTION
-from pcie_eq.gui.preset_table import format_numbers
+from pcie_eq.result_texts import format_numbers
 from pcie_eq.gui.report_export import ReportExporter
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_nrz_presets, preset_statistical_eye, smallest_opening

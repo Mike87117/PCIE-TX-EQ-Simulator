@@ -1,28 +1,25 @@
 """Window with the impedance along an S-parameter channel (TDR), and its reflections against frequency."""
 
-import numpy as np
 import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
-from pcie_eq.gui.channel_menu import CASCADE
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.tdr import calculate_tdr
+from pcie_eq.help_texts import WINDOW_SETUP
+from pcie_eq.tdr_view import (
+    RISE_TIMES_PS, RISE_TIP, describe_reflection, describe_tdr, impedance_range, reflection_range, reflection_sizes, take_tdr,
+)
 
 __all__ = ["TdrWindow"]
 
-FASTEST = "Fastest"
-RISE_TIMES_PS = (FASTEST, "10", "20", "35", "50", "100", "200")
 INPUT_PEN = pg.mkPen((80, 170, 255), width=2)
 OUTPUT_PEN = pg.mkPen((255, 165, 0), width=2, style=Qt.DashLine)
 MARK_PEN = pg.mkPen((190, 190, 190), style=Qt.DashLine)
 PART_COLOR = (150, 200, 150)
 PART_PEN = pg.mkPen(PART_COLOR, style=Qt.DotLine)
-LOWEST_DB = -60.0
 
 
 class TdrWindow(QDialog):
@@ -39,11 +36,7 @@ class TdrWindow(QDialog):
     def _build(self):
         self.rise_combo = QComboBox()
         self.rise_combo.addItems(RISE_TIMES_PS)
-        set_tip(
-            self.rise_combo,
-            "How fast the test edge rises from 20% to 80%. A faster edge shows shorter parts of the channel.\n"
-            "Fastest: as fast as the highest frequency in the file allows. A faster choice than that is not used."
-        )
+        set_tip(self.rise_combo, RISE_TIP)
         self.rise_combo.currentIndexChanged.connect(self._draw)
         top = QHBoxLayout()
         top.addWidget(link_label(QLabel("Rise Time (ps)"), self.rise_combo))
@@ -117,30 +110,15 @@ class TdrWindow(QDialog):
     def _draw(self):
         menu = self._channel_menu()
         data, name = menu.s_parameters or (None, "")
-        self.result, message = None, ""
-        if data is None:
-            message = (
-                "The channel has no reflections to show. In the main window, choose S-parameters (.s2p, .s4p) as the "
-                "Channel Model and load a file, or choose Cascaded Parts."
-            )
-        elif data.reflection is None:
-            message = (
-                "The settings file is from an older version, which did not save the reflections. Load the S-parameter "
-                "file again."
-            )
-        else:
-            chosen = self.rise_combo.currentText()
-            try:
-                self.result = calculate_tdr(data, 0.0 if chosen == FASTEST else float(chosen) * 1e-12)
-            except ValueError as error:
-                message = str(error)
+        chosen = self.rise_combo.currentText()
+        self.result, message = take_tdr(data, chosen)
         set_explanation(self.message, message)
         self.message.setVisible(bool(message))
         self._draw_impedance(data)
         self._draw_parts(menu.part_ends)
         lines = self._draw_reflection(data, menu.symbol_rate / 2)
         if data is not None and data.reflection is not None:
-            lines = [*self._describe(data, name), *lines]
+            lines = [*describe_tdr(data, name, self.result, chosen), *lines]
         self.summary.setText("\n".join(lines))
 
     def _draw_impedance(self, data):
@@ -153,12 +131,9 @@ class TdrWindow(QDialog):
             curve.setData(position, ohm)
         self.reference_line.setPos(data.reference_ohm)
         self.output_line.setPos(result.delay_s * 1e12)
-        # At least 15% around the reference, so that a good channel does not look bad.
-        both = np.concatenate([result.near_ohm, result.far_ohm])
-        margin = 0.05 * (both.max() - both.min())
         self.impedance_zoom.show(
             "impedance", (position[0], position[-1]),
-            (min(both.min() - margin, 0.85 * data.reference_ohm), max(both.max() + margin, 1.15 * data.reference_ohm)), 0,
+            impedance_range(result, data.reference_ohm), 0,
         )
 
     def _draw_parts(self, ends):
@@ -185,32 +160,9 @@ class TdrWindow(QDialog):
         if not has_data:
             return []
         frequency = data.frequency_hz / 1e9
-        sizes = [20 * np.log10(np.maximum(np.abs(curve), 1e-9)) for curve in data.reflection]
+        sizes = reflection_sizes(data)
         for curve, size in zip(self.curves[self.reflection_plot], sizes):
             curve.setData(frequency, size)
         self.nyquist_line.setPos(nyquist / 1e9)
-        lowest = max(LOWEST_DB, min(-30.0, *(size.min() for size in sizes)))
-        self.reflection_zoom.show("reflection", (0.0, frequency[-1]), (lowest, 3.0), 0)
-        used = data.frequency_hz <= nyquist
-        largest = [f"{size[used].max():.1f} dB from the {end}" for size, end in zip(sizes, ("input", "output"))]
-        return [f"Largest reflection up to Nyquist ({nyquist / 1e9:g} GHz): {', '.join(largest)}"]
-
-    def _describe(self, data, name):
-        shown = name if len(name) <= 40 else name[:37] + "..."
-        kind = f"SDD11 and SDD22, ports {data.port_pairs}" if data.port_pairs else "S11 and S22"
-        if name == CASCADE:
-            kind = "SDD11 and SDD22"
-        lines = [f"{shown}: {kind}, reference {data.reference_ohm:g} Ω"]
-        if self.result is not None:
-            result = self.result
-            low, high = result.extremes()
-            is_limited = self.rise_combo.currentText() in RISE_TIMES_PS[1:] and (
-                result.rise_time_s > 1.001e-12 * float(self.rise_combo.currentText())
-            )
-            limit = ", the fastest for this file" if is_limited else ""
-            lines += [
-                f"Channel delay: {result.delay_s * 1e12:.0f} ps one way   Rise time: {result.rise_time_s * 1e12:.1f} ps{limit}",
-                f"Lowest impedance: {low[0]:.1f} Ω at {low[1] * 1e12:.0f} ps   "
-                f"Highest: {high[0]:.1f} Ω at {high[1] * 1e12:.0f} ps",
-            ]
-        return lines
+        self.reflection_zoom.show("reflection", (0.0, frequency[-1]), reflection_range(sizes), 0)
+        return [describe_reflection(data, sizes, nyquist)]

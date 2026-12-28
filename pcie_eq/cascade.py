@@ -18,8 +18,9 @@ from pcie_eq.touchstone import (
 )
 
 __all__ = [
-    "CAPACITANCE_LIMITS_FF", "Cascade", "DELAY_LIMITS_PS", "EXAMPLES", "FREQUENCY_LIMITS_GHZ", "LOSS_LIMITS_DB",
-    "MAX_PARTS", "OHM_LIMITS", "Part", "calculate_cascade", "cascade_channel", "part_ends", "part_loss", "use_file",
+    "CAPACITANCE_LIMITS_FF", "Cascade", "DELAY_LIMITS_PS", "EXAMPLES", "FILE_FIELDS", "FREQUENCY_LIMITS_GHZ",
+    "LOSS_LIMITS_DB", "MAX_NAME", "MAX_PARTS", "OHM_LIMITS", "PART_FIELDS", "Part", "calculate_cascade", "cascade_channel",
+    "clean_name", "describe_loss", "part_ends", "part_loss", "use_file",
 ]
 
 MAX_PARTS = 8
@@ -28,6 +29,17 @@ OHM_LIMITS = (20.0, 200.0)
 DELAY_LIMITS_PS = (0.0, 10_000.0)
 CAPACITANCE_LIMITS_FF = (0.0, 1000.0)
 FREQUENCY_LIMITS_GHZ = (1.0, 64.0)
+MAX_NAME = 40
+# Heading, field of Part and limits of the numbers of a part.
+PART_FIELDS = (
+    ("Loss (dB)", "loss_db", LOSS_LIMITS_DB),
+    ("Impedance (Ω)", "impedance_ohm", OHM_LIMITS),
+    ("Delay (ps)", "delay_ps", DELAY_LIMITS_PS),
+    ("C In (fF)", "c_in_ff", CAPACITANCE_LIMITS_FF),
+    ("C Out (fF)", "c_out_ff", CAPACITANCE_LIMITS_FF),
+)
+# A part with an S-parameter file takes these from the file.
+FILE_FIELDS = ("loss_db", "impedance_ohm", "delay_ps")
 # The highest data rate needs 80 GHz.
 _STOP_HZ = 100e9
 # One period (1 / step) must hold the way to the far end and back, and the echoes after it.
@@ -187,6 +199,25 @@ def part_loss(cascade, part, frequency_hz):
     if part.data is not None:
         return part.data.loss_db(frequency_hz)
     return float(loss_at_ratio(part.loss_db, frequency_hz / (cascade.loss_frequency_ghz * 1e9)))
+
+
+def describe_loss(cascade, nyquist_hz):
+    """Return the loss of each part alone at the Nyquist frequency, and a text about the whole channel."""
+    losses = [part_loss(cascade, part, nyquist_hz) for part in cascade.parts]
+    # Rounded first, so that the shown numbers add up.
+    total, alone = round(calculate_cascade(cascade).loss_db(nyquist_hz), 1), round(sum(losses), 1)
+    largest = max(range(len(losses)), key=losses.__getitem__)
+    return losses, (
+        f"Whole channel at Nyquist ({nyquist_hz / 1e9:g} GHz): {total:.1f} dB = {alone:.1f} dB of the parts "
+        f"{'-' if total < alone else '+'} {abs(total - alone):.1f} dB from reflections and capacitances\n"
+        f"Largest loss: {cascade.parts[largest].name}, {losses[largest]:.1f} dB"
+        + (f" ({losses[largest] / alone:.0%} of the parts)" if alone > 0 else "")
+    )
+
+
+def clean_name(text):
+    """Return a name for a part, or "" if nothing is left. Reports are HTML, so "<" is replaced."""
+    return "".join(c if c.isprintable() and c != "<" else "_" for c in text.strip()[:MAX_NAME])
 
 
 def _delay_ps(part):

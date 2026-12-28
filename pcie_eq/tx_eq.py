@@ -11,6 +11,7 @@ __all__ = [
     "PCIE_PRESET_DB_TABLE",
     "PCIE_GEN6_PRESET_TAP_TABLE",
     "NRZ_LOWEST_CM1",
+    "constrain_nrz_taps",
     "taps_to_db",
     "calc_levels",
     "db_to_taps",
@@ -107,6 +108,17 @@ def db_to_taps(pre_db, de_db):
 
 # The NRZ preshoot stops at 6 dB, so a C-1 below this value would not change the waveform.
 NRZ_LOWEST_CM1 = db_to_taps(6.0, 0.0)[0]
+
+
+def constrain_nrz_taps(cm1, cp1):
+    """Return both taps within their limits. Their sizes add up to at most 0.49."""
+    cm1 = float(np.clip(-abs(cm1), NRZ_LOWEST_CM1, 0.0))
+    cp1 = float(np.clip(-abs(cp1), -0.3, 0.0))
+    if abs(cm1) + abs(cp1) >= 0.49:
+        scale = 0.49 / (abs(cm1) + abs(cp1))
+        cm1 *= scale
+        cp1 *= scale
+    return cm1, cp1
 
 
 def resolve_nrz_preset(preset_id):

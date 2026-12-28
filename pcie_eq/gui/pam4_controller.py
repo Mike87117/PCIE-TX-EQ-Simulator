@@ -18,7 +18,7 @@ from pcie_eq.tx_eq import (
 from pcie_eq.auto_tune import auto_pam4_dfe_taps, measure_config_channel
 from pcie_eq.eq_search import auto_ctle
 from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
-from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, pam4_tx_taps
+from pcie_eq.channel_view import cursor_stages
 from pcie_eq.metrics import (
     calc_pam4_eye_openings_at_phase,
     estimate_pam4_common_t_center_phase,
@@ -29,8 +29,8 @@ from pcie_eq.pipeline import PAM4_WARMUP_SYMBOLS, run_simulation
 from pcie_eq.pam4_rx import PAM4_LEVELS
 from pcie_eq.pcie6_dfe import FIRST_TAP_LIMIT, PCIE6_TAPS, WEIGHTED_SUM_LIMIT, pcie6_tap_ratios
 from pcie_eq.preset_compare import compare_pam4_presets, statistical_config
-from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.statistical_eye import DEFAULT_TARGET
+from pcie_eq.control_tips import PAM4_DETAIL
 from pcie_eq.gui.constants import (
     SPB,
     PLOT_BITS,
@@ -40,11 +40,10 @@ from pcie_eq.gui.constants import (
 )
 from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.help_language import set_tip, translate
-from pcie_eq.gui.help_texts import PAM4_MIN_EYE_TIP, PAM4_STATUS_TIPS, PAM4_TIME_TIP
-from pcie_eq.gui.preset_table import format_numbers
+from pcie_eq.help_texts import PAM4_MIN_EYE_TIP, PAM4_STATUS_TIPS, PAM4_TIME_TIP
 from pcie_eq.gui.random_data import pam4_symbols_from_random
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import format_rms
+from pcie_eq.result_texts import format_numbers, format_rms
 
 __all__ = ["Pam4ControllerMixin"]
 
@@ -405,33 +404,7 @@ class Pam4ControllerMixin:
         msg.setWindowTitle("PAM4 TX EQ Details")
         msg.setIcon(QMessageBox.Information)
         msg.setText(translate("PAM4 Teaching Simulator Detailed Information"))
-        msg.setInformativeText(translate(
-            "Teaching Focus:\n"
-            "- PAM4 uses four levels and three eyes.\n"
-            "- This tab uses a simplified 4-tap FIR concept.\n"
-            "- C0 is calculated from C-2 / C-1 / C+1.\n"
-            "- Levels: Va, Vb, Vc1, Vc2, Vd.\n"
-            "- Ratios: Va/Vd, Vb/Vd, Vc1/Vd, Vc2/Vd.\n"
-            "- Metrics: De-emphasis, Preshoot 1, Preshoot 2, Boost.\n\n"
-            "Eye Modes:\n"
-            "- Raw Eye: Superimposes traces directly.\n"
-            "- Common t_center Eye: Estimates one shared sampling phase that maximizes the minimum upper/middle/lower eye opening among the phases with the fewest wrong symbols, then slices the 2 UI eye around that shared t_center. It does not independently align each PAM4 eye.\n\n"
-            "Receiver EQ:\n"
-            "- CTLE raises high frequencies, and the noise and crosstalk with them.\n"
-            "- DFE subtracts what the last 3 or 16 decided levels add to the current symbol. "
-            "A wrong decision can therefore cause more errors.\n"
-            "- The simplified CTLE is weaker than the CTLE of PCIe 6.0. The PCIe reference CTLE uses published poles and zeros.\n"
-            "- PCIe 6.0 uses 16 DFE taps. Its limits keep one wrong decision from causing many more: "
-            "the first tap stays below 0.55 of the main cursor, and a weighted sum of all taps below 0.85.\n\n"
-            "Noise, Jitter, Crosstalk and Errors:\n"
-            "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
-            "- Crosstalk is what the transitions of one neighboring lane add. DFE cannot remove it.\n"
-            "- The sampling phase and the three slicer thresholds are set without the noise and the crosstalk.\n"
-            "- The sampling phase is the best one after CTLE, or in the DFE view after a DFE with the best taps for each phase. "
-            "It does not follow the DFE taps in use.\n"
-            "- Errors are wrong symbols and wrong Gray-coded bits in one short sequence. They do not give an error rate, and there is no FEC.\n\n"
-            "This is simplified visualization only. This is not a PCIe compliance calculator."
-        ))
+        msg.setInformativeText(translate(PAM4_DETAIL))
         msg.exec_()
 
     def pam4_full_refresh(self):
@@ -440,23 +413,6 @@ class Pam4ControllerMixin:
                 return
             self.pam4_sync_ui_from_state(update_edits=True)
             self.pam4_redraw_all()
-
-    def pam4_ctle(self, wave):
-        """Apply the CTLE that is in use to a waveform."""
-        return apply_ctle(wave, self.pam4_ctle_boost_current, reference=self.pam4_ctle_menu.reference(), spb=SPB)
-
-    def pam4_cursor_stages(self, response):
-        """Cursors at the common t_center phase after the channel, the CTLE, and the DFE."""
-        taps = pam4_tx_taps(self.pam4_cm2_current, self.pam4_cm1_current, self.pam4_cp1_current)
-        phase = self.pam4_t_center_phase
-        after_ctle = measure_cursors(
-            response, taps, phase, SPB, self.pam4_ctle_boost_current, reference_ctle=self.pam4_ctle_menu.reference()
-        )
-        return {
-            "Channel": measure_cursors(response, taps, phase, SPB),
-            "CTLE": after_ctle,
-            "DFE": apply_dfe_to_cursors(after_ctle, self.pam4_dfe_taps_current),
-        }
 
     def compare_pam4_presets_now(self):
         stage = self.pam4_rx_stage()
@@ -554,7 +510,8 @@ class Pam4ControllerMixin:
         self.pam4_tap_map.schedule_update()
         self.pam4_jitter.schedule_update()
         self.pam4_error_bursts.schedule_update()
-        res = run_simulation(self.pam4_config())
+        config = self.pam4_config()
+        res = run_simulation(config)
         self.pam4_t_center_phase = res.t_center_phase
         self.pam4_t_center_score = res.t_center_score
         stage = self.pam4_rx_stage()
@@ -564,7 +521,7 @@ class Pam4ControllerMixin:
         self.pam4_bit_errors = measured.bit_errors
         self.pam4_measured_symbols = res.measured_symbols
 
-        self.pam4_channel_menu.update_chart(self.pam4_alpha_current, self.pam4_cursor_stages, self.pam4_ctle)
+        self.pam4_channel_menu.update_chart(self.pam4_alpha_current, config, self.pam4_t_center_phase)
         self.update_pam4_waveform(res.tx_wave, res.ch_wave, None if stage == "Channel" else res.ctle_wave)
         # The DFE works on one sample per symbol, so it has no eye diagram.
         self.pam4_eye_mode_combo.setEnabled(stage != "DFE")
@@ -592,7 +549,8 @@ class Pam4ControllerMixin:
         text = f"Taps 4 to 16: {format_numbers(taps[3:], 3)}"
         if stage == "DFE":
             # Only this view has the sampling phase that the taps are for.
-            cursors = self.pam4_cursor_stages(measure_config_channel(self.pam4_config()))["CTLE"]
+            config = self.pam4_config()
+            cursors = cursor_stages(config, measure_config_channel(config), self.pam4_t_center_phase)["CTLE"]
             first, weighted = pcie6_tap_ratios(taps, cursors[0])
             text += (
                 f"\nPCIe 6.0 limits: tap 1 is {first:.2f} of the main cursor (at most {FIRST_TAP_LIMIT}), "

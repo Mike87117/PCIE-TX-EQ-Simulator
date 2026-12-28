@@ -1,8 +1,9 @@
 """Explanations of things that have no tooltip of their own, or whose meaning changes with the view."""
 
 __all__ = [
-    "DCD_TIP", "DJ_TIP", "EYE_TIP", "INTRODUCTION", "MENU_DETAILS", "NRZ_STATUS_TIPS", "PARTS_DETAILS", "PARTS_SETUP", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS",
-    "PAM4_TIME_TIP", "PLOT_TEXTS", "RATES_TIP", "SWEEP_TIP", "TABS_TIP", "WINDOW_SETUP",
+    "CHANNEL_CHART_TIP", "CURSOR_TIP", "DCD_TIP", "DJ_TIP", "EDIT_TIPS", "EYE_TIP", "FILE_TIPS", "INTRODUCTION",
+    "MENU_DETAILS", "MENU_TIPS", "NRZ_STATUS_TIPS", "PAM4_MIN_EYE_TIP", "PAM4_STATUS_TIPS", "PAM4_TIME_TIP",
+    "PARTS_DETAILS", "PARTS_SETUP", "PLOT_TEXTS", "TABS_TIP", "WINDOW_SETUP",
 ]
 
 INTRODUCTION = (
@@ -85,8 +86,54 @@ DCD_TIP = (
     "Duty cycle distortion (DCD), peak to peak: the edges are early and late in turn, by half of this value.\n"
     "Long and short symbols then follow each other. It is also called even-odd jitter."
 )
-SWEEP_TIP = "Try many values of one setting, to find where the eye is largest and where it closes."
-RATES_TIP = "Show how fast the same line can run: 8, 16, 32 or 64 GT/s."
+# The entries of the File and the Edit menu.
+FILE_TIPS = {
+    "Open Settings": "Load the settings of both tabs from a file.",
+    "Save Settings": "Save the settings of both tabs in one file, with the random patterns and the loaded channels.",
+    "Export Report": (
+        "Save the settings, plots and results of the shown tab as a web page (HTML). It cannot be loaded again."
+    ),
+}
+EDIT_TIPS = {
+    "Undo": "Take back the last change of a setting, in either tab.",
+    "Redo": "Repeat the change that was taken back last.",
+}
+# The button of the channel, and the values below the pulse cursors in its window.
+CHANNEL_CHART_TIP = "Show the impulse response, the gain against frequency, and the pulse cursors"
+CURSOR_TIP = (
+    "ISI sum adds the size of every cursor except Main. Smaller is better.\n"
+    "The DFE stage assumes that all earlier decisions are correct.\n"
+    "NRZ TX EQ is not a linear filter, so NRZ cursors use its best linear fit for random bits."
+)
+# The entries of the View menu.
+MENU_TIPS = {
+    "Density Eye": (
+        "Color both eye diagrams by how often the signal passes each point.\n"
+        "Brighter means more often, on a logarithmic scale. The DFE view is not affected."
+    ),
+    "Compare Presets": (
+        "Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk."
+    ),
+    "Find Best Equalization": (
+        "Try every TX preset of the shown tab with every CTLE setting, and list the largest eyes."
+    ),
+    "Statistical Eye": "Calculate the eye of the shown tab at error rates that no short simulation can reach.",
+    "Compare with Reference": (
+        "Keep the results of the shown tab as a reference, and compare them with the settings you try next."
+    ),
+    "Parameter Sweep": "Try many values of one setting, to find where the eye is largest and where it closes.",
+    "Compare Data Rates": "Show how fast the same line can run: 8, 16, 32 or 64 GT/s.",
+    "TX Tap Map": "Show the statistical eye height of the shown tab for every combination of C-1 and C+1.",
+    "PAM4 Error Bursts": (
+        "Simulate millions of PAM4 symbols, to show how a wrong DFE decision causes more errors, and what "
+        "precoding changes."
+    ),
+    "Jitter Breakdown": "Show how much of the eye width of the shown tab each type of jitter takes.",
+    "Impedance Profile (TDR)": (
+        "Show the impedance along the channel of the shown tab, to find where the signal is reflected."
+    ),
+    "Units and Eye Limits": "Show results in mV and ps, and choose how large the eye must be at each data rate.",
+}
 # What to select for a window of the View menu. Only this is shown in the window itself.
 WINDOW_SETUP = {
     "Compare Presets": (

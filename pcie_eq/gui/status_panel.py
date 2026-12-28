@@ -5,7 +5,7 @@ from PyQt5.QtGui import QFont, QFontMetrics
 from PyQt5.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QWidget
 
 from pcie_eq.gui.help_language import set_tip
-from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.result_texts import no_negative_zero
 
 __all__ = ["StatusPanel"]
 

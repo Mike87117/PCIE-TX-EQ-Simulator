@@ -7,9 +7,9 @@ import pytest
 from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui import compare_window
+from pcie_eq import compare_view
+from pcie_eq.compare_view import Measured, result_rows
 from pcie_eq.gui.channel_menu import CUSTOM
-from pcie_eq.gui.compare_window import Measured, result_rows
 from pcie_eq.gui.settings_file import collect_settings
 from pcie_eq.gui.units import EyeUnits
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
@@ -57,7 +57,7 @@ def _table(window):
 def _rows(monkeypatch, before, after, errors=(0, 0)):
     """before and after are (height, width, error rate)."""
     openings = iter([SmallestOpening(*before), SmallestOpening(*after)])
-    monkeypatch.setattr(compare_window, "smallest_opening", lambda eye, target: next(openings))
+    monkeypatch.setattr(compare_view, "smallest_opening", lambda eye, target: next(openings))
     first, second = (Measured(None, simulated, count, 492) for simulated, count in zip((0.5, 0.4), errors))
     units = EyeUnits("8 GT/s", False, 800.0)
     return result_rows(first, second, 1e-6, False, units, units)
@@ -269,7 +269,7 @@ def test_failed_calculation_is_shown(win, monkeypatch):
         raise ValueError("no eye")
 
     with monkeypatch.context() as patch:
-        patch.setattr(compare_window, "calculate_statistical_eye", fail)
+        patch.setattr(compare_view, "calculate_statistical_eye", fail)
         win.slider_alpha["slider"].setValue(50)
         _wait(window)
         assert window.status.text() == "ValueError: no eye"

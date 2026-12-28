@@ -2,39 +2,27 @@
 
 from dataclasses import dataclass
 
-import numpy as np
 import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from pcie_eq.burst_view import (
+    BURST_AXIS, BURST_HEADERS, BURST_PLOTS, COUNTS, COUNT_TIP, RECEIVERS, at_least, burst_range, burst_rows, describe_bursts,
+)
 from pcie_eq.error_bursts import burst_key, calculate_error_bursts
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import format_rate
+from pcie_eq.gui.statistical_window import line_pen
+from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.models import Pam4SimulationConfig
 
 __all__ = ["ErrorBurstWindow"]
 
-_COUNTS = {"1 million": 10 ** 6, "10 million": 10 ** 7, "100 million": 10 ** 8}
-# Attribute of the result, name, color, line and point.
-_RECEIVERS = (
-    ("ideal", "Correct feedback", (170, 170, 170), Qt.DashLine, "t"),
-    ("plain", "Real feedback", (255, 165, 0), Qt.SolidLine, "o"),
-    ("precoded", "Real feedback, precoding", (80, 170, 255), Qt.SolidLine, "s"),
-)
-_ROW_TIPS = (
-    "As if the DFE always knew the sent symbols. The statistical eye assumes this too.",
-    "The DFE feeds back its own decisions. A wrong one disturbs the next symbols.",
-    "The transmitter sends each symbol minus the one it sent before, and the receiver adds them again.\n"
-    "Errors that alternate between too high and too low cancel, but the end of a burst becomes a new error.",
-)
-_HEADERS = ("Receiver", "Symbol Error Rate", "Bit Error Rate", "Bursts", "Errors per Burst", "Longest (Symbols)")
-_FEW = 100
+_POINTS = ("t", "o", "s")
 
 
 @dataclass(frozen=True)
@@ -42,14 +30,6 @@ class _Inputs:
     config: Pam4SimulationConfig
     count: int
     key: tuple
-
-
-def _at_least(values, symbols):
-    """Return (x, log10 of the bursts with at least x, for each symbol)."""
-    if values.size == 0:
-        return np.array([]), np.array([])
-    counts = np.cumsum(np.bincount(values)[::-1])[::-1][1:]
-    return np.arange(1, counts.size + 1), np.log10(counts / symbols)
 
 
 class ErrorBurstWindow(KeyedWindow):
@@ -61,13 +41,10 @@ class ErrorBurstWindow(KeyedWindow):
 
     def _build(self):
         self.count_combo = QComboBox()
-        for name, count in _COUNTS.items():
+        for name, count in COUNTS.items():
             self.count_combo.addItem(name, count)
         self.count_combo.setCurrentIndex(1)
-        set_tip(
-            self.count_combo,
-            "More symbols show rarer errors, but take longer.\nThe simulation ends sooner when it has seen many errors."
-        )
+        set_tip(self.count_combo, COUNT_TIP)
         self.count_combo.currentIndexChanged.connect(self.update_now)
         self.status = QLabel()
         top = QHBoxLayout()
@@ -75,8 +52,8 @@ class ErrorBurstWindow(KeyedWindow):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
 
-        self.table = QTableWidget(len(_RECEIVERS), len(_HEADERS))
-        self.table.setHorizontalHeaderLabels(_HEADERS)
+        self.table = QTableWidget(len(RECEIVERS), len(BURST_HEADERS))
+        self.table.setHorizontalHeaderLabels(BURST_HEADERS)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
@@ -85,12 +62,9 @@ class ErrorBurstWindow(KeyedWindow):
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
 
         self.plots, self.lines = [], []
-        for title, axis in (
-            ("Wrong Symbols per Burst", "Wrong Symbols"),
-            ("Burst Length", "Symbols from the First to the Last Error"),
-        ):
+        for title, axis, _ in BURST_PLOTS:
             plot = Plot(title=title)
-            plot.setLabel("left", "At Least This Many, per Symbol (power of 10)")
+            plot.setLabel("left", BURST_AXIS)
             plot.setLabel("bottom", axis)
             plot.showGrid(x=True, y=True)
             plot.hideButtons()
@@ -99,9 +73,9 @@ class ErrorBurstWindow(KeyedWindow):
                 plot.getAxis(side).enableAutoSIPrefix(False)
             self.plots.append(plot)
             self.lines.append([
-                plot.plot(pen=pg.mkPen(color, width=2, style=style), symbol=symbol, symbolSize=7,
+                plot.plot(pen=line_pen(color, is_dashed), symbol=symbol, symbolSize=7,
                           symbolPen=None, symbolBrush=pg.mkBrush(color), name=name)
-                for _, name, color, style, symbol in _RECEIVERS
+                for (_, name, color, is_dashed, _), symbol in zip(RECEIVERS, _POINTS)
             ])
         charts = QHBoxLayout()
         for plot in self.plots:
@@ -115,10 +89,10 @@ class ErrorBurstWindow(KeyedWindow):
         layout.addWidget(self.table)
         layout.addLayout(charts, stretch=1)
         layout.addWidget(self.summary)
-        self._fill_table([[""] * (len(_HEADERS) - 1)] * len(_RECEIVERS))
+        self._fill_table()
         self.table.resizeRowsToContents()
         self.table.setFixedHeight(
-            self.table.horizontalHeader().sizeHint().height() + sum(map(self.table.rowHeight, range(len(_RECEIVERS)))) + 4
+            self.table.horizontalHeader().sizeHint().height() + sum(map(self.table.rowHeight, range(len(RECEIVERS)))) + 4
         )
         resize_within_screen(self, 940, 680, self.parent().screen())
 
@@ -132,8 +106,8 @@ class ErrorBurstWindow(KeyedWindow):
 
     # ---------- Drawing ----------
 
-    def _fill_table(self, rows):
-        for row, ((_, name, *_), tip, texts) in enumerate(zip(_RECEIVERS, _ROW_TIPS, rows)):
+    def _fill_table(self):
+        for row, ((_, name, _, _, tip), texts) in enumerate(zip(RECEIVERS, burst_rows(self.result))):
             for column, text in enumerate([name, *texts]):
                 item = QTableWidgetItem(text)
                 set_tip(item, tip)
@@ -146,46 +120,14 @@ class ErrorBurstWindow(KeyedWindow):
         for lines in self.lines:
             for line in lines:
                 line.setData([], [])
+        self._fill_table()
         if result is None:
-            self._fill_table([[""] * (len(_HEADERS) - 1)] * len(_RECEIVERS))
             self.summary.setText("")
             return
-        found = [getattr(result, attribute) for attribute, *_ in _RECEIVERS]
-        self._fill_table([self._row(bursts, result.symbols) for bursts in found])
-        for plot, lines, name in zip(self.plots, self.lines, ("sizes", "lengths")):
-            for line, bursts in zip(lines, found):
-                line.setData(*_at_least(getattr(bursts, name), result.symbols))
-            longest = max((int(getattr(bursts, name).max()) for bursts in found if bursts.symbol_errors), default=1)
-            plot.setXRange(0.5, max(longest, 5) + 0.5, padding=0)
-            plot.setYRange(np.log10(0.5 / result.symbols), 0.0, padding=0)
-        self.summary.setText(self._describe(result))
-
-    @staticmethod
-    def _row(bursts, symbols):
-        if bursts.symbol_errors == 0:
-            return ["none", "none", "0", "", ""]
-        return [
-            f"{bursts.symbol_errors / symbols:.2e}", f"{bursts.bit_errors / (2 * symbols):.2e}",
-            f"{bursts.sizes.size:,}", f"{bursts.sizes.mean():.2f}", f"{bursts.lengths.max()}",
-        ]
-
-    def _describe(self, result):
-        lines = [f"{result.symbols:,} symbols simulated."]
-        if result.symbols < self.inputs.count:
-            lines[0] += " This is enough here, because there were many errors."
-        bursts = result.plain.sizes.size
-        if bursts < _FEW:
-            seen = "No wrong decision was seen" if bursts == 0 else f"With only {bursts} bursts, these values are rough"
-            lines.append(
-                f"{seen}. Calculated symbol error rate with correct feedback, from the statistical eye: "
-                f"{format_rate(result.calculated_rate)}."
-            )
-        if bursts:
-            plain, precoded = (
-                errors.symbol_errors / result.ideal.symbol_errors for errors in (result.plain, result.precoded)
-            )
-            lines.append(
-                f"Symbol errors compared with correct feedback: {plain:.2f} times with real feedback, "
-                f"{precoded:.2f} times with precoding."
-            )
-        return "\n".join(lines)
+        for plot, lines, (_, _, name) in zip(self.plots, self.lines, BURST_PLOTS):
+            for line, (attribute, *_) in zip(lines, RECEIVERS):
+                line.setData(*at_least(getattr(getattr(result, attribute), name), result.symbols))
+            across, up = burst_range(result, name)
+            plot.setXRange(*across, padding=0)
+            plot.setYRange(*up, padding=0)
+        self.summary.setText("\n".join(describe_bursts(result, self.inputs.count)))

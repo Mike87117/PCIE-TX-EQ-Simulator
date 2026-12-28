@@ -10,8 +10,8 @@ from PyQt5.QtWidgets import QMessageBox
 import pyqtgraph as pg
 
 from pcie_eq.tx_eq import (
-    NRZ_LOWEST_CM1,
     PCIE_PRESET_DB_TABLE,
+    constrain_nrz_taps,
     db_to_taps,
     resolve_nrz_preset,
     calc_levels,
@@ -19,15 +19,14 @@ from pcie_eq.tx_eq import (
 from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver
 from pcie_eq.eq_search import auto_ctle
 from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
-from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.sampling import NRZ_WARMUP_SYMBOLS, sampling_phase_count, select_phase_centered_trace_starts
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.preset_compare import compare_nrz_presets, statistical_config
-from pcie_eq.rx_eq import apply_ctle
 from pcie_eq.statistical_eye import DEFAULT_TARGET
 from pcie_eq.patterns import generate_random_nrz_bits
+from pcie_eq.control_tips import NRZ_DETAIL
 from pcie_eq.gui.constants import (
     BIT_COUNT,
     SPB,
@@ -39,10 +38,10 @@ from pcie_eq.gui.constants import (
 )
 from pcie_eq.gui.ctle_menu import PCIE_REFERENCE
 from pcie_eq.gui.help_language import set_tip, translate
-from pcie_eq.gui.help_texts import EYE_TIP, NRZ_STATUS_TIPS
-from pcie_eq.gui.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
+from pcie_eq.help_texts import EYE_TIP, NRZ_STATUS_TIPS
+from pcie_eq.nrz_patterns import MENU_PATTERNS, RANDOM_PATTERN, generate_nrz_pattern_bits
 from pcie_eq.gui.tab_layout import set_eye_title
-from pcie_eq.gui.value_edit import format_rms
+from pcie_eq.result_texts import format_rms
 
 __all__ = ["NrzControllerMixin"]
 
@@ -109,13 +108,7 @@ class NrzControllerMixin:
                 self.set_edit_text_silent(edit, text)
 
     def enforce_tap_constraint(self, cm1, cp1):
-        cm1 = float(np.clip(-abs(cm1), NRZ_LOWEST_CM1, 0.0))
-        cp1 = float(np.clip(-abs(cp1), -0.3, 0.0))
-        if abs(cm1) + abs(cp1) >= 0.49:
-            scale = 0.49 / (abs(cm1) + abs(cp1))
-            cm1 *= scale
-            cp1 *= scale
-        return cm1, cp1
+        return constrain_nrz_taps(cm1, cp1)
 
     def set_custom_preset(self):
         self.current_preset = "Custom"
@@ -461,24 +454,6 @@ class NrzControllerMixin:
             self.sync_ui_from_state(update_edits=True)
             self.redraw_all()
 
-    def nrz_ctle(self, wave):
-        """Apply the CTLE that is in use to a waveform."""
-        return apply_ctle(wave, self.ctle_boost_current, CTLE_ALPHA, self.ctle_menu.reference(), SPB)
-
-    def nrz_cursor_stages(self, response):
-        """Cursors at the current sampling phase after the channel, the CTLE, and the DFE."""
-        taps = nrz_tx_taps(self.pre_db_current, self.de_db_current)
-        after_ctle = measure_cursors(
-            response, taps, self.sampling_phase_current, SPB, self.ctle_boost_current, CTLE_ALPHA,
-            self.ctle_menu.reference(),
-        )
-        dfe_taps = [self.dfe_tap1_current, self.dfe_tap2_current, self.dfe_tap3_current]
-        return {
-            "Channel": measure_cursors(response, taps, self.sampling_phase_current, SPB),
-            "CTLE": after_ctle,
-            "DFE": apply_dfe_to_cursors(after_ctle, dfe_taps),
-        }
-
     def on_auto_phase(self):
         with self.ui_sync() as active:
             if not active:
@@ -628,36 +603,7 @@ class NrzControllerMixin:
         msg.setWindowTitle("NRZ TX/RX EQ Details")
         msg.setIcon(QMessageBox.Information)
         msg.setText(translate("Teaching Simulator Detailed Information"))
-        msg.setInformativeText(translate(
-            "Teaching Focus:\n"
-            "- NRZ waveform uses a measurement-like Va/Vb/Vc level model.\n"
-            "- User directly controls C-1 and C+1.\n"
-            "- C-1 controls Preshoot and raises Vc relative to Vb. It ends at 6 dB of Preshoot.\n"
-            "- C+1 controls De-emphasis and lowers Vb relative to Va.\n"
-            "- Preshoot dB and De-emphasis dB are displayed as derived measurement values, not direct UI controls.\n"
-            "- Va is the first bit after transition.\n"
-            "- Vb is the repeated / de-emphasized level.\n"
-            "- Vc is the last bit before transition / preshoot level.\n"
-            "- tx_fir() is kept only as an ideal FIR reference, not as the default NRZ waveform display.\n"
-            "- This is a teaching simulator, not a PCIe compliance calculator.\n\n"
-            "Channel & RX EQ:\n"
-            "- Low-pass Alpha is a simplified ISI model, not a real PCIe channel.\n"
-            "- Lossless passes the TX waveform through unchanged.\n"
-            "- Low-pass + Reflection adds one delayed echo of the low-pass output.\n"
-            "- Lossy Line is a uniform line with conductor and dielectric loss, set by its loss in dB.\n"
-            "- Lossy Line + Reflection adds one delayed echo of the line's output.\n"
-            "- Custom Impulse uses an impulse response loaded from a CSV file.\n"
-            "- S-parameters uses a measured or simulated channel from a .s2p or .s4p file.\n"
-            "- Cascaded Parts joins packages, boards and connectors, with the reflections between them.\n"
-            "- Noise is white and Gaussian, and is added at the receiver input. Jitter moves each transmitted edge.\n"
-            "- Crosstalk is what the transitions of one neighboring lane add. CTLE amplifies it, and DFE cannot remove it.\n"
-            "- Errors are counted in one short bit sequence. They do not give a bit error rate.\n"
-            "- The simplified CTLE provides high-frequency boost. The PCIe reference CTLE uses published poles and zeros.\n"
-            "- DFE operates at symbol rate. It uses previous slicer decisions to subtract post-cursor ISI.\n"
-            "- DFE sign convention: corrected[n] = sample[n] - tap * decision[n-1].\n\n"
-            "Note:\n"
-            "- This is a teaching simulator, not a PCIe compliance tool."
-        ))
+        msg.setInformativeText(translate(NRZ_DETAIL))
         msg.exec_()
 
     def get_target_rx_wave(self, rx_results):
@@ -714,8 +660,8 @@ class NrzControllerMixin:
         self.nrz_sweep.schedule_update()
         self.nrz_tap_map.schedule_update()
         self.nrz_jitter.schedule_update()
-        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
+        self.channel_menu.update_chart(self.channel_alpha_current, config, config.sampling_phase)
         res = run_simulation(config)
         rx_wave = res.ctle_wave if ("CTLE" in self.rx_view_mode or "DFE" in self.rx_view_mode) else res.ch_wave
 
@@ -742,8 +688,8 @@ class NrzControllerMixin:
         self.nrz_sweep.schedule_update()
         self.nrz_tap_map.schedule_update()
         self.nrz_jitter.schedule_update()
-        self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
+        self.channel_menu.update_chart(self.channel_alpha_current, config, config.sampling_phase)
         res = run_simulation(config)
         rx_wave = res.ctle_wave if ("CTLE" in self.rx_view_mode or "DFE" in self.rx_view_mode) else res.ch_wave
 

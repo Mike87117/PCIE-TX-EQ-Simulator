@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import (
 from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, language, save_language, set_language, set_tip, translate,
 )
-from pcie_eq.gui.help_texts import (
+from pcie_eq.help_texts import (
     INTRODUCTION, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PLOT_TEXTS, TABS_TIP,
 )
 from pcie_eq.gui.screen_fit import resize_within_screen

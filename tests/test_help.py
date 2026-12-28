@@ -13,14 +13,21 @@ from PyQt5.QtWidgets import (
 )
 
 import main
-from pcie_eq.gui import help_language, help_zh
+from pcie_eq import help_zh
+from pcie_eq.auto_advice import MORE_TAPS_ADVICE, describe_outdated
+from pcie_eq.control_tips import (
+    NRZ_DETAIL, NRZ_TIPS, PAM4_DETAIL, PAM4_TIPS, PART_COLUMN_TIPS, PART_TIPS,
+)
+from pcie_eq.gui import help_language
 from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, explanation_label, language, link_label, load_language, save_language,
     set_language, set_tip, translate,
 )
-from pcie_eq.gui.help_texts import MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, WINDOW_SETUP
-from pcie_eq.gui.help_zh import CHINESE_TEXTS
-from pcie_eq.gui.sweep_window import _MISSING
+from pcie_eq.help_texts import (
+    CHANNEL_CHART_TIP, CURSOR_TIP, EDIT_TIPS, FILE_TIPS, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, WINDOW_SETUP,
+)
+from pcie_eq.help_zh import CHINESE_TEXTS, to_chinese
+from pcie_eq.sweep_view import MISSING
 
 CHINESE_CHARACTER = re.compile("[\u4e00-\u9fff]")
 
@@ -76,13 +83,25 @@ def test_details_name_every_channel_model(win, monkeypatch):
     assert len(models) == 8 and all(f"- {model} " in shown[0] for model in models)
 
 
+def test_every_shared_tip_has_a_translation():
+    """The desktop program and the web page take these from the same place."""
+    texts = [
+        *NRZ_TIPS.values(), *PAM4_TIPS.values(), *PART_TIPS.values(), *PART_COLUMN_TIPS, *FILE_TIPS.values(),
+        *EDIT_TIPS.values(), CHANNEL_CHART_TIP, CURSOR_TIP, MORE_TAPS_ADVICE, describe_outdated([0.1], [0.2]),
+        NRZ_DETAIL, PAM4_DETAIL,
+    ]
+    assert [text for text in texts if not all(
+        CHINESE_CHARACTER.search(line) for line in to_chinese(text).split("\n") if re.search("[a-z]{3}", line)
+    )] == []
+
+
 def test_every_text_in_the_code_has_a_translation():
     """Also texts that the other tests do not cause, such as warnings."""
     set_language(CHINESE)
     functions = ("set_tip", "translate", "explanation_label")
     missing = []
     for path in pathlib.Path("pcie_eq/gui").glob("*.py"):
-        if path.name in ("help_language.py", "help_zh.py"):
+        if path.name in ("help_language.py",):
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or getattr(node.func, "id", "") not in functions:
@@ -358,4 +377,4 @@ def test_a_window_tells_that_the_channel_does_not_fit(win, action):
 
 def test_every_missing_setting_has_a_translation():
     set_language(CHINESE)
-    assert all(CHINESE_CHARACTER.search(translate(text)) for text in _MISSING.values())
+    assert all(CHINESE_CHARACTER.search(translate(text)) for text in MISSING.values())

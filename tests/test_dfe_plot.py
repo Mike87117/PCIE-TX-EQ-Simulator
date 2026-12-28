@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import QApplication
 
 from main import PCIeTxEqSimulator
 from pcie_eq.gui.constants import SPB
-from pcie_eq.gui.dfe_plot import SHOWN_SYMBOLS, _scale, first_shown_symbol
+from pcie_eq.dfe_view import SHOWN_SYMBOLS, axis_end, first_shown_symbol
 from pcie_eq.pipeline import run_simulation
 
 DFE = "DFE (Sample Margin)"
@@ -202,12 +202,12 @@ def test_first_shown_symbol():
 
 
 def test_scale_follows_the_signal_in_a_few_sizes():
-    assert _scale(1.0) == pytest.approx(1.4)
-    assert _scale(0.1) == pytest.approx(0.14)
-    assert _scale(0.0) > 0
+    assert axis_end(1.0) == pytest.approx(1.4)
+    assert axis_end(0.1) == pytest.approx(0.14)
+    assert axis_end(0.0) > 0
     for largest in np.geomspace(0.001, 5, 200):
-        assert 1.24 * largest < _scale(largest) < 2.1 * largest
-    assert len({round(_scale(value), 6) for value in np.linspace(0.5, 1.0, 50)}) <= 4
+        assert 1.24 * largest < axis_end(largest) < 2.1 * largest
+    assert len({round(axis_end(value), 6) for value in np.linspace(0.5, 1.0, 50)}) <= 4
 
 
 def test_a_result_that_ends_in_the_warm_up_can_be_drawn(tab):

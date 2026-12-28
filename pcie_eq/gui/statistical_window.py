@@ -8,37 +8,23 @@ from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.preset_compare import smallest_opening
+from pcie_eq.help_texts import WINDOW_SETUP
+from pcie_eq.result_texts import NRZ_EYES, OPENING_TIP, PAM4_EYES, TARGET_TIP, TARGETS, TIME_LABEL
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
+from pcie_eq.statistical_view import density_levels, describe_eye, limit_bars, voltage_end
 
 __all__ = [
-    "NRZ_EYES", "OPENING_TIP", "PAM4_EYES", "POLL_MS", "TARGETS", "FollowingWindow", "StatisticalEyePlot",
-    "StatisticalWindow", "format_rate", "make_target_combo",
+    "POLL_MS", "FollowingWindow", "StatisticalEyePlot", "StatisticalWindow", "line_pen", "make_target_combo", "prepare_plot",
 ]
 
-TIME_LABEL = "Time from Sampling Point"
 PASSED_COLOR, FAILED_COLOR = (90, 220, 90), (255, 80, 80)
 UPDATE_DELAY_MS = 200
 POLL_MS = 20
 # Some settings need seconds, so the calculation runs outside the interface thread. It must not touch
 # any Qt object there. The window asks for the result with a timer instead.
 _WORKERS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="statistical-eye")
-TARGETS = {"1e-4": 1e-4, "1e-6": 1e-6, "1e-9": 1e-9, "1e-12": 1e-12}
-NRZ_EYES = (("Eye", (255, 165, 0), Qt.SolidLine),)
-# From the lowest eye. The outer two are often equal, so one of them is dashed to keep both visible.
-PAM4_EYES = (("Lower", (255, 165, 0), Qt.SolidLine), ("Middle", (90, 200, 90), Qt.SolidLine),
-             ("Upper", (80, 170, 255), Qt.DashLine))
-OPENING_TIP = (
-    "Height: range of thresholds that reach the target at the sampling point.\n"
-    "Width: range of sampling times that reach it with the threshold in the middle of the eye."
-)
-
-
-def format_rate(value):
-    return f"below {FLOOR:.0e}" if value <= FLOOR else f"{value:.1e}"
 
 
 def make_target_combo(is_pam4):
@@ -46,12 +32,12 @@ def make_target_combo(is_pam4):
     combo.addItems(TARGETS)
     default = DEFAULT_TARGET["PAM4" if is_pam4 else "NRZ"]
     combo.setCurrentText(next(name for name, value in TARGETS.items() if value == default))
-    set_tip(
-        combo,
-        "Height and width are measured where decisions are wrong at most this often.\n"
-        "PCIe uses 1e-12 up to 32 GT/s, and 1e-6 at 64 GT/s, where errors are corrected afterwards."
-    )
+    set_tip(combo, TARGET_TIP)
     return combo
+
+
+def line_pen(color, is_dashed):
+    return pg.mkPen(color, width=2, style=Qt.DashLine if is_dashed else Qt.SolidLine)
 
 
 class FollowingWindow(QDialog):
@@ -146,7 +132,7 @@ class StatisticalEyePlot(Plot):
         self.image = pg.ImageItem()
         self.image.setLookupTable(np.stack([np.linspace(0, 235, 256)] * 3, axis=1).astype(np.uint8))
         self.addItem(self.image)
-        self.contours = [self.plot(pen=pg.mkPen(color, width=2, style=style)) for _, color, style in eyes]
+        self.contours = [self.plot(pen=line_pen(color, is_dashed)) for _, color, is_dashed in eyes]
         self.limit_bars = [self.plot(connect="pairs") for _ in eyes]
         prepare_plot(self)
 
@@ -159,10 +145,8 @@ class StatisticalEyePlot(Plot):
             bars.setVisible(eye is not None and units.is_checked(target))
         if eye is None:
             return 0.0
-        # From the smallest probability that the target can notice to the largest one.
-        lowest = np.log10(target) - 1.0
-        levels = np.log10(np.maximum(eye.density, 10 ** lowest))
-        self.image.setImage(levels, autoLevels=False, levels=(lowest, max(levels.max(), lowest + 1.0)))
+        levels, limits = density_levels(eye, target)
+        self.image.setImage(levels, autoLevels=False, levels=limits)
         time_step, volt_step = eye.offset_ui[1] - eye.offset_ui[0], eye.voltage[1] - eye.voltage[0]
         self.image.setRect(
             eye.offset_ui[0] - time_step / 2, eye.voltage[0] - volt_step / 2,
@@ -172,23 +156,13 @@ class StatisticalEyePlot(Plot):
             contour.setData(*eye.contour(index, target))
             self._draw_limits(self.limit_bars[index], eye.opening(index, target), units)
         self.setXRange(eye.offset_ui[0], eye.offset_ui[-1], padding=0)
-        limit = 1.05 * np.abs(eye.voltage[eye.density.max(axis=0) > target / 10]).max()
+        limit = voltage_end(eye, target)
         self.show_voltage(limit)
         return limit
 
     @staticmethod
     def _draw_limits(bars, opening, units):
-        """
-        Draw the limits as an upright and a level bar in the middle of the measured height and width.
-
-        Height and width are measured along these two lines, so a bar fits into the contour if its limit is kept.
-        """
-        time, voltage = np.mean(opening.offsets_ui), np.mean(opening.voltages)
-        width, height = units.limit_ui / 2, units.limit_level / 2
-        bars.setData(
-            [0.0, 0.0, time - width, time + width],
-            [voltage - height, voltage + height, opening.threshold, opening.threshold],
-        )
+        bars.setData(*limit_bars(opening, units))
         bars.setPen(pg.mkPen(PASSED_COLOR if units.passes(opening) else FAILED_COLOR, width=4))
 
     def show_voltage(self, limit):
@@ -240,8 +214,7 @@ class StatisticalWindow(FollowingWindow):
         self.bathtub_plot.setLabel("left", "Error Rate (power of 10)")
         self.bathtub_plot.addLegend(offset=(0, 10))
         self.bathtubs = [
-            self.bathtub_plot.plot(pen=pg.mkPen(color, width=2, style=style), name=name)
-            for name, color, style in self._eyes
+            self.bathtub_plot.plot(pen=line_pen(color, is_dashed), name=name) for name, color, is_dashed in self._eyes
         ]
         self.target_line = pg.InfiniteLine(
             angle=0, pen=pg.mkPen((200, 200, 200), style=Qt.DashLine),
@@ -282,17 +255,9 @@ class StatisticalWindow(FollowingWindow):
             self.summary.setText("")
             return
 
-        lines = [f"Measured after: {self.inputs[1]}, at an error rate of {self.target_combo.currentText()}"]
-        for index, (name, _, _) in enumerate(self._eyes):
-            self.bathtubs[index].setData(eye.offset_ui, np.log10(eye.bathtub(index)))
-            found = eye.opening(index, target)
-            if found.height > 0.0:
-                size = f"height {units.voltage(found.height)}   width {units.time(found.width_ui)}"
-            else:
-                elsewhere = eye.nearest_open_time(index, target)
-                size = "closed" if elsewhere is None else f"closed here, but open at {elsewhere:+.2f} UI"
-            lines.append(f"{name}:   {size}   Error rate at the sampling point: {format_rate(found.error_rate)}")
-        lines.append(units.verdict(smallest_opening(eye, target), target))
-        self.summary.setText("\n".join(filter(None, lines)))
+        for index, line in enumerate(self.bathtubs):
+            line.setData(eye.offset_ui, np.log10(eye.bathtub(index)))
+        lines = describe_eye(eye, self._eyes, self.inputs[1], target, self.target_combo.currentText(), units)
+        self.summary.setText("\n".join(lines))
         self.target_line.setValue(np.log10(target))
         self.bathtub_plot.setYRange(np.log10(FLOOR), 0.0, padding=0.02)

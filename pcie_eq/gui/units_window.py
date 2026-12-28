@@ -3,14 +3,13 @@
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QComboBox, QDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from pcie_eq.eye_units import UNIT_NAMES
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.units import MAX_HEIGHT_MV, MAX_WIDTH_UI, RATES, SWING_LIMITS_MV
 from pcie_eq.gui.value_edit import ValueEdit
+from pcie_eq.help_texts import WINDOW_SETUP
 
 __all__ = ["UnitsWindow"]
-
-UNIT_NAMES = ("Relative (full level = 1)", "mV and ps")
 
 
 class UnitsWindow(QDialog):

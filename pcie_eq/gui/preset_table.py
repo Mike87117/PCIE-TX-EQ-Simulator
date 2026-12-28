@@ -8,14 +8,17 @@ from PyQt5.QtWidgets import (
     QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.help_texts import WINDOW_SETUP
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.gui.statistical_window import POLL_MS, TARGETS, format_rate, make_target_combo
-from pcie_eq.preset_compare import SmallestOpening, best_opening, best_preset, preset_statistical_eye, smallest_opening
+from pcie_eq.gui.statistical_window import POLL_MS, make_target_combo
+from pcie_eq.help_texts import WINDOW_SETUP
+from pcie_eq.preset_compare import SmallestOpening, best_opening, preset_statistical_eye, smallest_opening
+from pcie_eq.preset_view import (
+    describe_presets, opening_tip, preset_header_tips, preset_headers, preset_name, preset_texts,
+)
+from pcie_eq.result_texts import TARGETS, format_numbers
 
-__all__ = ["PresetTable", "dfe_taps_text", "format_numbers", "make_item", "mark_limits", "preset_headers", "preset_texts"]
+__all__ = ["PresetTable", "make_item", "mark_limits"]
 
 # Long enough that dragging a slider does not recalculate every preset at each step.
 UPDATE_DELAY_MS = 200
@@ -26,38 +29,11 @@ _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preset-table")
 _FAILED = SmallestOpening(height=0.0, width_ui=0.0, error_rate=1.0)
 
 
-def format_numbers(values, digits):
-    # Adding 0.0 turns -0.0 into 0.0.
-    return " / ".join(f"{round(float(value), digits) + 0.0:.{digits}f}" for value in values)
-
-
-def dfe_taps_text(taps):
-    """Return the first three taps, and a mark if there are more. All of them would be too wide for a table."""
-    return format_numbers(taps[:3], 3) + (" / ..." if len(taps) > 3 else "")
-
-
 def mark_limits(item, opening, target, units):
-    """Show a height or a width in red if the eye is below the limits. Returns the line for its tooltip."""
+    """Show a height or a width in red if the eye is below the limits, and explain it."""
     if units.is_below_limits(opening, target):
         item.setForeground(BELOW_LIMITS_COLOR)
-    return units.verdict(opening, target)
-
-
-def preset_headers(stage, is_pam4, units):
-    return [
-        "Preset", "TX Taps (C-2 / C-1 / C+1)" if is_pam4 else "Pre / De (dB)", f"Height{units.voltage_unit}",
-        f"Width{units.time_unit}", f"Simulated Eye{units.voltage_unit}", "Errors", "Phase (UI)", *(["DFE Taps"] if stage == "DFE" else []),
-    ]
-
-
-def preset_texts(result, height_and_width, is_pam4, units):
-    """Return one row of a table with these headers."""
-    return [
-        result.preset if is_pam4 else f"Preset {result.preset}", format_numbers(result.tx, 3 if is_pam4 else 2),
-        *height_and_width, units.voltage_cell(result.eye), f"{result.errors} of {result.measured}",
-        format_numbers([result.phase / SPB], 3),
-        *([dfe_taps_text(result.dfe_taps)] if result.dfe_taps is not None else []),
-    ]
+    set_tip(item, opening_tip(opening, target, units))
 
 
 def make_item(text, is_best):
@@ -190,31 +166,20 @@ class PresetTable(QDialog):
         headers = preset_headers(self.results[0].stage, self._is_pam4, units)
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
-        smallest = "\nThe smallest of the three eyes counts." if self._is_pam4 else ""
-        set_tip(
-            self.table.horizontalHeaderItem(2),
-            f"Statistical eye height at the target error rate.{smallest}"
-        )
-        set_tip(
-            self.table.horizontalHeaderItem(3),
-            f"Statistical eye width around the sampling phase, at the target error rate.{smallest}"
-        )
-        set_tip(
-            self.table.horizontalHeaderItem(4),
-            f"Measured against the sent symbols. A value of 0 or less means that the eye is closed.{smallest}"
-        )
+        for column, tip in preset_header_tips(self._is_pam4).items():
+            set_tip(self.table.horizontalHeaderItem(column), tip)
         self.table.setRowCount(len(self.results))
         for row, (result, opening) in enumerate(zip(self.results, openings)):
-            texts = preset_texts(result, self._opening_texts(row, opening, units), self._is_pam4, units)
+            texts = preset_texts(result, self._opening_texts(row, opening, units), units)
             if row == best:
                 texts[0] += " (best)"
             for column, text in enumerate(texts):
                 item = make_item(text, is_best=row == best)
                 if column in (2, 3) and opening is not None:
-                    is_failed = isinstance(self._eyes[row], Exception)
-                    set_tip(item, "\n".join(filter(None, (
-                        self._rate_text(row, opening), "" if is_failed else mark_limits(item, opening, target, units),
-                    ))))
+                    if isinstance(self._eyes[row], Exception):
+                        set_tip(item, f"{type(self._eyes[row]).__name__}: {self._eyes[row]}")
+                    else:
+                        mark_limits(item, opening, target, units)
                 elif column == 7:
                     item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
@@ -223,7 +188,9 @@ class PresetTable(QDialog):
             header.setSectionResizeMode(
                 column, QHeaderView.ResizeToContents if column in (1, 4, 7) else QHeaderView.Stretch
             )
-        self._write_summary(openings, best, units)
+        self.summary.setText("\n".join(
+            describe_presets(self.results, openings, best, self.target_combo.currentText(), units)
+        ))
 
     def _opening_texts(self, row, opening, units):
         if opening is None:
@@ -232,42 +199,8 @@ class PresetTable(QDialog):
             return "failed", "failed"
         return units.opening_cells(opening)
 
-    def _rate_text(self, row, opening):
-        eye = self._eyes[row]
-        if isinstance(eye, Exception):
-            return f"{type(eye).__name__}: {eye}"
-        return f"Error rate at the sampling phase: {format_rate(opening.error_rate)}"
-
-    def _write_summary(self, openings, best, units):
-        lines = [f"Measured after: {self.results[0].stage}"]
-        if None in openings:
-            done = len(openings) - openings.count(None)
-            lines.append(f"Calculating height and width... {done} of {len(openings)} presets done")
-        elif best is not None:
-            found = openings[best]
-            lines.append(
-                f"Best at {self.target_combo.currentText()}: {self._name(self.results[best])}, "
-                f"height {units.voltage(found.height)}, width {units.time(found.width_ui)}"
-            )
-        else:
-            row = min(range(len(openings)), key=lambda index: openings[index].error_rate)
-            lines.append(
-                f"No preset reaches {self.target_combo.currentText()}. Lowest error rate: "
-                f"{self._name(self.results[row])}, {format_rate(openings[row].error_rate)}"
-            )
-        simulated = best_preset(self.results)
-        lines.append(
-            f"In the {self.results[0].measured} simulated symbols: "
-            + ("every eye is closed" if simulated is None
-               else f"largest eye {self._name(simulated)}, {units.voltage(simulated.eye)}")
-        )
-        self.summary.setText("\n".join(lines))
-
-    def _name(self, result):
-        return result.preset if self._is_pam4 else f"Preset {result.preset}"
-
     def _select_current(self):
-        rows = [row for row, result in enumerate(self.results) if self._name(result) == self._current()]
+        rows = [row for row, result in enumerate(self.results) if preset_name(result) == self._current()]
         if rows:
             self.table.selectRow(rows[0])
         else:

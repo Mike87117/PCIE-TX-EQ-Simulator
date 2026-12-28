@@ -14,7 +14,7 @@ from main import PCIeTxEqSimulator
 from pcie_eq import pcie6_dfe
 from pcie_eq.gui import eq_search_window, preset_table, rate_window
 from pcie_eq.gui.channel_menu import LOSSY_LINE
-from pcie_eq.gui.compare_window import _limit_row
+from pcie_eq.compare_view import _limit_row
 from pcie_eq.gui.settings_file import check_settings, collect_settings
 from pcie_eq.gui.statistical_window import FAILED_COLOR, PASSED_COLOR
 from pcie_eq.gui.units import DEFAULT_LIMITS, RATES, EyeUnits
@@ -209,10 +209,10 @@ def test_settings_file_keeps_the_swing_and_the_limits(win, make_window, tmp_path
 ])
 def test_bad_values_in_a_file_are_rejected(win, change):
     data = json.loads(json.dumps(collect_settings(win)))
-    check_settings(data, win)
+    check_settings(data)
     change(data)
     with pytest.raises(ValueError):
-        check_settings(data, win)
+        check_settings(data)
 
 
 # ---------- Results ----------

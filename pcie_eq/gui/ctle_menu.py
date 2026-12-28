@@ -3,17 +3,15 @@
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from pcie_eq.control_tips import COMMON_TIPS
 from pcie_eq.reference_ctle import ADC_LIMITS_DB, REFERENCE_CTLE_RATES, ReferenceCtle, adc_range
 from pcie_eq.gui.help_language import link_label, set_tip
+from pcie_eq.settings_format import DEFAULT_ADC_DB, PCIE_REFERENCE, SIMPLIFIED
 
-__all__ = ["CTLE_BOOST_TIP", "CtleMenu", "DEFAULT_ADC_DB", "PCIE_REFERENCE", "SIMPLIFIED"]
+__all__ = ["CtleMenu", "DEFAULT_ADC_DB", "PCIE_REFERENCE", "SIMPLIFIED"]
 
-# Names in settings files. The menu lists the types in this order.
-SIMPLIFIED, PCIE_REFERENCE = "simplified", "pcie_reference"
+# The menu lists the types in this order.
 _TYPES = (SIMPLIFIED, PCIE_REFERENCE)
-# Valid at every data rate that has a reference CTLE.
-DEFAULT_ADC_DB = -6
-CTLE_BOOST_TIP = "Raises high frequencies, which the channel weakens most. Noise and crosstalk are raised too."
 
 
 class CtleMenu(QWidget):
@@ -33,12 +31,7 @@ class CtleMenu(QWidget):
 
         self.combo = QComboBox()
         self.combo.addItems(["Simplified", "PCIe Reference"])
-        set_tip(
-            self.combo,
-            "Simplified: a boost of high frequencies that you set freely. It does not depend on the data rate.\n"
-            "PCIe Reference: the CTLE of the PCIe reference receiver at the data rate chosen above.\n"
-            f"It is available for {', '.join(REFERENCE_CTLE_RATES)}."
-        )
+        set_tip(self.combo, COMMON_TIPS["ctle"])
         label = QLabel("CTLE Type")
         label.setFixedWidth(120)
         combo_row = QHBoxLayout()
@@ -47,11 +40,7 @@ class CtleMenu(QWidget):
 
         self.adc_row = owner.make_slider("CTLE Adc (dB)", *ADC_LIMITS_DB, DEFAULT_ADC_DB)
         self.adc_row["slider"].setPageStep(1)
-        set_tip(
-            self.adc_row["slider"],
-            "Gain at low frequencies, in steps of 1 dB. The gain near the Nyquist frequency hardly changes,\n"
-            "so a lower value boosts high frequencies more, and the signal becomes smaller."
-        )
+        set_tip(self.adc_row["slider"], COMMON_TIPS["adc"])
         self.auto_button = QPushButton("Auto")
         self.auto_button.setFixedSize(60, 24)
         self.adc_row["layout"].addWidget(self.auto_button)

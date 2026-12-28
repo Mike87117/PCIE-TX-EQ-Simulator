@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import QApplication, QLabel, QLineEdit
 from main import PCIeTxEqSimulator
 from pcie_eq.gui.channel_menu import LOSSLESS
 from pcie_eq.gui.status_panel import ALERT_COLOR
-from pcie_eq.gui.value_edit import no_negative_zero
+from pcie_eq.result_texts import no_negative_zero
 
 
 @pytest.fixture(scope="module")
