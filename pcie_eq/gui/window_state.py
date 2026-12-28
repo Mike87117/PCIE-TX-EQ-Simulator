@@ -20,7 +20,7 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     window.current_preset = "Custom"
     window.channel_alpha_current = 0.08
     window.noise_rms_current = 0.0
-    window.jitter_rms_current = 0.0
+    window.jitter_rms_current = window.jitter_dj_current = window.jitter_dcd_current = 0.0
 
     window.pre_db_current = 1.5
     window.de_db_current = -3.5
@@ -53,7 +53,7 @@ def initialize_window_state(window, initial_bits, initial_symbols):
     window.pam4_cp1_current = 0.0
     window.pam4_alpha_current = 0.08
     window.pam4_noise_rms_current = 0.0
-    window.pam4_jitter_rms_current = 0.0
+    window.pam4_jitter_rms_current = window.pam4_jitter_dj_current = window.pam4_jitter_dcd_current = 0.0
     window.pam4_eye_mode = "raw"
     window.pam4_rx_view_mode = "Channel (Before RX EQ)"
     window.pam4_ctle_boost_current = 0.0

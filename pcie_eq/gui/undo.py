@@ -15,12 +15,14 @@ MERGE_MS = 1000
 
 _NRZ = (
     "current_preset", "control_mode", "cm1_current", "cp1_current", "pre_db_current", "de_db_current",
-    "channel_alpha_current", "noise_rms_current", "jitter_rms_current", "random_bits",
+    "channel_alpha_current", "noise_rms_current", "jitter_rms_current", "jitter_dj_current", "jitter_dcd_current",
+    "random_bits",
     "sampling_phase_current", "ctle_boost_current", "dfe_tap1_current", "dfe_tap2_current", "dfe_tap3_current",
 )
 _PAM4 = (
     "gen6_preset_current", "pam4_cm2_current", "pam4_cm1_current", "pam4_cp1_current", "pam4_alpha_current",
-    "pam4_noise_rms_current", "pam4_jitter_rms_current", "pam4_ctle_boost_current", "pam4_symbols",
+    "pam4_noise_rms_current", "pam4_jitter_rms_current", "pam4_jitter_dj_current", "pam4_jitter_dcd_current",
+    "pam4_ctle_boost_current", "pam4_symbols",
 )
 # These change only what is shown. They are restored with a step, but are not a step themselves.
 _VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
@@ -213,5 +215,6 @@ def build_edit_menu(window):
     for other in (window.nrz_preset_table, window.pam4_preset_table, window.nrz_eq_search, window.pam4_eq_search,
                   window.nrz_compare, window.pam4_compare, window.nrz_sweep, window.pam4_sweep,
                   window.nrz_tap_map, window.pam4_tap_map, window.pam4_error_bursts, window.nrz_rates, window.pam4_rates,
-                  window.nrz_tdr, window.pam4_tdr, window.nrz_parts, window.pam4_parts, window.units_window):
+                  window.nrz_tdr, window.pam4_tdr, window.nrz_jitter, window.pam4_jitter,
+                  window.nrz_parts, window.pam4_parts, window.units_window):
         other.addActions([window.action_undo, window.action_redo])

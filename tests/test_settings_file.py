@@ -47,10 +47,10 @@ def win(make_window):
 
 def _shown(win):
     """Everything the user can see: control values, status texts and plotted data."""
-    rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle,
+    rows = [win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_dj, win.slider_dcd, win.slider_phase, win.slider_ctle,
             win.slider_dfe1, win.slider_dfe2, win.slider_dfe3,
             win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
-            win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe,
+            win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_dj, win.pam4_slider_dcd, win.pam4_slider_ctle, *win.pam4_slider_dfe,
             win.ctle_menu.adc_row, win.pam4_ctle_menu.adc_row]
     combos = [win.preset_combo, win.pattern_combo, win.rx_view_combo, win.gen6_preset_combo, win.pam4_eye_mode_combo,
               win.pam4_rx_view_combo, win.ctle_menu.combo, win.pam4_ctle_menu.combo]
@@ -113,6 +113,8 @@ def _change_everything(win, tmp_path):
     win.channel_menu.keep_box.setChecked(True)
     win.slider_noise["slider"].setValue(29)
     win.slider_jitter["slider"].setValue(17)
+    win.slider_dj["slider"].setValue(41)
+    win.slider_dcd["slider"].setValue(23)
     win.crosstalk_menu.combo.setCurrentIndex(1)
     win.crosstalk_menu.strength_row["slider"].setValue(33)
     win.slider_phase["slider"].setValue(47)
@@ -130,6 +132,8 @@ def _change_everything(win, tmp_path):
     win.pam4_slider_alpha["slider"].setValue(133)
     win.pam4_slider_noise["slider"].setValue(31)
     win.pam4_slider_jitter["slider"].setValue(19)
+    win.pam4_slider_dj["slider"].setValue(37)
+    win.pam4_slider_dcd["slider"].setValue(13)
     win.pam4_crosstalk_menu.combo.setCurrentIndex(2)
     win.pam4_crosstalk_menu.strength_row["slider"].setValue(7)
     win.pam4_slider_ctle["slider"].setValue(270)
@@ -213,9 +217,9 @@ def test_every_menu_entry_can_be_saved_and_loaded(make_window, tmp_path, combo, 
 def test_extreme_values_can_be_saved_and_loaded(win, tmp_path):
     path = str(tmp_path / "extreme.json")
     for value in ("minimum", "maximum"):
-        for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_phase, win.slider_ctle, win.slider_dfe1,
+        for row in (win.slider_cm1, win.slider_cp1, win.slider_alpha, win.slider_noise, win.slider_jitter, win.slider_dj, win.slider_dcd, win.slider_phase, win.slider_ctle, win.slider_dfe1,
                     win.pam4_slider_cm2, win.pam4_slider_cm1, win.pam4_slider_cp1, win.pam4_slider_alpha,
-                    win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_ctle, *win.pam4_slider_dfe,
+                    win.pam4_slider_noise, win.pam4_slider_jitter, win.pam4_slider_dj, win.pam4_slider_dcd, win.pam4_slider_ctle, *win.pam4_slider_dfe,
                     win.channel_menu.strength_row, win.channel_menu.delay_row, win.channel_menu.loss_row):
             row["slider"].setValue(getattr(row["slider"], value)())
         saved = collect_settings(win)
@@ -497,7 +501,7 @@ IMPULSE = {"file_name": "a.csv", "zero_index": 0, "values": [0.5, 0.5]}
 
 BAD_CHANGES = {
     "other format": (_set("format", value="x"), "not a settings file"),
-    "newer version": (_set("version", value=17), "newer version"),
+    "newer version": (_set("version", value=18), "newer version"),
     "bad version": (_set("version", value=True), "version"),
     "missing": (lambda data: data["nrz"].pop("ctle_boost"), "nrz.ctle_boost is missing"),
     "unknown": (_set("nrz", "ctle", value=1), "nrz.ctle is not a known"),
@@ -510,6 +514,8 @@ BAD_CHANGES = {
     "infinity": (_set("pam4", "c_minus1", value=float("-inf")), "pam4.c_minus1"),
     "noise": (_set("nrz", "noise_rms", value=0.21), "nrz.noise_rms"),
     "jitter": (_set("nrz", "jitter_rms_ui", value=-0.01), "nrz.jitter_rms_ui"),
+    "DJ": (_set("nrz", "jitter_dj_ui", value=0.21), "nrz.jitter_dj_ui"),
+    "PAM4 DCD": (_set("pam4", "jitter_dcd_ui", value=-0.01), "pam4.jitter_dcd_ui"),
     "PAM4 noise": (_set("pam4", "noise_rms", value=0.21), "pam4.noise_rms"),
     "preset": (_set("nrz", "preset", value="Preset 11"), "nrz.preset"),
     "list choice": (_set("nrz", "preset", value=[]), "nrz.preset"),

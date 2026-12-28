@@ -24,7 +24,7 @@ from pcie_eq.preset_compare import SmallestOpening, smallest_opening
 from pcie_eq.reference_ctle import ReferenceCtle
 from pcie_eq.statistical_eye import calculate_statistical_eye
 from pcie_eq.sweep import (
-    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, SweepPoint, calculate_sweep, make_sweep, sweep_key,
+    ALPHA, CROSSTALK, CTLE, DCD, DJ, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, SweepPoint, calculate_sweep, make_sweep, sweep_key,
 )
 
 RNG = np.random.RandomState(3)
@@ -44,15 +44,16 @@ def _lowpass(alpha):
 @pytest.mark.parametrize("setting, read", [
     (CTLE, lambda config: config.ctle_gain), (ALPHA, lambda config: config.channel_alpha),
     (NOISE, lambda config: config.noise_rms), (JITTER, lambda config: config.jitter_rms),
+    (DJ, lambda config: config.jitter_dj), (DCD, lambda config: config.jitter_dcd),
     (CROSSTALK, lambda config: config.crosstalk.strength),
 ])
 def test_only_the_chosen_setting_changes(setting, read):
     sweep = make_sweep(setting, NRZ, _lowpass)
     assert sweep.current == read(NRZ) and len(sweep.values) == 21
     assert [read(config) for config in sweep.configs] == list(sweep.values) == sorted(set(sweep.values))
-    first = sweep.configs[0]
-    names = {name for name in vars(NRZ) if name != "symbols" and getattr(first, name) != getattr(NRZ, name)}
-    assert len(names) == 1 and first.symbols is NRZ.symbols
+    last = sweep.configs[-1]
+    names = {name for name in vars(NRZ) if name != "symbols" and getattr(last, name) != getattr(NRZ, name)}
+    assert len(names) == 1 and last.symbols is NRZ.symbols
 
 
 def test_reference_ctle_uses_its_own_steps():

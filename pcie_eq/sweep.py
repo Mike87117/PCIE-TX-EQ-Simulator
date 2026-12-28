@@ -8,7 +8,7 @@ from pcie_eq.auto_tune import auto_receiver
 from pcie_eq.channel_response import measure_config_channel
 from pcie_eq.crosstalk import MAX_STRENGTH
 from pcie_eq.eq_search import ctle_choices
-from pcie_eq.impairments import MAX_JITTER_RMS_UI
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI, MAX_JITTER_RMS_UI
 from pcie_eq.lossy_line import LOSS_LIMITS_DB, build_lossy_line
 from pcie_eq.models import NrzSimulationConfig
 from pcie_eq.preset_compare import SmallestOpening, smallest_opening
@@ -16,12 +16,12 @@ from pcie_eq.reference_ctle import adc_steps
 from pcie_eq.statistical_eye import calculate_statistical_eye
 
 __all__ = [
-    "ALPHA", "CROSSTALK", "CTLE", "JITTER", "LINE_LOSS", "NOISE", "SWEEPS", "Sweep", "SweepPoint", "calculate_sweep",
+    "ALPHA", "CROSSTALK", "CTLE", "DCD", "DJ", "JITTER", "LINE_LOSS", "NOISE", "SWEEPS", "Sweep", "SweepPoint", "calculate_sweep",
     "make_sweep", "sweep_key",
 ]
 
-CTLE, ALPHA, LINE_LOSS, NOISE, JITTER, CROSSTALK = SWEEPS = (
-    "ctle", "alpha", "line_loss", "noise", "jitter", "crosstalk",
+CTLE, ALPHA, LINE_LOSS, NOISE, JITTER, DJ, DCD, CROSSTALK = SWEEPS = (
+    "ctle", "alpha", "line_loss", "noise", "jitter", "dj", "dcd", "crosstalk",
 )
 _STEPS = 21
 # The loss changes most at small values, so these are closer together.
@@ -82,6 +82,12 @@ def make_sweep(setting, config, channel_at, line_loss_db=None, line_at=build_los
     elif setting == JITTER:
         values, current = _even_steps(MAX_JITTER_RMS_UI), config.jitter_rms
         changes = [{"jitter_rms": value} for value in values]
+    elif setting == DJ:
+        values, current = _even_steps(MAX_DJ_UI), config.jitter_dj
+        changes = [{"jitter_dj": value} for value in values]
+    elif setting == DCD:
+        values, current = _even_steps(MAX_DCD_UI), config.jitter_dcd
+        changes = [{"jitter_dcd": value} for value in values]
     elif setting == CROSSTALK:
         if config.crosstalk is None:
             return None

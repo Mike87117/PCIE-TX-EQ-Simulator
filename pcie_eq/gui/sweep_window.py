@@ -14,17 +14,18 @@ from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import OPENING_TIP, TARGETS, make_target_combo
 from pcie_eq.sweep import (
-    ALPHA, CROSSTALK, CTLE, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
+    ALPHA, CROSSTALK, CTLE, DCD, DJ, JITTER, LINE_LOSS, NOISE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key,
 )
 
 __all__ = ["SweepWindow"]
 
 _NAMES = {
     CTLE: "CTLE", ALPHA: "Low-pass Alpha", LINE_LOSS: "Line Loss", NOISE: "Noise", JITTER: "Jitter",
-    CROSSTALK: "Crosstalk Strength",
+    DJ: "DJ", DCD: "DCD", CROSSTALK: "Crosstalk Strength",
 }
 _AXES = {
     ALPHA: "Low-pass Alpha (smaller means more loss)", NOISE: "Noise (RMS)", JITTER: "Jitter (UI RMS)",
+    DJ: "DJ (UI p-p)", DCD: "DCD (UI p-p)",
     CROSSTALK: "Crosstalk Strength",
 }
 _MISSING = {

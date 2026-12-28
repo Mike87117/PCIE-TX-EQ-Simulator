@@ -83,7 +83,8 @@ For one time, the voltage is a sum of these parts, and their distributions are c
 | Symbols | Endless random data. Each symbol adds its level times the response of the channel and the CTLE |
 | NRZ transmitter | The level depends on both neighbors, so it is not a linear filter. All neighbors are followed as states |
 | PAM4 transmitter | Linear, so its taps are moved into the response and the symbols become independent |
-| Jitter | Every edge moves on its own, with a Gaussian distribution. The full curved response is used, not its slope |
+| Jitter | Every edge moves on its own, with a Gaussian distribution and two sides of deterministic jitter. The full curved response is used, not its slope |
+| Duty cycle distortion | The average of two eyes, one with a late and one with an early edge at the start of the sampled symbol. See [the jitter notes](JITTER.md) |
 | Noise | Gaussian, with the gain of the CTLE for white noise |
 | Crosstalk | Endless random data of one neighboring lane, at the worst time between the lanes. See [the crosstalk notes](CROSSTALK.md) |
 | DFE | Tap times the earlier symbol, which counts as decided correctly |
@@ -92,7 +93,10 @@ With all symbols inverted, every voltage is inverted too. Only half of the state
 
 Approximations:
 
-- The voltage has 4096 steps for NRZ and 2048 for PAM4. The time has 1/32 UI.
+- The voltage has 4096 steps for NRZ and 2048 for PAM4. The time has 1/32 UI, and less only in
+  the Jitter Breakdown. A width can therefore be up to 1/16 UI too small.
+- The eye is calculated up to 1 UI to each side of the sampling point. No eye is wider than 1 UI, so both of its ends are
+  always seen.
 - For PAM4 with noise of about 0.004 or more, the voltages of the symbols are not rounded to these steps. The movements by
   jitter always are.
 - PAM4 edges with less than 3% of the largest effect of jitter are taken as independent of the symbols next to them.
@@ -114,8 +118,7 @@ Approximations:
   point has it, and the crosstalk is weaker at the other times.
 - The heights of the main window come from few symbols and other definitions, so they are larger or smaller than here.
 
-Also not included: sinusoidal and deterministic jitter, duty cycle distortion, and errors of the receiver
-clock.
+Also not included: sinusoidal jitter, and errors of the receiver clock.
 
 ## Checks
 

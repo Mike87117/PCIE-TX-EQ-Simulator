@@ -32,6 +32,7 @@ from pcie_eq.gui.report_export import on_export_report
 from pcie_eq.gui.units import (
     DEFAULT_LIMITS, DEFAULT_SWING_MV, MAX_HEIGHT_MV, MAX_WIDTH_UI, NO_LIMIT, RATES, SWING_LIMITS_MV,
 )
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI, MAX_JITTER_RMS_UI
 from pcie_eq.impulse_csv import MAX_ABS_SUM, MAX_SAMPLES
 from pcie_eq.lossy_line import LOSS_LIMITS_DB
 from pcie_eq.pcie6_dfe import PCIE6_TAPS
@@ -45,7 +46,7 @@ from pcie_eq.tx_eq import (
 __all__ = ["SettingsFileMixin", "build_file_menu", "collect_settings", "check_settings", "apply_settings"]
 
 FORMAT = "pcie-tx-eq-simulator-settings"
-VERSION = 16
+VERSION = 17
 # The model name of version 5, which had only two-port files.
 TOUCHSTONE_V5 = "S-parameters (.s2p)"
 # Two four-port files with the most points need about 27 MB, and the files of the parts of both tabs about 14 MB.
@@ -258,6 +259,11 @@ _CROSSTALK_FIELDS = {
     "crosstalk": _choice(*CROSSTALK_KINDS),
     "crosstalk_strength": _number(0.0, MAX_STRENGTH),
 }
+_JITTER_FIELDS = {
+    "jitter_rms_ui": _number(0.0, MAX_JITTER_RMS_UI),
+    "jitter_dj_ui": _number(0.0, MAX_DJ_UI),
+    "jitter_dcd_ui": _number(0.0, MAX_DCD_UI),
+}
 _CTLE_FIELDS = {
     "ctle_type": _choice(SIMPLIFIED, PCIE_REFERENCE),
     "ctle_boost": _number(0.0, 1.0),
@@ -280,7 +286,7 @@ _CHECK_FILE = _section({
         "c_plus1": _number(-0.3, 0.0),
         "channel": _channel(NRZ_RATES),
         "noise_rms": _number(0.0, 0.2),
-        "jitter_rms_ui": _number(0.0, 0.1),
+        **_JITTER_FIELDS,
         **_CROSSTALK_FIELDS,
         "pattern": _choice(RANDOM_PATTERN, *NRZ_PATTERNS),
         "random_bits": _digits(BIT_COUNT, "01"),
@@ -296,7 +302,7 @@ _CHECK_FILE = _section({
         "c_plus1": _number(-0.25, 0.0),
         "channel": _channel(PAM4_RATES),
         "noise_rms": _number(0.0, 0.2),
-        "jitter_rms_ui": _number(0.0, 0.1),
+        **_JITTER_FIELDS,
         **_CROSSTALK_FIELDS,
         "eye_mode": _choice("raw", "centered"),
         "rx_view": _choice(*RX_VIEWS),
@@ -358,6 +364,10 @@ def check_settings(data, window):
     if data["version"] < 14:
         limits = {rate: dict(zip(("height_mv", "width_ui"), DEFAULT_LIMITS.get(rate, NO_LIMIT))) for rate in RATES}
         data = {**data, "tx_swing_mv": DEFAULT_SWING_MV, "eye_limits": limits}
+    # Deterministic jitter and duty cycle distortion were added in version 17.
+    for section in ("nrz", "pam4"):
+        if data["version"] < 17 and type(data.get(section)) is dict:
+            data = {**data, section: {**data[section], "jitter_dj_ui": 0.0, "jitter_dcd_ui": 0.0}}
     settings = _CHECK_FILE(data, "")
 
     nrz, pam4 = settings["nrz"], settings["pam4"]
@@ -416,6 +426,8 @@ def collect_settings(window):
             "channel": {"lowpass_alpha": window.channel_alpha_current, **window.channel_menu.settings()},
             "noise_rms": window.noise_rms_current,
             "jitter_rms_ui": window.jitter_rms_current,
+            "jitter_dj_ui": window.jitter_dj_current,
+            "jitter_dcd_ui": window.jitter_dcd_current,
             **dict(zip(_CROSSTALK_FIELDS, window.crosstalk_menu.state())),
             "pattern": window.pattern_combo.currentText(),
             "random_bits": "".join(map(str, window.random_bits.tolist())),
@@ -434,6 +446,8 @@ def collect_settings(window):
             "channel": {"lowpass_alpha": window.pam4_alpha_current, **window.pam4_channel_menu.settings()},
             "noise_rms": window.pam4_noise_rms_current,
             "jitter_rms_ui": window.pam4_jitter_rms_current,
+            "jitter_dj_ui": window.pam4_jitter_dj_current,
+            "jitter_dcd_ui": window.pam4_jitter_dcd_current,
             **dict(zip(_CROSSTALK_FIELDS, window.pam4_crosstalk_menu.state())),
             "eye_mode": window.pam4_eye_mode,
             "rx_view": window.pam4_rx_view_mode,
@@ -462,6 +476,7 @@ def apply_settings(window, settings):
         window.channel_alpha_current = nrz["channel"]["lowpass_alpha"]
         window.noise_rms_current = nrz["noise_rms"]
         window.jitter_rms_current = nrz["jitter_rms_ui"]
+        window.jitter_dj_current, window.jitter_dcd_current = nrz["jitter_dj_ui"], nrz["jitter_dcd_ui"]
         window.crosstalk_menu.restore_state((nrz["crosstalk"], nrz["crosstalk_strength"]))
         window.channel_menu.restore(nrz["channel"])
         window.random_bits = np.array(list(map(int, nrz["random_bits"])), dtype=window.random_bits.dtype)
@@ -479,6 +494,7 @@ def apply_settings(window, settings):
         window.pam4_alpha_current = pam4["channel"]["lowpass_alpha"]
         window.pam4_noise_rms_current = pam4["noise_rms"]
         window.pam4_jitter_rms_current = pam4["jitter_rms_ui"]
+        window.pam4_jitter_dj_current, window.pam4_jitter_dcd_current = pam4["jitter_dj_ui"], pam4["jitter_dcd_ui"]
         window.pam4_crosstalk_menu.restore_state((pam4["crosstalk"], pam4["crosstalk_strength"]))
         window.pam4_channel_menu.restore(pam4["channel"])
         window.pam4_eye_mode = pam4["eye_mode"]

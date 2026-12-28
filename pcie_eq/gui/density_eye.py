@@ -133,6 +133,12 @@ def build_view_menu(window):
     bursts.triggered.connect(window.on_error_bursts)
     window.action_error_bursts = bursts
 
+    jitter = menu.addAction("&Jitter Breakdown...")
+    jitter.setShortcut("Ctrl+J")
+    set_tip(jitter, "Show how much of the eye width of the shown tab each type of jitter takes.")
+    jitter.triggered.connect(window.on_jitter_breakdown)
+    window.action_jitter_breakdown = jitter
+
     tdr = menu.addAction("Impedance Pro&file (TDR)...")
     tdr.setShortcut("Ctrl+P")
     set_tip(tdr, "Show the impedance along the channel of the shown tab, to find where the signal is reflected.")

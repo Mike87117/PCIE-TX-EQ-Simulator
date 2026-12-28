@@ -299,6 +299,35 @@ def test_too_much_jitter_is_closed_without_a_search(win, searched):
     assert [config.jitter_rms for config, _ in searched] == [0.025, 0.05, 0.1]
 
 
+def test_deterministic_jitter_keeps_its_time_too(win, searched):
+    win.channel_menu.combo.setCurrentText(LOSSY_LINE)
+    win.slider_dj["slider"].setValue(60)
+    win.slider_dcd["slider"].setValue(20)
+    window = _open(win)
+    _wait(window)
+    assert [(config.jitter_dj, config.jitter_dcd) for config, _ in searched] == [(0.06, 0.02)] * 3 + [(0.0, 0.0)]
+    text = window.settings_label.text()
+    assert "jitter 0.000 UI (0.000 ps), DJ 0.060 UI (3.750 ps), DCD 0.020 UI (1.250 ps), no crosstalk" in text
+    assert text.count("DJ") == 1  # None in the PAM4 tab.
+    searched.clear()
+    window.jitter_box.click()
+    _wait(window)
+    assert [(config.jitter_dj, config.jitter_dcd) for config, _ in searched] == [(0.03, 0.01), (0.12, 0.04)]
+    assert "DJ 0.120 UI (3.750 ps), DCD 0.040 UI (1.250 ps)" in window.table.item(2, 3).toolTip()
+
+
+def test_more_deterministic_jitter_than_the_model_has_is_not_called_closed(win, searched):
+    win.channel_menu.combo.setCurrentText(LOSSY_LINE)
+    win.slider_dj["slider"].setValue(150)
+    window = _open(win)
+    window.jitter_box.setChecked(True)
+    _wait(window)
+    assert "32 GT/s" not in [config.reference_ctle.data_rate for config, _ in searched if config.jitter_dj > 0.2]
+    assert [window.table.item(2, column).text() for column in range(4, 9)] == ["-", "-", "-", "-", "Not calculated"]
+    assert "at most 0.2 UI" in window.table.item(2, 8).toolTip()
+    assert window.summary.text().endswith("and not calculated at 32 GT/s.")
+
+
 @pytest.mark.parametrize("tab, rate, target", [(0, "8 GT/s", 1e-12), (1, "64 GT/s", 1e-6)])
 def test_the_eye_is_closed_at_the_jitter_limit(win, monkeypatch, tab, rate, target):
     """Even without a line, noise and crosstalk. More jitter can only be worse, so the window needs no search for it."""

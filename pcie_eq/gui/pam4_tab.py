@@ -18,9 +18,11 @@ from pcie_eq.gui.constants import GROUP_BOX_STYLE
 from pcie_eq.gui.density_eye import DensityEyeImage
 from pcie_eq.gui.dfe_plot import DfePlot
 from pcie_eq.gui.help_language import link_label, set_tip
+from pcie_eq.gui.help_texts import DCD_TIP, DJ_TIP
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.status_panel import StatusPanel
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR, add_wave_legend, arrange_tab, make_compact
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
 from pcie_eq.pcie6_dfe import PCIE6_TAPS
 
 __all__ = ["build_pam4_tab"]
@@ -187,10 +189,19 @@ def build_pam4_tab(owner):
     owner.pam4_slider_jitter["edit"].set_range(0.0, 0.1, 4)
     set_tip(
         owner.pam4_slider_jitter["slider"],
-        "Random timing error of each transmitted edge, limited to 3 times this value.\n"
+        "Random jitter (RJ): a random timing error of each transmitted edge, limited to 3 times this value.\n"
         "Equal settings always give the same noise and jitter."
     )
-    for row, target in ((owner.pam4_slider_noise, "noise"), (owner.pam4_slider_jitter, "jitter")):
+    owner.pam4_slider_dj = owner.make_slider("DJ (UI p-p)", 0, 200, round(owner.pam4_jitter_dj_current * 1000))
+    owner.pam4_slider_dj["edit"].set_range(0.0, MAX_DJ_UI, 4)
+    set_tip(owner.pam4_slider_dj["slider"], DJ_TIP)
+    owner.pam4_slider_dcd = owner.make_slider("DCD (UI p-p)", 0, 200, round(owner.pam4_jitter_dcd_current * 1000))
+    owner.pam4_slider_dcd["edit"].set_range(0.0, MAX_DCD_UI, 4)
+    set_tip(owner.pam4_slider_dcd["slider"], DCD_TIP)
+    for row, target in (
+        (owner.pam4_slider_noise, "noise"), (owner.pam4_slider_jitter, "jitter"), (owner.pam4_slider_dj, "dj"),
+        (owner.pam4_slider_dcd, "dcd"),
+    ):
         tx_layout.addLayout(row["layout"])
         row["slider"].valueChanged.connect(owner.on_pam4_impairment_slider_change)
         row["edit"].committed.connect(lambda target=target: owner.on_pam4_edit_change(target))

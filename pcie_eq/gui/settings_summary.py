@@ -33,6 +33,10 @@ def settings_rows(window, is_pam4, config):
         noise += f" = {config.noise_rms * units.level_mv:.1f} mV"
     if config.jitter_rms > 0.0:
         jitter += f" = {config.jitter_rms * units.ui_ps:.3f} ps"
+    bounded = [
+        f"{format_rms(value)} UI" + (f" = {value * units.ui_ps:.3f} ps" if value > 0.0 else "")
+        for value in (config.jitter_dj, config.jitter_dcd)
+    ]
     after = "DFE" if is_pam4 and config.phase_stage == "DFE" else "CTLE"
     return [
         ("Data Rate", channel_menu.rate),
@@ -43,6 +47,7 @@ def settings_rows(window, is_pam4, config):
         ("Channel", channel_menu.full_description(config.channel_alpha)),
         ("RX Noise (RMS)", noise),
         ("TX Jitter (RMS)", jitter),
+        ("TX DJ / DCD (Peak to Peak)", " / ".join(bounded)),
         ("Crosstalk", crosstalk_menu.describe()),
         ("CTLE", ctle_menu.describe(boost) if ctle_menu.is_reference else f"Simplified, boost {boost:.3f}"),
         ("DFE Taps", format_numbers(config.dfe_taps, 3)),

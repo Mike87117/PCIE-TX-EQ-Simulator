@@ -18,6 +18,7 @@ from pcie_eq.tx_eq import (
 )
 from pcie_eq.auto_tune import auto_dfe_taps, auto_receiver
 from pcie_eq.eq_search import auto_ctle
+from pcie_eq.impairments import MAX_DCD_UI, MAX_DJ_UI
 from pcie_eq.cursors import apply_dfe_to_cursors, measure_cursors, nrz_tx_taps
 from pcie_eq.metrics import calculate_eye_metrics
 from pcie_eq.models import NrzSimulationConfig
@@ -69,6 +70,8 @@ class NrzControllerMixin:
         self.set_slider_value_silent(self.slider_alpha["slider"], round(self.channel_alpha_current * 1000))
         self.set_slider_value_silent(self.slider_noise["slider"], round(self.noise_rms_current * 1000))
         self.set_slider_value_silent(self.slider_jitter["slider"], round(self.jitter_rms_current * 1000))
+        self.set_slider_value_silent(self.slider_dj["slider"], round(self.jitter_dj_current * 1000))
+        self.set_slider_value_silent(self.slider_dcd["slider"], round(self.jitter_dcd_current * 1000))
         self.set_preset_combo_silent(self.current_preset)
 
         # RX UI Sync
@@ -93,6 +96,8 @@ class NrzControllerMixin:
             (self.slider_alpha["edit"], f"{self.channel_alpha_current:.3f}"),
             (self.slider_noise["edit"], format_rms(self.noise_rms_current)),
             (self.slider_jitter["edit"], format_rms(self.jitter_rms_current)),
+            (self.slider_dj["edit"], format_rms(self.jitter_dj_current)),
+            (self.slider_dcd["edit"], format_rms(self.jitter_dcd_current)),
             (self.slider_phase["edit"], f"{self.sampling_phase_current / SPB:.3f}"),
             (self.slider_ctle["edit"], f"{self.ctle_boost_current:.3f}"),
             (self.slider_dfe1["edit"], f"{self.dfe_tap1_current:.3f}"),
@@ -154,6 +159,7 @@ class NrzControllerMixin:
             message = self.channel_menu.use_line(line, rate)
             self.ctle_menu.restore_state((PCIE_REFERENCE, result.config.reference_ctle.adc_db))
             self.noise_rms_current, self.jitter_rms_current = result.config.noise_rms, result.config.jitter_rms
+            self.jitter_dj_current, self.jitter_dcd_current = result.config.jitter_dj, result.config.jitter_dcd
         self.apply_found_eq(result)
         self.tabs.setCurrentWidget(self.nrz_tab)
         if message:
@@ -261,6 +267,10 @@ class NrzControllerMixin:
                     self.noise_rms_current = float(np.clip(float(self.slider_noise["edit"].text()), 0.0, 0.2))
                 elif target == "jitter":
                     self.jitter_rms_current = float(np.clip(float(self.slider_jitter["edit"].text()), 0.0, 0.1))
+                elif target == "dj":
+                    self.jitter_dj_current = float(np.clip(float(self.slider_dj["edit"].text()), 0.0, MAX_DJ_UI))
+                elif target == "dcd":
+                    self.jitter_dcd_current = float(np.clip(float(self.slider_dcd["edit"].text()), 0.0, MAX_DCD_UI))
             except ValueError:
                 self.sync_ui_from_state(update_edits=True)
                 return
@@ -317,6 +327,8 @@ class NrzControllerMixin:
                 return
             self.noise_rms_current = self.slider_value(self.slider_noise, self.noise_rms_current)
             self.jitter_rms_current = self.slider_value(self.slider_jitter, self.jitter_rms_current)
+            self.jitter_dj_current = self.slider_value(self.slider_dj, self.jitter_dj_current)
+            self.jitter_dcd_current = self.slider_value(self.slider_dcd, self.jitter_dcd_current)
             self.sync_ui_from_state(update_edits=True)
             if self.is_any_slider_down():
                 self.update_nrz_realtime()
@@ -340,6 +352,7 @@ class NrzControllerMixin:
             s["slider"].isSliderDown()
             for s in (
                 self.slider_cm1, self.slider_cp1, self.slider_alpha, self.slider_noise, self.slider_jitter,
+                self.slider_dj, self.slider_dcd,
                 self.slider_phase, self.slider_ctle, self.slider_dfe1, self.slider_dfe2, self.slider_dfe3
             )
         )
@@ -570,7 +583,7 @@ class NrzControllerMixin:
                 return
             self.channel_alpha_current = 0.08
             self.noise_rms_current = 0.0
-            self.jitter_rms_current = 0.0
+            self.jitter_rms_current = self.jitter_dj_current = self.jitter_dcd_current = 0.0
             self.crosstalk_menu.reset()
             self.channel_menu.reset()
             self.sync_ui_from_state(update_edits=True)
@@ -591,7 +604,7 @@ class NrzControllerMixin:
             self.control_mode = "preset"
             self.channel_alpha_current = 0.08
             self.noise_rms_current = 0.0
-            self.jitter_rms_current = 0.0
+            self.jitter_rms_current = self.jitter_dj_current = self.jitter_dcd_current = 0.0
             self.crosstalk_menu.reset()
             self.channel_menu.reset()
 
@@ -689,6 +702,8 @@ class NrzControllerMixin:
             eye_ui=EYE_UI,
             noise_rms=self.noise_rms_current,
             jitter_rms=self.jitter_rms_current,
+            jitter_dj=self.jitter_dj_current,
+            jitter_dcd=self.jitter_dcd_current,
             crosstalk=self.crosstalk_menu.crosstalk(),
         )
 
@@ -698,6 +713,7 @@ class NrzControllerMixin:
         self.nrz_compare.schedule_update()
         self.nrz_sweep.schedule_update()
         self.nrz_tap_map.schedule_update()
+        self.nrz_jitter.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)
@@ -725,6 +741,7 @@ class NrzControllerMixin:
         self.nrz_compare.schedule_update()
         self.nrz_sweep.schedule_update()
         self.nrz_tap_map.schedule_update()
+        self.nrz_jitter.schedule_update()
         self.channel_menu.update_chart(self.channel_alpha_current, self.nrz_cursor_stages, self.nrz_ctle)
         config = self.nrz_config()
         res = run_simulation(config)

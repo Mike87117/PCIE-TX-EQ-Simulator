@@ -295,7 +295,9 @@ python main.py</code></pre>
   <div class="wide"><table>
     <tbody>
       <tr><td><b>Noise (RMS)</b></td><td>接收端輸入的隨機雜訊，以發送端的最大電壓為 1。CTLE 也會放大它</td></tr>
-      <tr><td><b>Jitter (UI RMS)</b></td><td>發送端每個 edge 的隨機時間誤差</td></tr>
+      <tr><td><b>Jitter (UI RMS)</b></td><td>隨機抖動（RJ）：發送端每個 edge 的隨機時間誤差</td></tr>
+      <tr><td><b>DJ (UI p-p)</b></td><td>確定性抖動：每個 edge 不是提早，就是延後這個數值的一半</td></tr>
+      <tr><td><b>DCD (UI p-p)</b></td><td>佔空比失真：symbol 一長一短交替</td></tr>
       <tr><td><b>Crosstalk</b></td><td>旁邊一條 lane 的干擾。<b>Far-end (FEXT)</b> 會和訊號一起衰減，<b>Near-end (NEXT)</b> 直接進入接收端</td></tr>
     </tbody>
   </table></div>
@@ -356,6 +358,7 @@ python main.py</code></pre>
       <tr><td>同一條線路能跑多快</td><td><b>Compare Data Rates</b> <kbd>Ctrl+L</kbd></td><td>先選 <b>Lossy Line</b>。<span class="key good">綠色</span>是打開，<span class="key warn">黃色</span>是未達合格線，<span class="key bad">紅色</span>是閉合</td></tr>
       <tr><td>兩個 TX tap 怎麼互相影響</td><td><b>TX Tap Map</b> <kbd>Ctrl+M</kbd></td><td>顏色越淺眼高越大。點一格就套用它的 tap</td></tr>
       <tr><td>DFE 判斷錯誤會不會連續出錯</td><td><b>PAM4 Error Bursts</b> <kbd>Ctrl+U</kbd></td><td>先按 <b>Auto DFE</b>，並加上雜訊。比較表格的三列</td></tr>
+      <tr><td>哪一種抖動吃掉最多寬度</td><td><b>Jitter Breakdown</b> <kbd>Ctrl+J</kbd></td><td>先填入發送端的 <b>Jitter</b>、<b>DJ</b> 和 <b>DCD</b>。Width Lost 欄最大的那一種要先改善</td></tr>
       <tr><td>線路在哪裡反射，阻抗是多少</td><td><b>Impedance Profile (TDR)</b> <kbd>Ctrl+P</kbd></td><td>先載入 S 參數檔，或用 <b>Cascaded Parts</b>。平坦的一段是阻抗固定的線路，凹陷或凸起是 via、connector 這類不連續的地方</td></tr>
       <tr><td>訊號最常經過哪裡</td><td><b>Density Eye</b> <kbd>Ctrl+D</kbd></td><td>直接改變主視窗眼圖的顏色，越亮越常經過。DFE 的圖不受影響</td></tr>
     </tbody>
@@ -428,7 +431,7 @@ python main.py</code></pre>
 <section id="model">
   <h2>模型的限制</h2>
   <ul>
-    <li>只有隨機雜訊、隨機抖動和一條旁邊的 lane，沒有週期性抖動或電源雜訊。</li>
+    <li>只有隨機雜訊、三種抖動（RJ、DJ、DCD）和一條旁邊的 lane。沒有指定頻率的週期性抖動，接收端也不會追蹤慢速的抖動。</li>
     <li>只有 <b>Cascaded Parts</b> 會計算阻抗不匹配。其他線路模型最多只能加上一個回波。</li>
     <li>封裝只能當成 <b>Cascaded Parts</b> 的一段，用損耗、阻抗、延遲和電容表示。沒有錯誤更正（FEC）。</li>
     <li>PCIe reference CTLE 使用廠商公開的數值，不是 PCI-SIG 規範原文。</li>
@@ -443,6 +446,7 @@ python main.py</code></pre>
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/REFERENCE_CTLE.md">Reference CTLE</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/PAM4_RECEIVER.md">PAM4 receiver</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/CROSSTALK.md">Crosstalk</a>、
+    <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/JITTER.md">Jitter</a>、
     <a href="https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/docs/ERROR_BURSTS.md">Error bursts</a>
   </footer>
 </section>
