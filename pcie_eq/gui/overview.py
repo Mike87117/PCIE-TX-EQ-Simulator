@@ -17,7 +17,7 @@ from pcie_eq.gui.pam4_page import Pam4Page
 from pcie_eq.gui.window import PCIeTxEqSimulator
 from pcie_eq.lessons import WINDOW_EXAMPLES
 from pcie_eq.link_result import last_stage
-from pcie_eq.overview_texts import OVERVIEW_DETAILS, OVERVIEW_SETUP
+from pcie_eq.overview_texts import OVERVIEW_DETAILS, OVERVIEW_PLOTS, OVERVIEW_SETUP
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
 
 __all__ = ["OverviewSimulator"]
@@ -53,6 +53,9 @@ class OverviewSimulator(PCIeTxEqSimulator):
         for index, text in OVERVIEW_DETAILS[name].items():
             lines[index] = text
         return "\n".join(lines)
+
+    def plot_help(self, name, text):
+        return OVERVIEW_PLOTS.get(name, text)
 
     def window_example(self, name, is_pam4):
         setup = WINDOW_EXAMPLES.get(name, (None, None))[is_pam4]

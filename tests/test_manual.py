@@ -1,6 +1,8 @@
 """The program still has what docs/MANUAL_zh-TW.html describes."""
 
+import base64
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -12,6 +14,9 @@ from main import OverviewSimulator
 from pcie_eq.gui.units import DEFAULT_LIMITS
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "docs"))
+from build_manual import build_manual  # noqa: E402
+
 GITHUB = "https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/"
 
 
@@ -115,6 +120,16 @@ def test_the_usual_limits():
         for rate in rates.removesuffix(" GT/s").split("、")
     }
     assert written == {rate: [f"{height:g} mV", f"{width:g} UI"] for rate, (height, width) in DEFAULT_LIMITS.items()}
+
+
+def test_the_manual_can_be_given_away_as_one_file(tmp_path):
+    path = build_manual(tmp_path)
+    assert [file.name for file in tmp_path.iterdir()] == [path.name]
+    single = _Manual(path.read_text(encoding="utf-8"))
+    assert single.text == MANUAL.text and len(single.pictures) == len(MANUAL.pictures) > 0
+    for picture, source in zip(single.pictures, MANUAL.pictures):
+        assert picture.startswith("data:image/")
+        assert base64.b64decode(picture.split(",")[1]) == (ROOT / "docs" / source).read_bytes()
 
 
 def test_links_and_pictures_exist():

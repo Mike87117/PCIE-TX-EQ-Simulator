@@ -73,7 +73,8 @@ CHINESE_TEXTS = {
     "Long Run: 8 equal bits in a row. The voltage builds up, so the next change has a longer way to go.\n"
     "Single Bit Pulse: one bit alone. The tail behind it is the interference that the DFE removes.\n"
     "Single Transition: one change. Shows how slowly the channel reacts.\n"
-    "The eye of the last four looks better than the worst case, so do not judge a setting by it.": (
+    "The eye of the last four looks better than the worst case, so do not judge a setting by it.\n"
+    "Statistical results are for endless random data, so they do not change with the pattern.": (
         "發送端送出的 bit。Channel 不變，換 pattern 只是從另一個角度觀察它。\n"
         "判斷 eye 好不好：\n"
         "Random：包含各種 bit 排列，一般用這個就好。\n"
@@ -83,7 +84,8 @@ CHINESE_TEXTS = {
         "Long Run：連續 8 個相同的 bit。電壓會越爬越高，下一次變化就要走更遠。\n"
         "Single Bit Pulse：單獨一個 bit。它後面拖的尾巴，就是 DFE 要扣掉的干擾。\n"
         "Single Transition：只變化一次，可以看出 channel 反應有多慢。\n"
-        "後面四種的 eye 看起來會比 worst case 好，不要用它們判斷設定的好壞。"
+        "後面四種的 eye 看起來會比 worst case 好，不要用它們判斷設定的好壞。\n"
+        "統計結果是對無限長的隨機資料計算的，換 pattern 不會改變。"
     ),
     "Draws new random bits. Available for the Random pattern only.": (
         "產生新的隨機 bit。只有 Random pattern 可以使用。"
@@ -1117,6 +1119,11 @@ CHINESE_TEXTS = {
     "What the signal goes through on its way to the receiver, and at which data rate.": (
         "訊號到達接收端之前經過的線路，以及 data rate。"
     ),
+    "What the signal goes through on its way to the receiver, and at which data rate.\n"
+    "With Keep Line at another data rate, the card also shows the loss at the present one.": (
+        "訊號到達接收端之前經過的線路，以及 data rate。\n"
+        "勾選 Keep Line 後換速率時，這一格會多一行，寫出目前速率下的 loss。"
+    ),
     "What disturbs the signal: noise, timing errors and crosstalk. They are off at the start.": (
         "干擾訊號的因素：雜訊、時間誤差和 crosstalk。一開始都是關閉的。"
     ),
@@ -1275,7 +1282,35 @@ CHINESE_TEXTS = {
         "從一條典型的線路開始。Undo 可以回到你原本的設定。\n"
         "課程會先收起來，按 Lesson 可以重新開始這一課。"
     ),
-    "Show or hide the short lesson. It is kept for the next start.": "顯示或隱藏短課程。下次啟動時會記得。",
+    "Show or hide the short lesson. It is kept for the next start.\n"
+    "Opening a settings file also hides it for now. If you have changed settings without the lesson, it begins again "
+    "with its own settings.": (
+        "顯示或隱藏短課程。下次啟動時會記得。\n"
+        "開啟設定檔時也會先收起來。課程收起來之後如果改過設定，再打開時會回到這一課的設定。"
+    ),
+    "How to use it: choose the Setting. The others stay as in the main window, except for those with a checked "
+    "Auto box. While the CTLE is off, CTLE and Auto CTLE try the same CTLE that Auto on the card CTLE would "
+    "switch on.": (
+        "怎麼用：在 Setting 選一個設定。其他設定維持主視窗的值，只有勾選 Auto 的會自動調整。"
+        "CTLE 關閉時，選 CTLE 或勾選 Auto CTLE 試的是 CTLE 那一格按 Auto 會開啟的同一種 CTLE。"
+    ),
+    "Many symbols drawn over each other. The larger the gap in the middle, the easier the levels are told apart.\n"
+    "The small eyes are the signal after each stage. Closed in red means that no gap is left there.": (
+        "把許多 symbol 疊在一起。中間的空隙越大，各個電壓越容易分辨。\n"
+        "四格裡的小圖是每一級之後的訊號。出現紅色的 Closed，代表那裡已經沒有空隙。"
+    ),
+    "Earlier symbols leave a part of their voltage behind. The DFE knows which symbols these were, and removes it.\n"
+    "Click the plot of the card DFE to see it. White circles are the samples before the DFE, blue dots after it, and an "
+    "orange line shows how far the DFE moves a sample. A red dot is a wrong decision.\n"
+    "At the right edge are all samples, before and after the DFE. Afterwards, the gap between the groups should be "
+    "larger. The DFE removes what earlier symbols left behind, but not the noise.\n"
+    "Move Tap 1 to see how the orange lines change.": (
+        "前面的 symbol 會殘留一點電壓。DFE 已經知道它們是什麼，所以能把殘留的部分扣掉。\n"
+        "點 DFE 那一格的圖就能看到。白圈是 DFE 之前的 sample，藍點是 DFE 之後的 sample，橘線是 DFE 把 sample "
+        "移動了多少。紅點是判斷錯誤。\n"
+        "最右邊是所有 sample 在 DFE 前後的對照，DFE 之後各組之間的空隙應該會變大。DFE 能去除前面 symbol 的殘留，但不能去除 noise。\n"
+        "拖動 Tap 1，就能看到橘線怎麼改變。"
+    ),
     "Windows that examine the link more closely, and other plots.": "更仔細分析這條 link 的視窗，以及其他的圖。",
     "Return to the line of the start: Lossy Line with 20 dB, without noise, jitter and crosstalk.": (
         "回到一開始的線路：20 dB 的 Lossy Line，沒有 noise、jitter 和 crosstalk。"

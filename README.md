@@ -108,7 +108,7 @@ See [Baseline Smoke Test](docs/BASELINE_SMOKE_TEST.md) for the manual GUI smoke 
 
 ---
 
-The manual in Traditional Chinese (使用說明) is the web page [docs/MANUAL_zh-TW.html](docs/MANUAL_zh-TW.html). GitHub shows only its source, so open it from a downloaded copy of the project. It explains how to set the channel and the equalization, how to read the results, and what to do about common problems.
+The manual in Traditional Chinese (使用說明) is the web page [docs/MANUAL_zh-TW.html](docs/MANUAL_zh-TW.html). GitHub shows only its source, so open it from a downloaded copy of the project. To give it to others, run `python docs/build_manual.py`: it writes one HTML file with all pictures inside into `dist`. Building the program with PyInstaller writes it too. The manual explains how to set the channel and the equalization, how to read the results, and what to do about common problems.
 
 ---
 

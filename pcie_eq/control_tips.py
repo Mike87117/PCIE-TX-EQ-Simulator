@@ -111,7 +111,8 @@ NRZ_TIPS = COMMON_TIPS | {
         "Long Run: 8 equal bits in a row. The voltage builds up, so the next change has a longer way to go.\n"
         "Single Bit Pulse: one bit alone. The tail behind it is the interference that the DFE removes.\n"
         "Single Transition: one change. Shows how slowly the channel reacts.\n"
-        "The eye of the last four looks better than the worst case, so do not judge a setting by it."
+        "The eye of the last four looks better than the worst case, so do not judge a setting by it.\n"
+        "Statistical results are for endless random data, so they do not change with the pattern."
     ),
     "new_waveform": "Draws new random bits. Available for the Random pattern only.",
     "reset_transmitter": (

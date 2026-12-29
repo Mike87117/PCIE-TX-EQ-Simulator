@@ -57,7 +57,7 @@ def _sections(window, screen):
     channel, pam4_channel, ctle = window.channel_menu, window.pam4_channel_menu, window.ctle_menu
     return [
         *(_menu_section(window, action.menu()) for action in window.menuBar().actions()),
-        ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *PLOT_TEXTS]),
+        ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *((name, window.plot_help(name, text)) for name, text in PLOT_TEXTS)]),
         *screen,
         ("NRZ: Reset", _tips(
             ("Reset to TX EQ", window.action_reset_no_eq), ("Reset Channel", window.action_reset_channel),

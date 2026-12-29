@@ -207,7 +207,7 @@ python main.py</code></pre>
   <ol class="legend">
     <li><i>1</i><div>兩個分頁：NRZ（PCIe Gen1 到 Gen5）和 PAM4（Gen6），各有自己的設定</div></li>
     <li><i>2</i><div><b>Lesson</b> 顯示或收起小練習，<b>Examples</b> 是幾種典型的線路，<b>Analyze</b> 是各種分析，<b>Reset</b> 可以重設一部分或全部</div></li>
-    <li><i>3</i><div>六個小練習，每個不到一分鐘。按 <b>Free Mode</b> 收起來</div></li>
+    <li><i>3</i><div>六個小練習，每個不到一分鐘。按 <b>Free Mode</b> 收起來，按 <b>Lesson</b> 再打開。中間如果改過設定，會回到這一課的設定。開啟設定檔時也會先收起來</div></li>
     <li><i>4</i><div>訊號經過的四級：<b>TX EQ</b>、<b>Channel</b>、<b>CTLE</b> 和 <b>DFE</b>。右上角是這一級之後的眼高。點一格的圖，下面兩張大圖就顯示這一級之後的訊號，藍框表示目前看的是哪一格</div></li>
     <li><i>5</i><div><b>More</b> 打開這一級全部的設定，<b>Close</b> 關閉。雜訊、抖動和串擾在 <b>Noise / Jitter</b></div></li>
     <li><i>6</i><div>一個一個 bit 看：圓點是接收端讀取的時間，要落在有底色的那一半。紅色代表讀錯。DFE 會同時顯示修正之前和之後</div></li>
@@ -263,7 +263,7 @@ python main.py</code></pre>
   <ul>
     <li><b>Low-pass + Reflection</b> 和 <b>Lossy Line + Reflection</b> 會多一個回波，用 <b>Reflection</b> 和 <b>Refl. Delay (UI)</b> 設定大小和延遲。</li>
     <li><b>View Channel</b> 顯示目前線路的 impulse response、頻率響應和損耗。</li>
-    <li>勾選 <b>Keep Line</b> 後，換速率時仍是同一條線路，所以速率越高損耗越大。不勾選時，<b>Loss (dB)</b> 是目前速率的損耗。</li>
+    <li>勾選 <b>Keep Line</b> 後，換速率時仍是同一條線路，所以速率越高損耗越大，<b>Channel</b> 那一格會多一行寫出目前速率的損耗。不勾選時，<b>Loss (dB)</b> 是目前速率的損耗。</li>
   </ul>
 
   <h3>把多段線路接起來</h3>
@@ -362,7 +362,7 @@ python main.py</code></pre>
       <tr><td>Preset 和 CTLE 怎麼搭配最好</td><td><b>Find Best Equalization</b> <kbd>Ctrl+B</kbd></td><td>第一列最好，點一列就套用</td></tr>
       <tr><td>極低錯誤率下的眼圖</td><td><b>Statistical Eye</b> <kbd>Ctrl+E</kbd></td><td>彩色輪廓裡面達到目標錯誤率。下圖是浴缸曲線</td></tr>
       <tr><td>改了設定，差多少</td><td><b>Compare with Reference</b> <kbd>Ctrl+K</kbd></td><td>第一次開啟時的設定是基準，之後改變設定就會比較</td></tr>
-      <tr><td>某個設定的極限在哪裡</td><td><b>Parameter Sweep</b> <kbd>Ctrl+G</kbd></td><td>在 <b>Setting</b> 選要試的項目。圖下方寫出眼圖在哪裡閉合</td></tr>
+      <tr><td>某個設定的極限在哪裡</td><td><b>Parameter Sweep</b> <kbd>Ctrl+G</kbd></td><td>在 <b>Setting</b> 選要試的項目。圖下方寫出眼圖在哪裡閉合。CTLE 關閉時也能試 CTLE</td></tr>
       <tr><td>同一條線路能跑多快</td><td><b>Compare Data Rates</b> <kbd>Ctrl+L</kbd></td><td>先選 <b>Lossy Line</b>。<span class="key good">綠色</span>是打開，<span class="key warn">黃色</span>是未達合格線，<span class="key bad">紅色</span>是閉合</td></tr>
       <tr><td>兩個 TX tap 怎麼互相影響</td><td><b>TX Tap Map</b> <kbd>Ctrl+M</kbd></td><td>顏色越淺眼高越大。點一格就套用它的 tap</td></tr>
       <tr><td>DFE 判斷錯誤會不會連續出錯</td><td><b>PAM4 Error Bursts</b> <kbd>Ctrl+U</kbd></td><td>先在 <b>DFE</b> 那一格按 <b>Auto</b>，並加上雜訊。比較表格的三列</td></tr>
