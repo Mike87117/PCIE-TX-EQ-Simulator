@@ -5,24 +5,27 @@ from concurrent.futures import ThreadPoolExecutor
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
-    QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.answer_head import BAR_ROLE, AnswerHead, BarDelegate, details_label
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, make_target_combo
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.preset_compare import SmallestOpening, best_opening, preset_statistical_eye, smallest_opening
 from pcie_eq.preset_view import (
     describe_presets, opening_tip, preset_header_tips, preset_headers, preset_name, preset_texts,
 )
 from pcie_eq.result_texts import TARGETS, format_numbers
+from pcie_eq.window_answers import NO_ANSWER, preset_answer
 
-__all__ = ["PresetTable", "make_item", "mark_limits"]
+__all__ = ["PresetTable", "draw_bars", "make_columns_box", "make_item", "mark_limits", "show_columns"]
 
 # Long enough that dragging a slider does not recalculate every preset at each step.
 UPDATE_DELAY_MS = 200
 BEST_COLOR = QColor(214, 240, 214)
+# The simulated eye, the errors, the sampling phase and the DFE taps.
+_EXPERT_COLUMNS = range(4, 8)
 BELOW_LIMITS_COLOR = QColor(198, 40, 40)
 # All statistical eyes together can need seconds. The calculation must not touch any Qt object.
 _WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preset-table")
@@ -47,6 +50,29 @@ def make_item(text, is_best):
     return item
 
 
+def draw_bars(table, column, heights):
+    """Show the height of each row also as a bar. A height is None while it is not calculated."""
+    largest = max((height for height in heights if height), default=0.0)
+    for row, height in enumerate(heights):
+        table.item(row, column).setData(BAR_ROLE, height / largest if height else 0.0)
+
+
+def make_columns_box(table, columns):
+    """Return the box that shows the columns that only an expert needs."""
+    box = QCheckBox("All Columns")
+    set_tip(box, "Also show the simulated eye, the errors, the sampling phase and the DFE taps.")
+
+    box.toggled.connect(lambda is_checked: show_columns(table, columns, is_checked))
+    show_columns(table, columns, False)
+    return box
+
+
+def show_columns(table, columns, is_shown):
+    """Call this also after a change of the number of columns, because new ones are visible."""
+    for column in columns:
+        table.setColumnHidden(column, not is_shown)
+
+
 class PresetTable(QDialog):
     """
     Non-modal comparison window. It follows its tab's settings while it is open.
@@ -66,13 +92,14 @@ class PresetTable(QDialog):
         self._eyes = []
         self._job = self._job_result = None
 
-        self.summary = QLabel()
+        self.head = AnswerHead(main_window, "Compare Presets")
+        self.summary = details_label()
         self.target_combo = make_target_combo(is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
         top = QHBoxLayout()
-        top.addWidget(self.summary, 1)
-        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo), 0, Qt.AlignTop)
-        top.addWidget(self.target_combo, 0, Qt.AlignTop)
+        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo))
+        top.addWidget(self.target_combo)
+        top.addStretch()
         self.table = QTableWidget()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -80,12 +107,18 @@ class PresetTable(QDialog):
         self.table.verticalHeader().hide()
         self.table.cellClicked.connect(self._on_row_chosen)
         self.table.cellActivated.connect(self._on_row_chosen)
+        self._bars = BarDelegate(self)
+        self.table.setItemDelegateForColumn(2, self._bars)
+        self.table.setColumnCount(8)
+        self.columns_box = make_columns_box(self.table, _EXPERT_COLUMNS)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Compare Presets"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.table)
-        resize_within_screen(self, 960, 580, main_window.screen())
+        layout.addWidget(self.columns_box)
+        layout.addWidget(self.summary)
+        resize_within_screen(self, 960, 720, main_window.screen())
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -166,6 +199,7 @@ class PresetTable(QDialog):
         headers = preset_headers(self.results[0].stage, self._is_pam4, units)
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
+        show_columns(self.table, _EXPERT_COLUMNS, self.columns_box.isChecked())
         for column, tip in preset_header_tips(self._is_pam4).items():
             set_tip(self.table.horizontalHeaderItem(column), tip)
         self.table.setRowCount(len(self.results))
@@ -183,6 +217,7 @@ class PresetTable(QDialog):
                 elif column == 7:
                     item.setToolTip(format_numbers(result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
+        draw_bars(self.table, 2, [opening and opening.height for opening in openings])
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
             header.setSectionResizeMode(
@@ -191,6 +226,17 @@ class PresetTable(QDialog):
         self.summary.setText("\n".join(
             describe_presets(self.results, openings, best, self.target_combo.currentText(), units)
         ))
+
+        self._answer()
+
+    def _answer(self):
+        if self._eyes and all(isinstance(eye, Exception) for eye in self._eyes):
+            self.head.show_answer(NO_ANSWER)
+            return
+        openings, target = self._openings(), TARGETS[self.target_combo.currentText()]
+        best = None if None in openings else best_opening(openings)
+        units = self.parent().units.for_tab(self._is_pam4)
+        self.head.show_answer(preset_answer(self.results, openings, best, self._current(), target, units))
 
     def _opening_texts(self, row, opening, units):
         if opening is None:
@@ -205,6 +251,8 @@ class PresetTable(QDialog):
             self.table.selectRow(rows[0])
         else:
             self.table.clearSelection()
+        if self.results:
+            self._answer()
 
     def _on_row_chosen(self, row, _column):
         self._apply(self.results[row])

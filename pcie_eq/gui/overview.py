@@ -15,7 +15,9 @@ from pcie_eq.gui.help_language import english_tip
 from pcie_eq.gui.nrz_page import NrzPage
 from pcie_eq.gui.pam4_page import Pam4Page
 from pcie_eq.gui.window import PCIeTxEqSimulator
+from pcie_eq.lessons import WINDOW_EXAMPLES
 from pcie_eq.link_result import last_stage
+from pcie_eq.overview_texts import OVERVIEW_DETAILS, OVERVIEW_SETUP
 from pcie_eq.reference_ctle import REFERENCE_CTLE_RATES, ReferenceCtle
 
 __all__ = ["OverviewSimulator"]
@@ -37,6 +39,24 @@ class OverviewSimulator(PCIeTxEqSimulator):
         for page in self.pages:
             page.lesson_strip.go(0)
         self.undo_history.forget_steps()
+
+    starts_with_mv = sweeps_loss_first = True
+
+    def window_setup(self, name):
+        return OVERVIEW_SETUP.get(name) or super().window_setup(name)
+
+    def window_details(self, name):
+        details = super().window_details(name)
+        if name not in OVERVIEW_DETAILS:
+            return details
+        lines = details.split("\n")
+        for index, text in OVERVIEW_DETAILS[name].items():
+            lines[index] = text
+        return "\n".join(lines)
+
+    def window_example(self, name, is_pam4):
+        setup = WINDOW_EXAMPLES.get(name, (None, None))[is_pam4]
+        return None if setup is None else lambda: self.pages[is_pam4].use_example(setup)
 
     def init_ui(self):
         super().init_ui()

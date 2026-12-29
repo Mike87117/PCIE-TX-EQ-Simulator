@@ -11,7 +11,7 @@ from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, language, save_language, set_language, set_tip, translate,
 )
 from pcie_eq.help_texts import (
-    INTRODUCTION, LINK_EYE_TIP, LINK_TIPS, MENU_DETAILS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PIN_TIP, PLOT_TEXTS,
+    INTRODUCTION, LINK_EYE_TIP, LINK_TIPS, NRZ_STATUS_TIPS, PAM4_STATUS_TIPS, PARTS_DETAILS, PIN_TIP, PLOT_TEXTS,
     STAGE_PLOT_TIP, STAGE_TIPS, TABS_TIP, WAVEFORM_TIP,
 )
 from pcie_eq.gui.screen_fit import resize_within_screen
@@ -28,13 +28,13 @@ def _tips(*controls):
     ]
 
 
-def _menu_section(menu):
+def _menu_section(window, menu):
     """Return the title of a menu, and the name with the shortcut and the explanation of each action."""
     entries = []
     for action in menu.actions():
         if not action.isSeparator():
             name = action.text().replace("&", "").removesuffix("...")
-            text = "\n".join(filter(None, (english_tip(action), MENU_DETAILS.get(name))))
+            text = "\n".join(filter(None, (english_tip(action), window.window_details(name))))
             entries.append((f"{name}\n{action.shortcut().toString()}", text))
     return f"{menu.title().replace('&', '')} Menu", entries
 
@@ -56,7 +56,7 @@ def _sections(window, screen):
     """Return (title, [(name, English explanation)]) of every group of functions."""
     channel, pam4_channel, ctle = window.channel_menu, window.pam4_channel_menu, window.ctle_menu
     return [
-        *(_menu_section(action.menu()) for action in window.menuBar().actions()),
+        *(_menu_section(window, action.menu()) for action in window.menuBar().actions()),
         ("Tabs and Plots", [("NRZ / PAM4", TABS_TIP), *PLOT_TEXTS]),
         *screen,
         ("NRZ: Reset", _tips(

@@ -192,17 +192,17 @@ def test_window_shows_the_calculated_widths_of_the_shown_tab(win, tab, prefix):
         assert _row(window, row) == [name, setting, f"{widths[row]:.3f} UI", f"{widths[0] - widths[row]:.3f} UI"]
     total = total_jitter(config, target)[0]
     assert f"RJ = {total:.3f} UI" in window.summary.text() and "The eye loses" in window.summary.text()
-    assert not window.message.isVisible()
+    assert not window.head.answer.has_nothing and window.plot.isVisible()
 
 
 def test_window_follows_the_settings_the_target_and_the_unit(win):
     window = _open(win)
-    assert window.message.isVisible() and "Jitter" in window.message.text()
+    assert window.head.answer.has_nothing and window.plot.isHidden() and window.table.isHidden()
     assert [_row(window, row)[3] for row in range(1, 5)] == ["0.000 UI"] * 4
     win.slider_dj["slider"].setValue(60)
     assert window.is_busy()
     _wait(window)
-    assert not window.message.isVisible()
+    assert not window.head.answer.has_nothing and window.plot.isVisible()
     assert _row(window, 2)[3] == _row(window, 4)[3] != "0.000 UI" and _row(window, 1)[3] == "0.000 UI"
     result = window.result
     win.slider_jitter["slider"].setValue(10)

@@ -244,11 +244,11 @@ def test_window_follows_the_channel(win, two_port, tmp_path):
     win.tabs.setCurrentWidget(win.pam4_tab)
     win.action_tdr.trigger()
     window, menu = win.pam4_tdr, win.pam4_channel_menu
-    assert "no reflections to show" in window.message.text() and window.summary.text() == ""
+    assert window.head.answer.has_nothing and window.summary.text() == ""
     _load(menu, two_port)
-    assert window.message.isHidden() and "Nyquist (16 GHz)" in window.summary.text()
+    assert not window.head.answer.has_nothing and window.message.isHidden() and "Nyquist (16 GHz)" in window.summary.text()
     menu.combo.setCurrentText(LOWPASS)
-    assert window.message.isVisible() and window.result is None
+    assert window.head.answer.has_nothing and window.result is None
     assert window.impedance_plot.isHidden() and window.reflection_plot.isHidden()
     pair = tmp_path / "pair.s4p"
     pair.write_text(four_port_text(THREE_PARTS, ((1, 2), (3, 4))), encoding="utf-8")

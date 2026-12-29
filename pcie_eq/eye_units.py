@@ -91,6 +91,10 @@ class EyeUnits:
     def time(self, ui):
         return f"{self.time_cell(ui)} ps ({_number(ui, 3)} UI)" if self.is_physical else f"{_number(ui, 3)} UI"
 
+    def short_time(self, ui):
+        """A time in only one unit, for a sentence."""
+        return self.time_cell(ui) + (" ps" if self.is_physical else " UI")
+
     def opening_cells(self, opening):
         """Return the height and the width of a statistical eye."""
         if opening.height <= 0.0:

@@ -47,9 +47,11 @@ class NrzPage(LinkPage):
             win.preset_combo, win.channel_menu, win.crosstalk_menu, win.ctle_menu, win.slider_alpha, win.slider_noise,
             win.slider_ctle, win.slider_dfe1, win.signal_chain.panels, win.wave_plot, win.eye_plot, win.eye_curve,
             win.eye_density, win.eye_zoom,
+            # The present result, how far the link can go, and what only an expert needs.
             analysis_actions=(
-                win.action_statistical_eye, win.action_compare_presets, win.action_tap_map, win.action_parameter_sweep, None,
-                win.action_compare_settings, win.action_compare_rates, win.action_jitter_breakdown, win.action_tdr,
+                win.action_statistical_eye, win.action_compare_settings, win.action_compare_presets, None,
+                win.action_parameter_sweep, win.action_compare_rates, None,
+                win.action_tap_map, win.action_jitter_breakdown, win.action_tdr,
             ),
             find_action=win.action_find_best_eq, detail_slot=win.on_toggle_nrz_detail,
         )

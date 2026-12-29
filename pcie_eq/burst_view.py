@@ -5,8 +5,8 @@ import numpy as np
 from pcie_eq.result_texts import format_rate
 
 __all__ = [
-    "BURST_AXIS", "BURST_HEADERS", "BURST_PLOTS", "COUNTS", "COUNT_TIP", "RECEIVERS", "at_least", "burst_range", "burst_rows",
-    "describe_bursts",
+    "BURST_AXIS", "BURST_HEADERS", "BURST_PLOTS", "COUNTS", "COUNT_TIP", "FEW_BURSTS", "RECEIVERS", "at_least", "burst_range",
+    "burst_rows", "describe_bursts",
 ]
 
 COUNTS = {"1 million": 10 ** 6, "10 million": 10 ** 7, "100 million": 10 ** 8}
@@ -31,7 +31,7 @@ BURST_PLOTS = (
     ("Burst Length", "Symbols from the First to the Last Error", "lengths"),
 )
 BURST_AXIS = "At Least This Many, per Symbol (power of 10)"
-_FEW = 100
+FEW_BURSTS = 100
 
 
 def at_least(values, symbols):
@@ -71,7 +71,7 @@ def describe_bursts(result, count):
     if result.symbols < count:
         lines[0] += " This is enough here, because there were many errors."
     bursts = result.plain.sizes.size
-    if bursts < _FEW:
+    if bursts < FEW_BURSTS:
         seen = "No wrong decision was seen" if bursts == 0 else f"With only {bursts} bursts, these values are rough"
         lines.append(
             f"{seen}. Calculated symbol error rate with correct feedback, from the statistical eye: "

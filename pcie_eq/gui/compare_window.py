@@ -10,13 +10,14 @@ from PyQt5.QtWidgets import (
 )
 
 from pcie_eq.compare_view import changed_settings, measure_settings, result_rows
-from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.answer_head import AnswerHead
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.settings_summary import settings_rows
 from pcie_eq.gui.statistical_window import FollowingWindow, StatisticalEyePlot, make_target_combo
 from pcie_eq.gui.units import EyeUnits
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.result_texts import NRZ_EYES, OPENING_TIP, PAM4_EYES, TARGETS
+from pcie_eq.window_answers import READING_CROSS, READING_REFERENCE, compare_answer
 
 __all__ = ["CompareWindow"]
 
@@ -79,7 +80,7 @@ class CompareWindow(FollowingWindow):
 
         eyes = PAM4_EYES if self._is_pam4 else NRZ_EYES
         self.reference_plot = StatisticalEyePlot(eyes, "Reference")
-        self.current_plot = StatisticalEyePlot(eyes, "Current (pink: contour of the reference)")
+        self.current_plot = StatisticalEyePlot(eyes, "Current")
         pen = pg.mkPen(REFERENCE_COLOR, width=2, style=Qt.DotLine)
         self.reference_contours = [self.current_plot.plot(pen=pen) for _ in eyes]
         self.current_plot.setXLink(self.reference_plot)
@@ -98,11 +99,12 @@ class CompareWindow(FollowingWindow):
         header.setSectionResizeMode(QHeaderView.Stretch)
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Compare with Reference"]))
+        self.head = AnswerHead(self.parent(), "Compare with Reference")
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addLayout(plots, stretch=3)
         layout.addWidget(self.table, stretch=2)
-        resize_within_screen(self, 1080, 800, self.parent().screen())
+        resize_within_screen(self, 1080, 880, self.parent().screen())
 
     def _set_status(self, text):
         super()._set_status(text)
@@ -129,14 +131,21 @@ class CompareWindow(FollowingWindow):
             for line in self.reference_contours:
                 line.setData([], [])
             self.table.setRowCount(0)
+            self.head.add_reading()
+            self.head.show_answer(self._missing_answer())
             return
         (settings, measured), target = self.reference, TARGETS[self.target_combo.currentText()]
+        self.head.show_answer(compare_answer(self.reference, (self.inputs, self.result), target, new))
         # The reference keeps its own data rate and swing, but both eyes have to reach the present limits.
         old = replace(self.parent().units.at(settings.units.rate), swing_mv=settings.units.swing_mv)
         limits = self.reference_plot.draw(measured.eye, target, old), self.current_plot.draw(self.result.eye, target, new)
         self.reference_plot.show_voltage(max(limits))
-        for index, line in enumerate(self.reference_contours):
-            times, voltages = measured.eye.contour(index, target)
+        # The eye can be open next to the sampling point, although its height is 0.
+        contours = [measured.eye.contour(index, target) for index in range(len(self.reference_contours))]
+        has_contour, has_cross = any(times.size for times, _ in contours), old.is_checked(target) or new.is_checked(target)
+        self.head.add_reading(*[READING_REFERENCE] * has_contour, *[READING_CROSS] * has_cross)
+        self.current_plot.setTitle("Current (pink: contour of the reference)" if has_contour else "Current")
+        for line, (times, voltages) in zip(self.reference_contours, contours):
             line.setData(times * old.time_scale / new.time_scale, voltages * old.voltage_scale / new.voltage_scale)
         self._fill_table(
             result_rows(measured, self.result, target, self._is_pam4, old, new), changed_settings(settings, self.inputs)

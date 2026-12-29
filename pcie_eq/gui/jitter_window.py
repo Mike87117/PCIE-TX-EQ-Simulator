@@ -9,22 +9,31 @@ from PyQt5.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
+from pcie_eq.gui.answer_head import AnswerHead, details_label
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import line_pen, make_target_combo, prepare_plot
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.jitter_breakdown import ALL_TYPES, BREAKDOWN, breakdown_key, calculate_jitter_breakdown
 from pcie_eq.jitter_view import (
-    JITTER_HEADERS, JITTER_ROWS, NO_JITTER_TEXT, describe_jitter, drawn_eye, jitter_texts,
+    JITTER_HEADERS, JITTER_ROWS, describe_jitter, drawn_eye, jitter_texts,
 )
 from pcie_eq.metrics import has_jitter
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.result_texts import TARGETS, TIME_LABEL
 from pcie_eq.statistical_eye import FLOOR
+from pcie_eq.window_answers import jitter_answer
 
 __all__ = ["JitterWindow"]
+
+
+def _hide_numbers_above_0(axis):
+    """No error rate is above 1. The space above it is only for the legend."""
+    texts = axis.tickStrings
+    axis.tickStrings = lambda values, scale, spacing: [
+        text if value <= 0.0 else "" for value, text in zip(values, texts(values, scale, spacing))
+    ]
 
 
 @dataclass(frozen=True)
@@ -46,12 +55,10 @@ class JitterWindow(KeyedWindow):
         self.target_combo.currentIndexChanged.connect(self._draw)
         self.status = QLabel()
         top = QHBoxLayout()
-        for widget in (link_label(QLabel("Target Error Rate"), self.target_combo), self.target_combo, self.status):
+        self.target_label = link_label(QLabel("Target Error Rate"), self.target_combo)
+        for widget in (self.target_label, self.target_combo, self.status):
             top.addWidget(widget)
         top.addWidget(self._make_progress(), stretch=1)
-        self.message = explanation_label("")
-        self.message.setStyleSheet("font-weight: bold")
-        self.message.hide()
 
         self.table = QTableWidget(len(BREAKDOWN), len(JITTER_HEADERS))
         self.table.setHorizontalHeaderLabels(JITTER_HEADERS)
@@ -75,21 +82,23 @@ class JitterWindow(KeyedWindow):
         )
         self.plot.addItem(self.target_line)
         prepare_plot(self.plot)
+        _hide_numbers_above_0(self.plot.getAxis("left"))
 
-        self.summary = QLabel()
+        self.summary = details_label()
+        self.head = AnswerHead(self.parent(), "Jitter Breakdown", self._is_pam4)
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Jitter Breakdown"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
-        layout.addWidget(self.message)
         layout.addWidget(self.table)
         layout.addWidget(self.plot, stretch=1)
         layout.addWidget(self.summary)
+        layout.addStretch()  # Keeps the head at the top while there is no plot.
         self._fill_table({kind: [""] * 3 for kind in BREAKDOWN})
         self.table.resizeRowsToContents()
         self.table.setFixedHeight(
             self.table.horizontalHeader().sizeHint().height() + sum(map(self.table.rowHeight, range(len(BREAKDOWN)))) + 4
         )
-        resize_within_screen(self, 760, 660, self.parent().screen())
+        resize_within_screen(self, 800, 780, self.parent().screen())
 
     def _take_inputs(self):
         config, stage = self._config()
@@ -116,14 +125,16 @@ class JitterWindow(KeyedWindow):
         for item in (*self.lines.values(), self.target_line):
             item.setVisible(eyes is not None)
         is_without = eyes is not None and not has_jitter(self.inputs.config)
-        set_explanation(self.message, NO_JITTER_TEXT if is_without else "")
-        self.message.setVisible(is_without)
+        for widget in (self.target_label, self.target_combo, self.table, self.plot, self.summary):
+            widget.setVisible(not is_without)  # Curves on top of each other would only confuse.
         if eyes is None:
             self._fill_table({kind: [""] * 3 for kind in BREAKDOWN})
             self.summary.clear()
+            self.head.show_answer(self._missing_answer())
             return
 
         config = self.inputs.config
+        self.head.show_answer(jitter_answer(config, eyes, target, units))
         self._fill_table(jitter_texts(config, eyes, target, units))
         everything, index = eyes[ALL_TYPES], drawn_eye(eyes, target)
         for kind, line in self.lines.items():

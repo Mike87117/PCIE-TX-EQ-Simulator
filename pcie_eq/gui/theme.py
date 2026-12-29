@@ -3,7 +3,7 @@
 from pcie_eq.auto_advice import MARKED_COLOR
 
 __all__ = [
-    "ALERT", "CARD_STYLE", "CHOICE_STYLE", "GOOD", "LESSON_STYLE", "MUTED", "PANEL_STYLE", "STAGE_STYLE", "TEXT", "TILE_STYLE",
+    "ALERT", "CARD_STYLE", "CHOICE_STYLE", "GOOD", "LESSON_STYLE", "MAIN_BUTTON_STYLE", "MUTED", "PANEL_STYLE", "STAGE_STYLE", "TEXT", "TILE_STYLE",
     "WORSENED", "verdict_style",
 ]
 
@@ -30,6 +30,11 @@ QPushButton {{ background: white; border: 1px solid {_BORDER}; border-radius: 4p
 QPushButton:hover {{ background: {_HOVER}; }}
 QPushButton:focus {{ border: 1px solid {_ACCENT}; }}
 QPushButton:checked {{ background: {_ACCENT_LIGHT}; border: 1px solid {_ACCENT}; color: {_ACCENT}; }}
+"""
+MAIN_BUTTON_STYLE = f"""
+QPushButton {{ background: {_ACCENT}; color: white; border: none; border-radius: 4px; padding: 6px 14px; font-weight: bold; }}
+QPushButton:hover {{ background: #1a5fd0; }}
+QPushButton:focus {{ border: 1px solid {TEXT}; }}
 """
 CARD_STYLE = f"""
 ResultCard {{ background: transparent; border: none; border-bottom: 1px solid {_HOVER}; }}

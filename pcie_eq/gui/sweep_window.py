@@ -3,23 +3,25 @@
 from dataclasses import dataclass
 from functools import partial
 
+import numpy as np
 import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.answer_head import AnswerHead, details_label
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import make_target_combo
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.result_texts import OPENING_TIP, TARGETS
-from pcie_eq.sweep import CTLE, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key
+from pcie_eq.sweep import CTLE, LINE_LOSS, SWEEPS, Sweep, calculate_sweep, make_sweep, sweep_key
 from pcie_eq.sweep_view import AUTO_CTLE_TIP, AUTO_TIPS, MISSING, SETTING_TIP, SWEEP_NAMES, SweepView, sweep_stage
+from pcie_eq.window_answers import Answer, PLAIN, READING_CLOSED, READING_TOO_SMALL, Phrase, is_large_enough, sweep_answer
 
 __all__ = ["SweepWindow"]
 
-_COLOR, _LIMIT_COLOR = (80, 170, 255), (255, 120, 120)
+_COLOR, _LIMIT_COLOR, _TOO_SMALL_COLOR = (80, 170, 255), (255, 120, 120), (255, 70, 70, 45)
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,9 @@ class SweepWindow(KeyedWindow):
         for setting in SWEEPS:
             self.setting_combo.addItem(SWEEP_NAMES[setting], setting)
         set_tip(self.setting_combo, SETTING_TIP)
+        if self.parent().sweeps_loss_first and self._channel_menu().line_channel is not None:
+            # The easiest question to understand: how much loss the link can have.
+            self.setting_combo.setCurrentIndex(self.setting_combo.findData(LINE_LOSS))
         self.setting_combo.currentIndexChanged.connect(self.update_now)
         name, tip = AUTO_TIPS[self._is_pam4]
         self.automatic_box = QCheckBox(name)
@@ -70,7 +75,7 @@ class SweepWindow(KeyedWindow):
         top.addWidget(self._make_progress(), stretch=1)
 
         smallest = "Smallest " if self._is_pam4 else ""
-        self.plots, self.lines, self.points, self.markers, self.limit_lines = [], [], [], [], []
+        self.plots, self.lines, self.points, self.markers, self.limit_lines, self.too_small = [], [], [], [], [], []
         for is_width, title in enumerate((f"{smallest}Eye Height", f"{smallest}Eye Width")):
             plot = Plot(title=title)
             plot.showGrid(x=True, y=True)
@@ -100,16 +105,17 @@ class SweepWindow(KeyedWindow):
         self.missing = explanation_label("")
         self.missing.setStyleSheet("font-weight: bold")
         self.missing.hide()
-        self.summary = QLabel()
+        self.summary = details_label()
+        self.head = AnswerHead(self.parent(), "Parameter Sweep")
         set_tip(self.summary, OPENING_TIP)
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Parameter Sweep"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.missing)
         for plot in self.plots:
             layout.addWidget(plot, stretch=1)
         layout.addWidget(self.summary)
-        resize_within_screen(self, 820, 780, self.parent().screen())
+        resize_within_screen(self, 840, 880, self.parent().screen())
 
     def _take_inputs(self):
         config, stage = self._config()
@@ -151,8 +157,12 @@ class SweepWindow(KeyedWindow):
         is_missing = self.inputs is not None and sweep is None
         set_explanation(self.missing, MISSING[self.inputs.setting] if is_missing else "")
         self.missing.setVisible(is_missing)
+        self._shade(None)
         if not has_result:
             self.summary.clear()
+            self.head.show_answer(
+                Answer(PLAIN, Phrase("This setting is not in use")) if is_missing else self._missing_answer()
+            )
             return
         # While other settings are being calculated, the old result keeps its own value.
         latest = self._take_inputs()
@@ -170,9 +180,32 @@ class SweepWindow(KeyedWindow):
             plot.setLabel("bottom", view.axis(shown.line_rate))
             plot.setXRange(sweep.values[0], sweep.values[-1], padding=0.02)
             plot.setYRange(0.0, max(*values, 0.1) * 1.1, padding=0)
+        self.head.show_answer(sweep_answer(view, found, current, target, units))
+        self.head.add_reading(READING_TOO_SMALL if units.is_checked(target) else READING_CLOSED)
+        self._shade([is_large_enough(opening, target, units) for opening in openings])
         self.summary.setText("\n".join(
             view.describe(found, current, self.inputs.stage, target, self.target_combo.currentText())
         ))
+
+    def _shade(self, is_enough):
+        """Color the ranges in which the eye is too small. is_enough has a value for each point, or is None."""
+        for plot, area in self.too_small:
+            plot.removeItem(area)
+        self.too_small = []
+        if is_enough is None:
+            return
+        values = np.asarray(self.inputs.sweep.values, dtype=float)
+        middles = (values[1:] + values[:-1]) / 2
+        margin = 0.02 * (values[-1] - values[0])
+        edges = np.concatenate([[values[0] - margin], middles, [values[-1] + margin]])
+        starts = [index for index, enough in enumerate(is_enough) if not enough and (index == 0 or is_enough[index - 1])]
+        for start in starts:
+            end = next((index for index in range(start, len(is_enough)) if is_enough[index]), len(is_enough))
+            for plot in self.plots:
+                area = pg.LinearRegionItem((edges[start], edges[end]), movable=False, brush=_TOO_SMALL_COLOR, pen=pg.mkPen(None))
+                area.setZValue(-10)
+                plot.addItem(area, ignoreBounds=True)
+                self.too_small.append((plot, area))
 
     def _view(self, setting, sweep):
         return SweepView(setting, sweep, self._units)

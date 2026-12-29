@@ -115,6 +115,8 @@ def test_window_import_surface_ast_allowlist():
         ("pcie_eq.gui.tdr_window", "TdrWindow"),
         ("pcie_eq.gui.window_helpers", "WindowUiHelpersMixin"),
         ("pcie_eq.gui.random_data", "pam4_symbols_from_random"),
+        ("pcie_eq.help_texts", "MENU_DETAILS"),
+        ("pcie_eq.help_texts", "WINDOW_SETUP"),
         ("pcie_eq.patterns", "generate_random_nrz_bits"),
         ("pcie_eq.gui.preset_debug", "validate_gen6_presets"),
         ("pcie_eq.gui.window_state", "initialize_window_state"),

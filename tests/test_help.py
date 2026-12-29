@@ -19,6 +19,7 @@ from pcie_eq.control_tips import (
     NRZ_DETAIL, NRZ_TIPS, PAM4_DETAIL, PAM4_TIPS, PART_COLUMN_TIPS, PART_TIPS,
 )
 from pcie_eq.gui import help_language
+from pcie_eq.gui.answer_head import AnswerHead
 from pcie_eq.gui.help_language import (
     CHINESE, ENGLISH, english_tip, explanation_label, language, link_label, load_language, save_language,
     set_language, set_tip, translate,
@@ -213,12 +214,14 @@ def test_chinese_reaches_every_window_and_leaves_the_names(win):
     def names():
         return [
             widget.text() for widget in (*_own_widgets(win, QAbstractButton), *_own_widgets(win, QLabel))
-            if widget.property("englishText") is None
+            if widget.property("englishText") is None and not isinstance(widget.parent().parent(), AnswerHead)
         ] + [action.text() for action in win.findChildren(QAction)]
 
     before = names()
     win.help_window.language_buttons[CHINESE].click()
     assert names() == before
+    for head in win.findChildren(AnswerHead):
+        assert CHINESE_CHARACTER.search(head.main_label.text())
     for widget in QApplication.allWidgets():
         text = widget.property("englishTip")
         if text and re.search("[a-z]{3}", text):

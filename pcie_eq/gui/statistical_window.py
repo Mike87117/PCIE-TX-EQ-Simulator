@@ -7,13 +7,14 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
-from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.answer_head import AnswerHead, details_label
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.result_texts import NRZ_EYES, OPENING_TIP, PAM4_EYES, TARGET_TIP, TARGETS, TIME_LABEL
 from pcie_eq.statistical_eye import DEFAULT_TARGET, FLOOR, calculate_statistical_eye
 from pcie_eq.statistical_view import density_levels, describe_eye, limit_bars, voltage_end
+from pcie_eq.window_answers import NO_ANSWER, READING_CROSS, statistical_answer, waiting_answer
 
 __all__ = [
     "POLL_MS", "FollowingWindow", "StatisticalEyePlot", "StatisticalWindow", "line_pen", "make_target_combo", "prepare_plot",
@@ -44,7 +45,7 @@ class FollowingWindow(QDialog):
     """
     Non-modal window that calculates something in the background and follows the settings while it is open.
 
-    A subclass creates its contents and the status label in _build(), takes the settings in _take_inputs(),
+    A subclass creates its contents, the status label and the head in _build(), takes the settings in _take_inputs(),
     and shows result, which belongs to inputs, in _draw(). _calculate(inputs) must not touch any Qt object.
     result is None if the calculation failed.
     """
@@ -53,7 +54,7 @@ class FollowingWindow(QDialog):
         super().__init__(main_window)
         self.setWindowTitle(title)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self._job, self._is_outdated = None, False
+        self._job, self._is_outdated, self._has_failed = None, False, False
         self.inputs = self._job_inputs = self.result = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -88,6 +89,9 @@ class FollowingWindow(QDialog):
             self._job_inputs = self._take_inputs()
             self._job = self._start(self._job_inputs)
             self._poll.start()
+        self._has_failed = False
+        if self.result is None:
+            self.head.show_answer(waiting_answer())
         self._set_status("Calculating...")
 
     def _start(self, inputs):
@@ -96,6 +100,7 @@ class FollowingWindow(QDialog):
 
     def _set_status(self, text):
         self.status.setText(text)
+        self.head.set_waiting(self.is_busy())
 
     def _check_job(self):
         if not self._job.done():
@@ -111,9 +116,14 @@ class FollowingWindow(QDialog):
                 self.update_now()
             return
         self.inputs, self.result = self._job_inputs, None if error else job.result()
+        self._has_failed = error is not None
         self._draw()
         if not self._timer.isActive():
             self._set_status(f"{type(error).__name__}: {error}" if error else "")
+
+    def _missing_answer(self):
+        """The answer while there is no result."""
+        return NO_ANSWER if self._has_failed else waiting_answer()
 
     def on_units_changed(self):
         """Show the result in another unit, or with other limits."""
@@ -224,15 +234,16 @@ class StatisticalWindow(FollowingWindow):
         prepare_plot(self.bathtub_plot)
         self.bathtub_plot.setXLink(self.eye_plot)
 
-        self.summary = QLabel()
+        self.summary = details_label()
         set_tip(self.summary, OPENING_TIP)
+        self.head = AnswerHead(self.parent(), "Statistical Eye")
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Statistical Eye"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.eye_plot, stretch=3)
         layout.addWidget(self.bathtub_plot, stretch=2)
         layout.addWidget(self.summary)
-        resize_within_screen(self, 760, 820, self.parent().screen())
+        resize_within_screen(self, 800, 880, self.parent().screen())
 
     def show_result(self, eye, stage, units):
         """Draw an eye that was calculated elsewhere, always with these units."""
@@ -253,11 +264,16 @@ class StatisticalWindow(FollowingWindow):
             item.setVisible(eye is not None)
         if eye is None:
             self.summary.setText("")
+            self.head.add_reading()
+            self.head.show_answer(self._missing_answer())
             return
 
+        is_pam4, target_text = self._eyes is PAM4_EYES, self.target_combo.currentText()
+        self.head.add_reading(*[READING_CROSS] * units.is_checked(target))
+        self.head.show_answer(statistical_answer(eye, is_pam4, target, target_text, units))
         for index, line in enumerate(self.bathtubs):
             line.setData(eye.offset_ui, np.log10(eye.bathtub(index)))
-        lines = describe_eye(eye, self._eyes, self.inputs[1], target, self.target_combo.currentText(), units)
+        lines = describe_eye(eye, self._eyes, self.inputs[1], target, target_text, units)
         self.summary.setText("\n".join(lines))
         self.target_line.setValue(np.log10(target))
         self.bathtub_plot.setYRange(np.log10(FLOOR), 0.0, padding=0.02)

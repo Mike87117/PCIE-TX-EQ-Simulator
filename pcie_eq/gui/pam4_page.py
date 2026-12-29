@@ -61,9 +61,11 @@ class Pam4Page(LinkPage):
             win.gen6_preset_combo, win.pam4_channel_menu, win.pam4_crosstalk_menu, win.pam4_ctle_menu, win.pam4_slider_alpha,
             win.pam4_slider_noise, win.pam4_slider_ctle, win.pam4_slider_dfe[0], self._make_panels(), win.pam4_wave_plot,
             win.pam4_eye_plot, win.pam4_eye_curve, win.pam4_eye_density, win.pam4_eye_zoom,
+            # The present result, how far the link can go, and what only an expert needs.
             analysis_actions=(
-                win.action_statistical_eye, win.action_compare_presets, win.action_tap_map, win.action_parameter_sweep, None,
-                win.action_compare_settings, win.action_compare_rates, win.action_jitter_breakdown, win.action_tdr,
+                win.action_statistical_eye, win.action_compare_settings, win.action_compare_presets, None,
+                win.action_parameter_sweep, win.action_compare_rates, None,
+                win.action_tap_map, win.action_jitter_breakdown, win.action_tdr,
                 win.action_error_bursts,
             ),
             find_action=win.action_find_best_eq, detail_slot=win.on_toggle_pam4_detail,

@@ -56,6 +56,13 @@ class TapMapView:
         name = "" if measured.preset is None else f"{self.preset_name(measured)}: "
         return f"{name}{_format_taps(measured.cm1, measured.cp1)}, height {self._units.voltage(self.height(measured))}"
 
+    @staticmethod
+    def taps_text(measured):
+        return _format_taps(measured.cm1, measured.cp1)
+
+    def height_text(self, measured):
+        return self._units.voltage(self.height(measured))
+
     def cell_at(self, cm1, cp1):
         index = cell_index(cm1, cp1)
         return next((cell for cell in self.cells if cell_index(cell.cm1, cell.cp1) == index), None)

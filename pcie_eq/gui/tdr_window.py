@@ -4,14 +4,15 @@ import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.answer_head import AnswerHead, details_label
 from pcie_eq.gui.help_language import explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.plot_zoom import PlotZoom
 from pcie_eq.gui.screen_fit import resize_within_screen
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.tdr_view import (
     RISE_TIMES_PS, RISE_TIP, describe_reflection, describe_tdr, impedance_range, reflection_range, reflection_sizes, take_tdr,
 )
+from pcie_eq.window_answers import NO_ANSWER, tdr_answer
 
 __all__ = ["TdrWindow"]
 
@@ -21,15 +22,18 @@ MARK_PEN = pg.mkPen((190, 190, 190), style=Qt.DashLine)
 PART_COLOR = (150, 200, 150)
 PART_PEN = pg.mkPen(PART_COLOR, style=Qt.DotLine)
 
+# The part of the plot below the curves, for the names of the parts and of the ends.
+_NAMES_HEIGHT = 0.23
+
 
 class TdrWindow(QDialog):
     """Non-modal window that follows the channel of its tab while it is open. channel_menu() returns the ChannelMenu."""
 
-    def __init__(self, main_window, title, channel_menu):
+    def __init__(self, main_window, title, is_pam4, channel_menu):
         super().__init__(main_window)
         self.setWindowTitle(title)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-        self._channel_menu = channel_menu
+        self._is_pam4, self._channel_menu = is_pam4, channel_menu
         self._shown = None
         self.result = None
 
@@ -38,8 +42,9 @@ class TdrWindow(QDialog):
         self.rise_combo.addItems(RISE_TIMES_PS)
         set_tip(self.rise_combo, RISE_TIP)
         self.rise_combo.currentIndexChanged.connect(self._draw)
+        self.rise_label = link_label(QLabel("Rise Time (ps)"), self.rise_combo)
         top = QHBoxLayout()
-        top.addWidget(link_label(QLabel("Rise Time (ps)"), self.rise_combo))
+        top.addWidget(self.rise_label)
         top.addWidget(self.rise_combo)
         top.addStretch()
 
@@ -76,16 +81,17 @@ class TdrWindow(QDialog):
         self.part_marks = []
 
         self.message = explanation_label("")
-        self.summary = QLabel()
+        self.summary = details_label()
+        self.head = AnswerHead(self.parent(), "Impedance Profile (TDR)", self._is_pam4)
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Impedance Profile (TDR)"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.message)
         layout.addWidget(self.impedance_plot, stretch=3)
         layout.addWidget(self.reflection_plot, stretch=2)
         layout.addWidget(self.summary)
         layout.addStretch()  # Keeps the message at the top while there is no plot.
-        resize_within_screen(self, 760, 760, self.parent().screen())
+        resize_within_screen(self, 800, 880, self.parent().screen())
 
     def show_window(self):
         if self.layout() is None:
@@ -113,7 +119,13 @@ class TdrWindow(QDialog):
         chosen = self.rise_combo.currentText()
         self.result, message = take_tdr(data, chosen)
         set_explanation(self.message, message)
-        self.message.setVisible(bool(message))
+        for widget in (self.rise_label, self.rise_combo):
+            widget.setVisible(data is not None)
+        self.message.setVisible(bool(message) and data is not None)  # Without data, the head says it.
+        is_failed = self.result is None and data is not None
+        self.head.show_answer(
+            NO_ANSWER if is_failed else tdr_answer(self.result, data and data.reference_ohm, menu.part_ends)
+        )
         self._draw_impedance(data)
         self._draw_parts(menu.part_ends)
         lines = self._draw_reflection(data, menu.symbol_rate / 2)
@@ -131,10 +143,9 @@ class TdrWindow(QDialog):
             curve.setData(position, ohm)
         self.reference_line.setPos(data.reference_ohm)
         self.output_line.setPos(result.delay_s * 1e12)
-        self.impedance_zoom.show(
-            "impedance", (position[0], position[-1]),
-            impedance_range(result, data.reference_ohm), 0,
-        )
+        low, high = impedance_range(result, data.reference_ohm)
+        low -= (high - low) * _NAMES_HEIGHT / (1 - _NAMES_HEIGHT)
+        self.impedance_zoom.show("impedance", (position[0], position[-1]), (low, high), 0)
 
     def _draw_parts(self, ends):
         """Name the parts of the channel. A line shows where each one starts."""
@@ -145,7 +156,7 @@ class TdrWindow(QDialog):
             return
         starts = [0.0, *(end for _, end in ends)]
         for index, ((name, _), start) in enumerate(zip(ends, starts)):
-            # Above the names of the ends, and below the legend. Two heights keep the names of short parts apart.
+            # Above the names of the ends, and below the curves. Two heights keep the names of short parts apart.
             mark = pg.InfiniteLine(
                 pos=start * self.result.delay_s * 1e12, pen=PART_PEN, label=name.replace("{", "{{").replace("}", "}}"),
                 labelOpts={"position": 0.19 - 0.06 * (index % 2), "anchors": [(0, 0.5), (0, 0.5)], "color": PART_COLOR},

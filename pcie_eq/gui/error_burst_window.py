@@ -12,13 +12,14 @@ from pcie_eq.burst_view import (
     BURST_AXIS, BURST_HEADERS, BURST_PLOTS, COUNTS, COUNT_TIP, RECEIVERS, at_least, burst_range, burst_rows, describe_bursts,
 )
 from pcie_eq.error_bursts import burst_key, calculate_error_bursts
-from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
+from pcie_eq.gui.answer_head import AnswerHead, details_label
+from pcie_eq.gui.help_language import link_label, set_tip
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import line_pen
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.models import Pam4SimulationConfig
+from pcie_eq.window_answers import burst_answer
 
 __all__ = ["ErrorBurstWindow"]
 
@@ -81,20 +82,22 @@ class ErrorBurstWindow(KeyedWindow):
         for plot in self.plots:
             charts.addWidget(plot)
 
-        self.summary = QLabel()
+        self.summary = details_label()
+        self.head = AnswerHead(self.parent(), "PAM4 Error Bursts", is_pam4=True)
         self.summary.setWordWrap(True)
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["PAM4 Error Bursts"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.table)
         layout.addLayout(charts, stretch=1)
         layout.addWidget(self.summary)
+        layout.addStretch()  # Keeps the head at the top while there is no plot.
         self._fill_table()
         self.table.resizeRowsToContents()
         self.table.setFixedHeight(
             self.table.horizontalHeader().sizeHint().height() + sum(map(self.table.rowHeight, range(len(RECEIVERS)))) + 4
         )
-        resize_within_screen(self, 940, 680, self.parent().screen())
+        resize_within_screen(self, 940, 800, self.parent().screen())
 
     def _take_inputs(self):
         config, count = self._config(), self.count_combo.currentData()
@@ -121,6 +124,10 @@ class ErrorBurstWindow(KeyedWindow):
             for line in lines:
                 line.setData([], [])
         self._fill_table()
+        answer = self._missing_answer() if result is None else burst_answer(result)
+        self.head.show_answer(answer)
+        for widget in (self.table, *self.plots):
+            widget.setVisible(not answer.has_nothing)
         if result is None:
             self.summary.setText("")
             return
