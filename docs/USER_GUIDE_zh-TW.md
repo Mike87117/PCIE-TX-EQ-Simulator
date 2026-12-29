@@ -35,6 +35,9 @@ python main.py
 
 想知道某個控制項是做什麼的，把滑鼠停在它或它的名稱上。按 `F1`（**Help** → **Feature Guide**）會列出所有功能，點選其中一項就會顯示說明。說明的語言在同一個視窗的右上角切換，第一次啟動時和電腦的語言相同。
 
+每個分析視窗最上面都有一個問題和一句話的答案，例如「這條線路最快能跑到多少？」。先看答案，再看下面的圖；最下面的灰色小字是詳細數字。
+視窗沒有東西可看時（例如沒有設定抖動），按 **Show an Example** 會把主視窗換成一組看得到結果的設定，按 **Undo** 就會回到原本的設定。
+
 做錯了可以用 **Edit** → **Undo** （`Ctrl+Z`）回到上一步。
 
 ## 1. 沒有等化時，眼圖為什麼會閉合
@@ -47,7 +50,7 @@ python main.py
 
 ![線路之後的每一個 bit](images/user_guide/1_no_eq.png)
 
-右下是紅色的 `Closed`，眼高是 `0`，需要的是 `Needed: 0.0375`。
+右下是紅色的 `Closed`，眼高是 `0`，需要的是 `Needed: 15.0 mV`。
 錯誤率約 `1.1e-01`，實際試了一小段： `Tried: 492 bits, 49 wrong`。
 
 原因看圖就知道。前面連續四個 1，電壓有時間慢慢升高；接著單獨來一個 0，電壓還來不及降到中線以下，下一個 bit 就到了，
@@ -60,7 +63,7 @@ python main.py
 
 ## 2. 發送端的等化：Preset
 
-1. 選 **View** → **Compare Presets** （`Ctrl+T`），等所有 Preset 計算完。
+1. 選 **View** → **Compare Presets** （`Ctrl+T`），等所有 Preset 計算完。最上面會寫出哪一個最好，藍色長條越長，眼圖越大。
 2. 點最後一列 Preset 10，它會套用到主視窗。
 3. 關閉這個視窗。
 
@@ -69,21 +72,23 @@ python main.py
 | | Preset 4 | Preset 10 |
 |---|---|---|
 | Pre / De (dB) | 0.00 / 0.00 | 0.00 / -7.96 |
-| Simulated Eye | -0.1116 | 0.2033 |
+| Simulated Eye (mV) | -44.7 | 81.3 |
 | 錯誤位元 | 49 of 492 | 0 of 492 |
-| Height（錯誤率 1e-12） | closed | 0.0175 |
-| Width（錯誤率 1e-12） | closed | 0.224 UI |
+| Height（錯誤率 1e-12） | closed | 7.0 mV |
+| Width（錯誤率 1e-12） | closed | 14.00 ps |
+
+模擬的眼高和錯誤位元平常不顯示，勾選視窗下方的 **All Columns** 才會出現。
 
 點 **TX EQ** 那一格的圖，看發送端做了什麼：
 
 ![Preset 10 送出的訊號](images/user_guide/2_best_preset.png)
 
-虛線是沒有等化時送出的訊號。Preset 10 只有在 bit 剛改變時才送到 1，重複的 bit 降到 0.4，這叫做 de-emphasis。
+虛線是沒有等化時送出的訊號。Preset 10 只有在 bit 剛改變時才送到最大的 400 mV，重複的 bit 降到 160 mV，這叫做 de-emphasis。
 發送端沒辦法把高頻送得更大，因為電壓有上限，所以改成把重複的 bit 送小一點。
 
 再點 **Channel** 那一格：單獨的 bit 現在都能越過中線，圓點全部是藍色， `Tried: 492 bits, 0 wrong`。
 
-但右下是 `Too small`，眼高只有 `0.0175`。代價是整個訊號變小了，而且結果還不夠好。
+但右下是 `Too small`，眼高只有 `7.0 mV`。代價是整個訊號變小了，而且結果還不夠好。
 短短 492 個 bit 很難剛好遇到最糟的組合，所以一個都沒錯。右下的眼高是對無限長的隨機資料計算的，
 問的是「錯誤率要在 1e-12 以下，眼高還剩多少」。判斷好壞時要看它，不能只看有沒有出錯。
 
@@ -98,10 +103,10 @@ python main.py
 
 | | 加 CTLE 之前 | 加 CTLE 之後 |
 |---|---|---|
-| Height（錯誤率 1e-12） | 0.0175 | 0.1578 |
-| Width（錯誤率 1e-12） | 0.224 UI | 0.698 UI |
+| Height（錯誤率 1e-12） | 7.0 mV | 63.1 mV |
+| Width（錯誤率 1e-12） | 14.00 ps | 43.61 ps (0.698 UI) |
 
-右下變成 `Open`，小字是 `+0.1403`。
+右下變成 `Open`，小字是 `+56.1 mV`。
 
 CTLE 是接收端的類比濾波器，會壓低低頻。Adc 是低頻的增益，-7 dB 表示低頻只剩下不到一半。
 左下的虛線是 CTLE 之前的訊號：連續相同的 bit 被壓低很多，單獨的 bit 只小一點，所以每個 bit 的高度變得差不多。
@@ -118,8 +123,8 @@ CTLE 的缺點是分不出訊號和雜訊。訊號的低頻被壓低了，高頻
 
 | | 三個 DFE tap | Height | Width |
 |---|---|---|---|
-| 按 DFE 的 **Auto** 之後 | 0.019 / -0.018 / -0.008 | 0.2191 | 0.771 UI |
-| 再重選 CTLE 之後（-9 dB） | 0.009 / -0.023 / -0.010 | 0.2195 | 0.744 UI |
+| 按 DFE 的 **Auto** 之後 | 0.019 / -0.018 / -0.008 | 87.6 mV | 48.17 ps (0.771 UI) |
+| 再重選 CTLE 之後（-9 dB） | 0.009 / -0.023 / -0.010 | 87.8 mV | 46.48 ps (0.744 UI) |
 
 DFE 記得前三個 bit 判斷成 0 還是 1，直接把它們留下的影響扣掉。它只用判斷結果，不會放大雜訊。
 
@@ -140,7 +145,8 @@ DFE 的 **Auto** 按下去之後會保持藍色，代表 tap 會跟著其他設�
 
 ![統計眼圖和浴缸曲線](images/user_guide/5_statistical_eye.png)
 
-Height 降為 0.1842，Width 降為 0.667 UI。右下還是 `Open`，因為仍然高於需要的高度。
+Height 降為 73.7 mV，Width 降為 41.69 ps (0.667 UI)。右下還是 `Open`，因為仍然高於需要的高度。
+視窗最上面寫「幾乎不會讀錯」。中間的十字是眼圖至少要有的大小，綠色代表夠大。
 
 上半部的橘色線圍出錯誤率低於 1e-12 的範圍。下半部是浴缸曲線：橫軸是取樣時間，縱軸是錯誤率，-12 就是 1e-12。
 取樣點左右都是平坦的底部，表示取樣時間偏一點也沒關係。
@@ -161,8 +167,8 @@ Height 降為 0.1842，Width 降為 0.667 UI。右下還是 `Open`，因為仍�
 | Preset | Preset 10（0.00 / -7.96） | Preset 5（1.90 / 0.00） |
 | CTLE | Adc -9 dB | Adc -7 dB |
 | DFE | 0.009 / -0.023 / -0.010 | 0.127 / 0.028 / 0.002 |
-| Height | 0.1842 | 0.2690 |
-| Width (UI) | 0.667 | 0.728 |
+| Height (mV) | 73.7 | 107.6 |
+| Width (ps) | 41.69 | 45.48 |
 
 最好的不是第 2 步的 Preset 10，而是 Preset 5。原因是：
 
@@ -175,7 +181,7 @@ Height 降為 0.1842，Width 降為 0.667 UI。右下還是 `Open`，因為仍�
 ## 7. 這條線路還能多長
 
 1. 選 **View** → **Parameter Sweep** （`Ctrl+G`）。
-2. **Setting** 選 **Line Loss** 。看完就關閉視窗。
+2. **Setting** 已經選好 **Line Loss** 。紅色區域是眼圖太小或閉合的地方。看完就關閉視窗。
 
 ![眼高和線路損耗的關係](images/user_guide/7_loss_sweep.png)
 
@@ -194,12 +200,12 @@ Height 降為 0.1842，Width 降為 0.667 UI。右下還是 `Open`，因為仍�
 
 ![資料速率比較表](images/user_guide/8_data_rates.png)
 
-| Data Rate | Line Loss (dB) | Noise (RMS) | Jitter (RMS) | Best Preset | CTLE | Height | Width (UI) | Eye |
+| Data Rate | Line Loss (dB) | Noise (RMS) | Jitter (RMS) | Best Preset | CTLE | Height (mV) | Width (ps) | Eye |
 |---|---|---|---|---|---|---|---|---|
-| 8 GT/s | 12.1 | 0.0035 | 0.0050 UI = 0.625 ps | Preset 5 | Adc -9 dB | 0.4954 | 0.852 | Open at 1e-12 |
-| 16 GT/s | 20.0 | 0.0050 | 0.0100 UI = 0.625 ps | Preset 5 | Adc -7 dB | 0.2690 | 0.728 | Passes at 1e-12 |
-| 32 GT/s | 34.1 | 0.0071 | 0.0200 UI = 0.625 ps | Preset 5 | Adc -12 dB | 0.0826 | 0.602 | Passes at 1e-12 |
-| 64 GT/s | 34.1 | 0.0010 | 0.0050 UI = 0.156 ps | Q1 | Adc -13 dB | 0.0342 | 0.233 | Passes at 1e-6 |
+| 8 GT/s | 12.1 | 0.0035 | 0.0050 UI = 0.625 ps | Preset 5 | Adc -9 dB | 198.1 | 106.50 | Open at 1e-12 |
+| 16 GT/s | 20.0 | 0.0050 | 0.0100 UI = 0.625 ps | Preset 5 | Adc -7 dB | 107.6 | 45.48 | Passes at 1e-12 |
+| 32 GT/s | 34.1 | 0.0071 | 0.0200 UI = 0.625 ps | Preset 5 | Adc -12 dB | 33.0 | 18.80 | Passes at 1e-12 |
+| 64 GT/s | 34.1 | 0.0010 | 0.0050 UI = 0.156 ps | Q1 | Adc -13 dB | 13.7 | 7.29 | Passes at 1e-6 |
 
 `Passes` 代表眼高和眼寬都達到合格線。8 GT/s 沒有預設的合格線，所以只寫 `Open`。
 
@@ -229,8 +235,8 @@ PAM4 分頁的畫面和 NRZ 一樣，也有六個小練習。第一次看 PAM4�
 
 ![PAM4 的統計眼圖](images/user_guide/9_pam4_statistical.png)
 
-在 **Channel** 那一格按 **More** ，會看到 `Set at 16 GT/s. At 64 GT/s: 34.1 dB`。右下的結果是 0.0343，Open。
-在統計眼圖中，三個眼由下到上是 0.0342、0.0347、0.0342。兩處計算時的電壓格子粗細不同，所以最後一位可能差 1。
+在 **Channel** 那一格按 **More** ，會看到 `Set at 16 GT/s. At 64 GT/s: 34.1 dB`。右下的結果是 13.7 mV，Open。
+在統計眼圖中，三個眼由下到上是 13.7、13.9、13.7 mV。
 
 四種電壓的間隔只有 NRZ 的三分之一，所以每個眼也小得多。它的目標錯誤率是 1e-6，比 NRZ 寬鬆很多，
 因為 PCIe 6.0 會用錯誤更正（FEC）和重送處理剩下的錯誤。這個程式沒有模擬 FEC。
@@ -246,9 +252,9 @@ PAM4 分頁的畫面和 NRZ 一樣，也有六個小練習。第一次看 PAM4�
 
 | | 最小的 Height |
 |---|---|
-| 3 個 tap | 0.0342 |
-| 只改成 16 個 tap | 0.0243 |
-| 16 個 tap，重新搜尋（Q2、Adc -15 dB，Width 0.241 UI） | 0.0360 |
+| 3 個 tap | 13.7 mV |
+| 只改成 16 個 tap | 9.7 mV |
+| 16 個 tap，重新搜尋（Q2、Adc -15 dB，Width 7.54 ps） | 14.4 mV |
 
 tap 變多，眼圖為什麼反而變小？PCIe 6.0 參考接收端限制了 tap 的大小，避免一個判斷錯誤引起更多錯誤。
 tap 下方的文字顯示第一個 tap 幾乎已經到達上限：`tap 1 is 0.54 of the main cursor (at most 0.55)`。
@@ -264,7 +270,7 @@ tap 下方的文字顯示第一個 tap 幾乎已經到達上限：`tap 1 is 0.54
 | 旁邊的線路會干擾嗎 | **Crosstalk** 選 **Near-end (NEXT)** 或 **Far-end (FEXT)** |
 | 三個 TX tap 怎麼互相影響 | **View** → **TX Tap Map** （`Ctrl+M`） |
 | DFE 判斷錯誤會不會連續出錯 | **View** → **PAM4 Error Bursts** （`Ctrl+U`） |
-| 眼圖是多少 mV 和 ps，離合格線還有多少 | **View** → **Units and Eye Limits** （`Ctrl+I`） |
+| 修改合格線，或改用相對值顯示 | **View** → **Units and Eye Limits** （`Ctrl+I`） |
 | 改一個設定，前後差多少 | **View** → **Compare with Reference** （`Ctrl+K`） |
 
 用 **File** → **Save Settings** （`Ctrl+S`）保存目前的設定，用 **File** → **Export Report** （`Ctrl+R`）匯出包含圖表和數字的報告。

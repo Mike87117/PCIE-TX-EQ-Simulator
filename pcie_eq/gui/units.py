@@ -45,7 +45,7 @@ class Units:
 
     def __init__(self, window):
         self._window = window
-        self.is_physical = preferences().value(_PREFERENCE, _RELATIVE) == _PHYSICAL
+        self.is_physical = preferences().value(_PREFERENCE, _PHYSICAL if window.starts_with_mv else _RELATIVE) == _PHYSICAL
         self.restore_defaults()
 
     def restore_defaults(self):

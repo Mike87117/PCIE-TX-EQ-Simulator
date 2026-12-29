@@ -500,12 +500,14 @@ class LinkPage(QWidget):
         ):
             row["edit"].setText(f"{value}")
             row["edit"].committed.emit()
+        if setup.cascade is not None:
+            menu.set_cascade(setup.cascade)
         menu.combo.setCurrentText(setup.model)
         self.controls.crosstalk_menu.reset()
         self.set_setting("alpha", 0.08)
         self.set_setting("noise", setup.noise_rms)
-        for name in ("jitter", "dj", "dcd"):
-            self.set_setting(name, 0.0)
+        for name, value in (("jitter", setup.jitter_rms), ("dj", setup.dj), ("dcd", setup.dcd)):
+            self.set_setting(name, value)
 
     def _switch_ctle_off(self):
         self.set_setting("boost", 0.0)

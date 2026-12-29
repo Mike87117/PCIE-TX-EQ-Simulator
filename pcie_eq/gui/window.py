@@ -43,6 +43,7 @@ from pcie_eq.gui.units_window import UnitsWindow
 from pcie_eq.gui.wheel_guard import WheelGuard
 from pcie_eq.gui.window_helpers import WindowUiHelpersMixin
 from pcie_eq.gui.random_data import pam4_symbols_from_random
+from pcie_eq.help_texts import MENU_DETAILS, WINDOW_SETUP
 from pcie_eq.patterns import generate_random_nrz_bits
 from pcie_eq.gui.preset_debug import validate_gen6_presets
 from pcie_eq.gui.window_state import initialize_window_state
@@ -151,8 +152,8 @@ class PCIeTxEqSimulator(
         self.pam4_jitter = JitterWindow(
             self, "PAM4 Jitter Breakdown", True, lambda: (self.pam4_config(), self.pam4_rx_stage())
         )
-        self.nrz_tdr = TdrWindow(self, "NRZ Impedance Profile (TDR)", lambda: self.channel_menu)
-        self.pam4_tdr = TdrWindow(self, "PAM4 Impedance Profile (TDR)", lambda: self.pam4_channel_menu)
+        self.nrz_tdr = TdrWindow(self, "NRZ Impedance Profile (TDR)", False, lambda: self.channel_menu)
+        self.pam4_tdr = TdrWindow(self, "PAM4 Impedance Profile (TDR)", True, lambda: self.pam4_channel_menu)
         self.nrz_parts = PartsWindow(self, "NRZ Channel Parts", lambda: self.channel_menu)
         self.pam4_parts = PartsWindow(self, "PAM4 Channel Parts", lambda: self.pam4_channel_menu)
         self.units_window = UnitsWindow(self)
@@ -168,6 +169,22 @@ class PCIeTxEqSimulator(
         self.full_refresh()
         self.pam4_full_refresh()
         self.undo_history.start()
+
+    # The unit of the first start, until the user chooses one.
+    starts_with_mv = False
+    # Whether the window of the sweep begins with the loss of the line, if there is one.
+    sweeps_loss_first = False
+
+    def window_setup(self, name):
+        """What to select for an analysis window."""
+        return WINDOW_SETUP[name]
+
+    def window_details(self, name):
+        """How to use and read an analysis window, for the Feature Guide. None for another function."""
+        return MENU_DETAILS.get(name)
+
+    def window_example(self, _name, _is_pam4):
+        """Return a function that uses settings with something to show in an analysis window, or None."""
 
     def init_ui(self):
         build_main_window_ui(self)

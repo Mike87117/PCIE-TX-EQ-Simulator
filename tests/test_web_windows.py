@@ -347,7 +347,7 @@ def test_jitter(make, tab, changes):
     page.open("Jitter Breakdown")
     window = desktop.open("Jitter Breakdown")
     _assert_same(page, window)
-    assert (page.sheet["message"] is not None) == (not changes) == window.message.isVisible()
+    assert (page.sheet["message"] is not None) == (not changes) == window.head.answer.has_nothing
 
 
 @pytest.mark.parametrize("tab", ["nrz", "pam4"])
@@ -355,7 +355,7 @@ def test_impedance_profile(make, tab):
     name = "Impedance Profile (TDR)"
     page, desktop = make(tab)
     assert page.open(name)["message"] and not page.sheet["plots"]
-    assert desktop.open(name).message.isVisible()
+    assert desktop.open(name).head.answer.has_nothing
     page.change(["model", CASCADE])
     desktop.change(["model", CASCADE])
     window = desktop.open(name)

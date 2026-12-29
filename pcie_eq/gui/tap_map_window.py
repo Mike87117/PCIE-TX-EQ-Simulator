@@ -7,16 +7,17 @@ import pyqtgraph as pg
 from PyQt5.QtCore import QPointF, Qt
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
+from pcie_eq.gui.answer_head import AnswerHead, details_label
 from pcie_eq.gui.help_language import english_tip, explanation_label, link_label, set_explanation, set_tip
 from pcie_eq.gui.keyed_window import KeyedWindow
 from pcie_eq.gui.plot import Plot
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import make_target_combo
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.models import NrzSimulationConfig, Pam4SimulationConfig
 from pcie_eq.result_texts import TARGETS
 from pcie_eq.tap_map import MAP_STEP, calculate_tap_map, tap_map_key
 from pcie_eq.tap_map_view import BEST_COLOR, CLOSED_COLOR, CURRENT_COLOR, HEIGHT_COLORS, POINT_TIP, TapMapView
+from pcie_eq.window_answers import map_answer
 
 __all__ = ["TapMapWindow"]
 
@@ -86,9 +87,10 @@ class TapMapWindow(KeyedWindow):
 
         self.pointed = explanation_label("")
         self.legend = QLabel(_LEGEND + ("" if self._is_pam4 else " &nbsp; Black: beyond the tap limits"))
-        self.summary = QLabel()
+        self.summary = details_label()
+        self.head = AnswerHead(self.parent(), "TX Tap Map")
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["TX Tap Map"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.plot, stretch=1)
         for label in (self.legend, self.pointed, self.summary):
@@ -96,7 +98,7 @@ class TapMapWindow(KeyedWindow):
         self._show_range(16, 13)
         self._units = self.parent().units.for_tab(self._is_pam4)
         self._point_at(None)
-        resize_within_screen(self, 760, 780, self.parent().screen())
+        resize_within_screen(self, 800, 860, self.parent().screen())
 
     def _take_inputs(self):
         config, stage = self._config()
@@ -118,8 +120,10 @@ class TapMapWindow(KeyedWindow):
         self._point_at(None)
         if self.result is None:
             self.summary.setText("")
+            self.head.show_answer(self._missing_answer())
             return
-        self._view = view = TapMapView(self.result, TARGETS[self.target_combo.currentText()], units)
+        target = TARGETS[self.target_combo.currentText()]
+        self._view = view = TapMapView(self.result, target, units)
         heights = view.heights()
         self.color_bar.getAxis("left").setLabel(f"Height{units.voltage_unit}")
         self.image.setImage(np.where(heights > 0.0, heights, np.nan), autoLevels=False)
@@ -140,6 +144,7 @@ class TapMapWindow(KeyedWindow):
         self.best_mark.setVisible(view.height(view.best) > 0.0)
         current = self._current_taps()
         self.current_mark.setData([current[0]], [current[1]])
+        self.head.show_answer(map_answer(view, current, target, units))
         self.summary.setText("\n".join(
             view.describe(self.inputs.config, self.inputs.stage, self.target_combo.currentText(), current)
         ))

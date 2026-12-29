@@ -3,10 +3,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pcie_eq.channel_models import LINE_REFLECTION, LOSSY_LINE
+from pcie_eq.cascade import Cascade, Part
+from pcie_eq.channel_models import CASCADE, LINE_REFLECTION, LOSSY_LINE
 
 __all__ = [
-    "EXAMPLES", "LESSONS", "PAM4_EXAMPLES", "PAM4_LESSONS", "PAM4_START", "START", "Lesson", "Setup", "Situation",
+    "EXAMPLES", "LESSONS", "PAM4_EXAMPLES", "PAM4_LESSONS", "PAM4_START", "START", "WINDOW_EXAMPLES", "Lesson", "Setup",
+    "Situation",
 ]
 
 
@@ -21,6 +23,10 @@ class Setup:
     noise_rms: float = 0.0
     adc_db: int | None = None  # None: the CTLE is off.
     has_dfe: bool = False  # With automatic taps.
+    jitter_rms: float = 0.0
+    dj: float = 0.0
+    dcd: float = 0.0
+    cascade: Cascade | None = None  # The parts of the model Cascaded Parts.
 
 
 @dataclass(frozen=True)
@@ -143,3 +149,23 @@ PAM4_LESSONS = (
         lambda now: now.preset not in ("Q4", "Custom") and now.has_ctle and now.has_dfe and now.is_open,
     ),
 )
+
+# A short link whose connector does not fit to the rest, which is easy to see.
+_BAD_CONNECTOR = Cascade((
+    Part("Package", 2.0, 87.5, 180.0),
+    Part("Board", 5.0, 85.0, 900.0),
+    Part("Connector", 1.0, 60.0, 120.0),
+    Part("Card", 3.0, 85.0, 600.0),
+), 16.0)
+# Something to see in the analysis windows that are empty with simple settings, for the NRZ and the PAM4 tab.
+WINDOW_EXAMPLES = {
+    "Jitter Breakdown": (
+        Setup(adc_db=-9, has_dfe=True, jitter_rms=0.01, dj=0.08, dcd=0.03),
+        Setup(preset=0, loss_db=10.0, adc_db=-9, has_dfe=True, jitter_rms=0.004, dj=0.02, dcd=0.01),
+    ),
+    "Impedance Profile (TDR)": (
+        Setup(model=CASCADE, cascade=_BAD_CONNECTOR, adc_db=-9, has_dfe=True),
+        Setup(preset=0, model=CASCADE, cascade=_BAD_CONNECTOR, adc_db=-9, has_dfe=True),
+    ),
+    "PAM4 Error Bursts": (None, Setup(preset=0, loss_db=28.0, adc_db=-9, has_dfe=True, noise_rms=0.04)),
+}

@@ -64,7 +64,11 @@ class SweepView:
     def _is_boost(self):
         return self._sweep.configs[0].reference_ctle is None
 
-    def _format(self, value):
+    @property
+    def values(self):
+        return self._sweep.values
+
+    def format(self, value):
         if self._setting == CTLE:
             return self._format_ctle(value)
         return f"{value:.1f} dB" if self._setting == LINE_LOSS else f"{value:.3f}"
@@ -80,14 +84,14 @@ class SweepView:
         best = int(np.argmax(heights))
         if heights[best] > 0.0:
             lines.append(
-                f"Largest height: {self._units.voltage(heights[best])} at {self._format(sweep.values[best])}, "
+                f"Largest height: {self._units.voltage(heights[best])} at {self.format(sweep.values[best])}, "
                 f"with a width of {self._units.time(openings[best].width_ui)}"
             )
         else:
             lines.append("The eye is closed at every value.")
         for index in np.flatnonzero(np.diff(heights > 0.0)):
             verb = "closes" if heights[index] > 0.0 else "opens"
-            first, second = (self._format(sweep.values[index + step]) for step in (0, 1))
+            first, second = (self.format(sweep.values[index + step]) for step in (0, 1))
             lines.append(f"The eye {verb} between {first} and {second}.")
         lines += self._describe_limits(openings, heights, target)
         used = [setting for setting, height in zip(chosen, heights) if setting is not None and height > 0.0]
@@ -97,7 +101,7 @@ class SweepView:
             settings = highest if lowest == highest else f"{lowest} to {highest}"
             lines.append(f"Auto CTLE: {name} {settings} where the eye is open. Point at a value to see its setting.")
         is_outside = not sweep.values[0] <= current <= sweep.values[-1]
-        lines.append(f"Current value: {self._format(current)}" + (", outside the plot" if is_outside else ""))
+        lines.append(f"Current value: {self.format(current)}" + (", outside the plot" if is_outside else ""))
         return lines
 
     def _describe_limits(self, openings, heights, target):
@@ -110,13 +114,13 @@ class SweepView:
         lines = [f"{self._units.describe_limits()}."]
         for index in np.flatnonzero(np.diff(passed)):
             verb = "falls below" if passed[index] else "reaches"
-            first, second = (self._format(self._sweep.values[index + step]) for step in (0, 1))
+            first, second = (self.format(self._sweep.values[index + step]) for step in (0, 1))
             lines.append(f"The eye {verb} the limits between {first} and {second}.")
         return lines
 
     def point_tip(self, value, size, ctle, is_width=False):
         """Return the text of a point. ctle is the automatic CTLE setting there, or None."""
-        text = f"{self._format(value)}: {(self._units.time if is_width else self._units.voltage)(size)}"
+        text = f"{self.format(value)}: {(self._units.time if is_width else self._units.voltage)(size)}"
         if ctle is None:
             return text
         return f"{text}\nCTLE {'Boost' if self._is_boost else 'Adc'}: {self._format_ctle(ctle)}"

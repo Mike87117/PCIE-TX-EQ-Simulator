@@ -236,7 +236,7 @@ python main.py</code></pre>
     <li>選 <b>Reset</b> → <b>Reset All</b>。這樣就是一條 16 GT/s、損耗 20 dB 的線路，沒有任何等化，眼圖閉合。</li>
     <li>在 <b>Channel</b> 那一格按 <b>Noise / Jitter</b>，<b>Noise (RMS)</b> 設為 0.005，<b>Jitter (UI RMS)</b> 設為 0.010，然後按 <b>Close</b>。</li>
     <li>按右上角的 <b>Find Best Equalization</b>，等它算完，點第一列套用，再關閉視窗。結果是 Preset 5 搭配 Adc -7 dB，右下變成綠色的 Open。</li>
-    <li>選 <b>View</b> → <b>Units and Eye Limits</b> <kbd>Ctrl+I</kbd>，<b>Units</b> 選 <b>mV and ps</b>。</li>
+    <li>選 <b>View</b> → <b>Units and Eye Limits</b> <kbd>Ctrl+I</kbd>，<b>Units</b> 選 <b>mV and ps</b>（第一次啟動時就是這個）。</li>
     <li>選 <b>View</b> → <b>Statistical Eye</b> <kbd>Ctrl+E</kbd>。</li>
   </ol>
   <p>眼高是 107.6 mV，眼寬是 45.48 ps。最下面一行寫著 Passed，並列出比合格線多出多少。中間的綠色十字就是合格線的大小。</p>
@@ -353,7 +353,8 @@ python main.py</code></pre>
 
 <section id="windows">
   <h2>分析視窗</h2>
-  <p>都在 <b>View</b> 選單，並使用目前分頁的設定。NRZ 分頁的 <b>Analyze</b> 裡也有大部分的視窗。</p>
+  <p>都在 <b>View</b> 選單，並使用目前分頁的設定。右上角的 <b>Analyze</b> 裡也有，分成三組：看結果和比較、能撐多遠、進階診斷。</p>
+  <p>每個視窗最上面是一個問題和一句話的答案，綠色是夠好，橘色是不夠好，紅色是閉合。灰色代表正在重新計算。最下面的灰色小字是詳細數字。</p>
   <div class="wide"><table class="three">
     <thead><tr><th>想知道的事</th><th>視窗</th><th>先做什麼，怎麼看</th></tr></thead>
     <tbody>
@@ -372,6 +373,8 @@ python main.py</code></pre>
   </table></div>
   <ul>
     <li>大部分視窗在最後一個有開啟的級之後量測。<b>Find Best Equalization</b>、<b>Compare Data Rates</b> 和 <b>PAM4 Error Bursts</b> 固定在 DFE 之後。</li>
+    <li>沒有東西可看時（例如沒有設定抖動），按 <b>Show an Example</b> 會換成一組看得到結果的設定。</li>
+    <li>Preset 的表格平常只顯示最重要的欄位，勾選 <b>All Columns</b> 會顯示全部。</li>
     <li>改變設定後，視窗會自動更新。有兩個例外：<b>Find Best Equalization</b> 要按 <b>Search Again</b>，<b>Compare Data Rates</b> 要按 <b>Calculate</b>。</li>
     <li><b>Impedance Profile (TDR)</b> 有兩條曲線：藍色從輸入端量，橘色從輸出端量。看某個位置時，以離它較近那一端的曲線為準。</li>
     <li>點選套用之後，用 <b>Undo</b> 可以恢復。</li>

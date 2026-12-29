@@ -9,13 +9,14 @@ from PyQt5.QtWidgets import (
 
 from pcie_eq.eq_search import search_equalization, search_key
 from pcie_eq.gui.background_job import BackgroundJob
-from pcie_eq.gui.help_language import explanation_label, link_label, set_tip
-from pcie_eq.gui.preset_table import make_item, mark_limits
+from pcie_eq.gui.answer_head import AnswerHead, BarDelegate, details_label
+from pcie_eq.gui.help_language import link_label, set_tip
+from pcie_eq.gui.preset_table import draw_bars, make_columns_box, make_item, mark_limits
 from pcie_eq.gui.screen_fit import resize_within_screen
 from pcie_eq.gui.statistical_window import POLL_MS, make_target_combo
-from pcie_eq.help_texts import WINDOW_SETUP
 from pcie_eq.preset_view import describe_search, search_headers, search_texts
 from pcie_eq.result_texts import TARGETS, format_numbers
+from pcie_eq.window_answers import NO_ANSWER, OUTDATED, search_answer, waiting_answer
 
 __all__ = ["EqSearchWindow"]
 
@@ -38,9 +39,10 @@ class EqSearchWindow(QDialog):
         self._is_pam4 = is_pam4
         self._config, self._apply, self._is_current = config, apply, is_current
         self.found = []
-        self._key = self._search = self._units = None
+        self._key = self._search = self._units = self._error = None
 
-        self.summary = QLabel()
+        self.head = AnswerHead(main_window, "Find Best Equalization")
+        self.summary = details_label()
         self.target_combo = make_target_combo(is_pam4)
         self.target_combo.currentIndexChanged.connect(self.start_search)
         self.search_button = QPushButton("Search Again")
@@ -48,10 +50,10 @@ class EqSearchWindow(QDialog):
         set_tip(self.search_button, "Search again with the present settings.")
         self.search_button.clicked.connect(self.start_search)
         top = QHBoxLayout()
-        top.addWidget(self.summary, 1)
-        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo), 0, Qt.AlignTop)
-        top.addWidget(self.target_combo, 0, Qt.AlignTop)
-        top.addWidget(self.search_button, 0, Qt.AlignTop)
+        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo))
+        top.addWidget(self.target_combo)
+        top.addStretch()
+        top.addWidget(self.search_button)
         self.progress = QProgressBar()
         self.table = QTableWidget()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -59,13 +61,19 @@ class EqSearchWindow(QDialog):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.cellClicked.connect(self._on_row_chosen)
         self.table.cellActivated.connect(self._on_row_chosen)
+        self._bars = BarDelegate(self)
+        self.table.setItemDelegateForColumn(3, self._bars)
+        self.table.setColumnCount(9)
+        self.columns_box = make_columns_box(self.table, range(5, 9))
 
         layout = QVBoxLayout(self)
-        layout.addWidget(explanation_label(WINDOW_SETUP["Find Best Equalization"]))
+        layout.addWidget(self.head)
         layout.addLayout(top)
         layout.addWidget(self.progress)
         layout.addWidget(self.table)
-        resize_within_screen(self, 1000, 580, main_window.screen())
+        layout.addWidget(self.columns_box)
+        layout.addWidget(self.summary)
+        resize_within_screen(self, 1000, 720, main_window.screen())
 
         self._poll = QTimer(self)
         self._poll.setInterval(POLL_MS)
@@ -90,7 +98,7 @@ class EqSearchWindow(QDialog):
 
     def start_search(self):
         self._stop()
-        self.found = []
+        self.found, self._error = [], None
         config = self._config()
         self._key = search_key(config, self._target())
         self._search = BackgroundJob(_WORKER, search_equalization, config, self._target())
@@ -135,11 +143,9 @@ class EqSearchWindow(QDialog):
         if not search.future.done():
             return
         self._stop()
-        error = search.future.exception()
-        self.found = [] if error else search.future.result()
+        self._error = search.future.exception()
+        self.found = [] if self._error else search.future.result()
         self._draw()
-        if error:
-            self.summary.setText(f"{type(error).__name__}: {error}")
 
     def _draw(self):
         self._units = units = self._units_now()
@@ -156,6 +162,7 @@ class EqSearchWindow(QDialog):
                 elif column == 8:
                     item.setToolTip(format_numbers(setting.result.dfe_taps, 3))
                 self.table.setItem(row, column, item)
+        draw_bars(self.table, 3, [setting.opening.height for setting in self.found])
         header = self.table.horizontalHeader()
         for column in range(len(headers)):
             header.setSectionResizeMode(
@@ -167,15 +174,22 @@ class EqSearchWindow(QDialog):
     def _write_status(self):
         """Update everything around the table, and allow a click only while the results are valid."""
         self.progress.setVisible(self.is_busy())
-        lines = ["Measured after: DFE"]
+        lines, has_failed = ["Measured after: DFE"], self._error is not None and self._is_up_to_date()
         is_valid = bool(self.found) and self._is_up_to_date()
         if self.is_busy():
             lines.append("Searching...")
+        elif has_failed:
+            lines = [f"{type(self._error).__name__}: {self._error}"]
         elif not is_valid:
             lines.append("The settings have changed. Press Search Again.")
         else:
             lines.append(describe_search(self.found[0], self.target_combo.currentText(), self._units))
         self.table.setEnabled(is_valid)
+        if is_valid:
+            best = self.found[0]
+            self.head.show_answer(search_answer(best, self._is_current(best.result), self._target(), self._units))
+        else:
+            self.head.show_answer(waiting_answer() if self.is_busy() else NO_ANSWER if has_failed else OUTDATED)
         self.summary.setText("\n".join(lines))
 
     def _select_current(self):

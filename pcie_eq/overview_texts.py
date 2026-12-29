@@ -6,7 +6,7 @@ from pcie_eq.help_texts import STAGE_TIPS
 
 __all__ = [
     "BITS_TIP", "BITS_TITLE", "CAUSE_TIP", "CAUSE_TITLE", "KNOB_TIPS", "LESSON_TIPS", "NARROW_RESULT_TITLES",
-    "NRZ_TEXTS", "OFF_TITLE", "PAM4_TEXTS", "PLOT_NAMES", "RESET_TIPS", "RESULT_TITLES", "SENTENCES", "STAGES_TIP",
+    "NRZ_TEXTS", "OFF_TITLE", "OVERVIEW_DETAILS", "OVERVIEW_SETUP", "PAM4_TEXTS", "PLOT_NAMES", "RESET_TIPS", "RESULT_TITLES", "SENTENCES", "STAGES_TIP",
     "TOOLBAR_TIPS", "VERDICT_TIP", "ScreenTexts",
 ]
 
@@ -99,6 +99,39 @@ LESSON_TIPS = {
     "Next": "Go to the next lesson, with its settings. Undo brings yours back.",
     "Finish": "Hide the lesson. The button Lesson starts it again.",
     "Free Mode": "Hide the lesson. The button Lesson shows it again.",
+}
+
+# These screens always measure at the end of the link, so there is no RX Eye/Wave View to choose. Instead of WINDOW_SETUP.
+OVERVIEW_SETUP = {
+    "Compare Presets": "Click a row to use its preset.",
+    "Find Best Equalization": "After a change in the main window, press Search Again. Click a row to use its settings.",
+    "Statistical Eye": "Target Error Rate is how rare wrong values have to be.",
+    "TX Tap Map": "Click the map to use the taps at that point.",
+    "Jitter Breakdown": "Set Jitter (this is RJ), DJ and DCD in the main window, with the button Noise / Jitter at Channel.",
+    "Compare Data Rates": "Choose Lossy Line as the Channel Model in the main window. Then click a row to use its settings.",
+    "Impedance Profile (TDR)": (
+        "Load an S-parameter file or choose Cascaded Parts in the main window. A faster Rise Time also shows short parts of "
+        "the line."
+    ),
+}
+# Instead of these lines of MENU_DETAILS, by their number.
+OVERVIEW_DETAILS = {
+    "Compare Presets": {
+        0: "How to use it: set the channel in the main window. Click a row to use its preset.",
+        2: (
+            "In the NRZ tab, every preset gets its own Auto sampling phase. While the DFE is on, it also gets its own "
+            "Auto DFE taps. A click applies them too."
+        ),
+    },
+    "Statistical Eye": {
+        0: (
+            "How to use it: open it at any time. It is measured at the end of the link. A lower Target Error Rate is "
+            "stricter, so the eye gets smaller."
+        ),
+    },
+    "TX Tap Map": {
+        0: "How to use it: it is measured at the end of the link. Click a cell or a preset to use its taps.",
+    },
 }
 
 

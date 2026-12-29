@@ -217,7 +217,7 @@ STEPS = step_1, step_2, step_3, step_4, step_5, step_6, step_7, step_8, step_9
 def _save_pictures(folder):
     from main import OverviewSimulator
 
-    # The guide uses relative values, whatever the user of this computer has chosen.
+    # The guide begins like the first start of a new user, whatever the user of this computer has chosen.
     help_language._settings = lambda: QSettings(f"{folder}/preferences.ini", QSettings.IniFormat)
 
     help_language.set_language(help_language.CHINESE)  # As on the computers of most readers.

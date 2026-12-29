@@ -265,7 +265,7 @@ def test_the_search_uses_the_reference_ctle_while_the_ctle_is_off(win):
     win.apply_found_eq(result)
     # The found CTLE is switched on, so that the link has the eye that the search has promised.
     assert win.is_found_eq_in_use(result) and _results(win)[1] != "Off"
-    assert float(win.nrz_page.verdict.value_label.text()) == pytest.approx(height, abs=1e-4)
+    assert win.nrz_page.verdict.value_label.text() == win.units.for_tab(False).voltage(height)
     win.nrz_page.on_ctle_off()
     win.slider_ctle["slider"].setValue(300)
     assert win.nrz_search_config().reference_ctle is None
