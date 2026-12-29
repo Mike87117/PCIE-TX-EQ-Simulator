@@ -57,13 +57,16 @@ PLOT_NAMES = {
     "own": "This bit",
     "other": "What it leaves in other bits",
     "removed": "Before the DFE",
-    "left": "Open at 1e-12",
+    "traces": "Tried bits",
+    "rare": "Rare bits get here",
+    "left": "Almost none inside (1e-12)",
     "needed": "Needed",
 }
 VERDICT_TIP = (
     "Eye height at the end of the link, calculated for endless random data at this error rate.\nIn the eye of the last stage, it is the thick yellow bar.\n"
     "The thin yellow line is the border of the eye at this error rate. It is smaller than the gap between the traces, "
-    "because these show only a few hundred bits, and the worst combinations are rare.\n"
+    "because these show only a few hundred bits, and the worst combinations are rare. The colored area between them is "
+    "where such rare bits get.\n"
     "The number with a sign is what the last change has added or taken away.\n"
     "After a DFE the traces jump halfway between two samples, because its correction changes there.\n"
     "The white marks show the height that is needed. This is a teaching model and not a compliance result."
@@ -205,7 +208,9 @@ PAM4_TEXTS = ScreenTexts(
         "marked": "The marked symbol",
         "own": "This symbol",
         "other": "What it leaves in other symbols",
-        "left": "Open at 1e-6",
+        "traces": "Tried symbols",
+        "rare": "Rare symbols get here",
+        "left": "Almost none inside (1e-6)",
     },
     verdict_tip=(
         "Height of the smallest of the three eyes at the end of the link, calculated for endless random data at this error "
@@ -214,7 +219,8 @@ PAM4_TEXTS = ScreenTexts(
         "thick yellow bars are their heights.\n"
         "PCIe allows more errors here than for NRZ, because it corrects them afterwards.\n"
         "The thin yellow lines are the borders of the eyes at this error rate. They are smaller than the gaps between the "
-        "traces, because these show only a few hundred symbols, and the worst combinations are rare.\n"
+        "traces, because these show only a few hundred symbols, and the worst combinations are rare. The colored area "
+        "between them is where such rare symbols get.\n"
         "The number with a sign is what the last change has added or taken away.\n"
         "After a DFE the traces jump halfway between two samples, because its correction changes there.\n"
         "The white marks show the height that is needed. This is a teaching model and not a compliance result."

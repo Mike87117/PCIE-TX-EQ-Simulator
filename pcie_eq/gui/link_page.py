@@ -16,7 +16,7 @@ from pcie_eq.gui.bit_plot import BitPlot
 from pcie_eq.gui.constants import BIT_COUNT, EYE_UI, MAX_EYE_TRACES, SPB
 from pcie_eq.gui.help_language import english_tip, preferences, set_tip, translate
 from pcie_eq.gui.lesson_strip import LessonStrip
-from pcie_eq.gui.overview_plots import CauseChart, ContourFinder, OpeningMarks
+from pcie_eq.gui.overview_plots import CauseChart, ContourFinder, OpeningMarks, PlotNames
 from pcie_eq.gui.overview_tiles import SettingKnob, StageTile, StepKnob, make_knob_combo, small_button
 from pcie_eq.gui.tab_layout import CHANNEL_COLOR
 from pcie_eq.gui.theme import ALERT, GOOD, MUTED, TEXT, WORSENED, verdict_style
@@ -44,8 +44,8 @@ _HIGHEST_NOISE = 100  # In thousandths. The slider among all settings goes furth
 _KEYS = {"TX EQ": "tx", "Channel": "channel", "CTLE": "ctle", "DFE": "dfe"}
 _STAGES = tuple(_KEYS)
 _TX_COLOR, _OFF_COLOR = (235, 238, 242), (110, 117, 127)
-# Space above the signal in the large plots, for the names of the colors.
-_HEADROOM = 1.22
+_HEADROOM = 1.05  # Space above the signal in the large plots.
+_DENSITY_COLOR = (60, 140, 255)  # Of most of the traces in the Density Eye.
 _REPORT_WAVE_SIZE = 900, 420
 
 
@@ -323,6 +323,7 @@ class LinkPage(QWidget):
         self.bit_plot.marked.connect(self._mark_bit)
         self.bit_plot.resized.connect(self._draw_shown_stage)
         self.opening_marks = OpeningMarks(eye_plot, self.texts.plot_names)
+        PlotNames.align(self.opening_marks.names, self.bit_plot.names, self.cause_chart.names)
         self.contour_finder = ContourFinder(self)
         self.contour_finder.found.connect(self.opening_marks.show_contour)
         eye_plot.getAxis("bottom").setTicks([[(0.0, "-1"), (0.5, "-0.5"), (1.0, "0"), (1.5, "0.5"), (2.0, "1")]])
@@ -668,7 +669,9 @@ class LinkPage(QWidget):
         else:
             controls.eye_density.hide()
             controls.eye_curve.setPen(color)
-            controls.eye_curve.setData(*eye_traces(wave, phase, SPB, trace_count, has_steps), connect="finite")
+            # The large eye shows every bit that was tried, but fewer of them while a slider moves.
+            count = BIT_COUNT if trace_count == MAX_EYE_TRACES else trace_count
+            controls.eye_curve.setData(*eye_traces(wave, phase, SPB, count, has_steps), connect="finite")
         eye_plot.setLabel("bottom", "Time (UI)")
         units.show_on(eye_plot)
         controls.eye_zoom.show(stage, (0, EYE_UI), (-self._eye_range, self._eye_range), 0, 0)
@@ -678,10 +681,13 @@ class LinkPage(QWidget):
         if is_tx:
             self.opening_marks.hide_opening(has_marked)
         else:
+            shown_rate = 1 / picture.measured
             # A stage that is off has the eye of the one before it.
             measured = next(name for name in reversed(_STAGES[:_STAGES.index(stage) + 1]) if name in openings)
-            self.opening_marks.show_openings(openings[measured], units.limit_level, has_marked)
-            self.contour_finder.request(config, measured, self.target, picture.phase)
+            self.opening_marks.show_openings(
+                openings[measured], units.limit_level, has_marked, _DENSITY_COLOR if is_density else color[:3], shown_rate,
+            )
+            self.contour_finder.request(config, measured, self.target, picture.phase, shown_rate)
 
         self._marked_wave = wave, phase, has_steps
         if has_marked:

@@ -391,7 +391,7 @@ def test_the_names_of_the_colors_fit_to_the_plots(win):
     assert names(win.nrz_page.bit_plot.names)[:3] == ["Before", "Moved by the DFE", "After"]
     after_sample = win.nrz_page.bit_plot.names.items[2][0].item.scatter
     assert after_sample.opts["brush"].color().getRgb()[:3] == win.nrz_page.bit_plot.after.scatter.points()[0].brush().color().getRgb()[:3]
-    marks = win.nrz_page.opening_marks._names
+    marks = win.nrz_page.opening_marks.names
     assert "The marked bit" in names(marks)
     win.nrz_page.left_plot_actions["One Bit"].trigger()
     assert "The marked bit" not in names(marks) and names(marks)

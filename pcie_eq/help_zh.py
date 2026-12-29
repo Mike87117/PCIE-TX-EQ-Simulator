@@ -1230,7 +1230,9 @@ CHINESE_TEXTS = {
     "This bit": "這個 bit",
     "What it leaves in other bits": "留給其他 bit 的干擾",
     "Before the DFE": "DFE 處理前",
-    "Open at 1e-12": "1e-12 時的開口",
+    "Tried bits": "試過的 bit",
+    "Rare bits get here": "偶爾才有 bit 進來",
+    "Almost none inside (1e-12)": "框內幾乎沒有 bit（1e-12）",
     "Needed": "需要的高度",
     "One single bit as the receiver sees it. The white bar is its own sample, which should be high.\n"
     "The red bars are what is left of it in the samples of the bits before and after it. They add up, and close the eye.\n"
@@ -1241,12 +1243,12 @@ CHINESE_TEXTS = {
     ),
     "Eye height at the end of the link, calculated for endless random data at this error rate.\nIn the eye of the last stage, it is the thick yellow bar.\n"
     "The thin yellow line is the border of the eye at this error rate. It is smaller than the gap between the traces, "
-    "because these show only a few hundred bits, and the worst combinations are rare.\n"
+    "because these show only a few hundred bits, and the worst combinations are rare. The colored area between them is where such rare bits get.\n"
     "The number with a sign is what the last change has added or taken away.\n"
     "After a DFE the traces jump halfway between two samples, because its correction changes there.\n"
     "The white marks show the height that is needed. This is a teaching model and not a compliance result.": (
         "整條 link 最後的眼高，以無限長的隨機資料、在這個錯誤率下計算。\n在最後一級的眼圖上，就是黃色粗線。\n"
-        "黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 bit，最差的組合很少出現。\n"
+        "黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 bit，最差的組合很少出現。中間塗色的地方，就是這些少見的 bit 會到的範圍。\n"
         "有正負號的數字是最後一次修改造成的增減。\n"
         "DFE 之後，波形在兩個取樣點中間會跳一下，因為修正量在那裡改變。\n"
         "白色標記是需要的眼高。這是教學模型，不是 compliance 結果。"
@@ -1330,8 +1332,10 @@ CHINESE_TEXTS = {
     "The marked symbol": "左圖標示的 symbol",
     "This symbol": "這個 symbol",
     "What it leaves in other symbols": "留給其他 symbol 的干擾",
-    "Open at 1e-6": "1e-6 時的開口",
-    "Height of the smallest of the three eyes at the end of the link, calculated for endless random data at this error rate.\nThe receiver has to tell four levels apart, so all three eyes have to be open. In the eyes of the last stage, the thick yellow bars are their heights.\nPCIe allows more errors here than for NRZ, because it corrects them afterwards.\nThe thin yellow lines are the borders of the eyes at this error rate. They are smaller than the gaps between the traces, because these show only a few hundred symbols, and the worst combinations are rare.\nThe number with a sign is what the last change has added or taken away.\nAfter a DFE the traces jump halfway between two samples, because its correction changes there.\nThe white marks show the height that is needed. This is a teaching model and not a compliance result.": "整條 link 最後三個眼之中最小的眼高，以無限長的隨機資料、在這個錯誤率下計算。\n接收端要分辨四個電壓，所以三個眼都要打開。在最後一級的眼圖上，三條黃色粗線就是它們的高度。\nPCIe 在這裡允許的錯誤比 NRZ 多，因為之後會再修正錯誤。\n黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 symbol，最差的組合很少出現。\n有正負號的數字是最後一次修改造成的增減。\nDFE 之後，波形在兩個取樣點中間會跳一下，因為修正量在那裡改變。\n白色標記是需要的眼高。這是教學模型，不是 compliance 結果。",
+    "Tried symbols": "試過的 symbol",
+    "Rare symbols get here": "偶爾才有 symbol 進來",
+    "Almost none inside (1e-6)": "框內幾乎沒有 symbol（1e-6）",
+    "Height of the smallest of the three eyes at the end of the link, calculated for endless random data at this error rate.\nThe receiver has to tell four levels apart, so all three eyes have to be open. In the eyes of the last stage, the thick yellow bars are their heights.\nPCIe allows more errors here than for NRZ, because it corrects them afterwards.\nThe thin yellow lines are the borders of the eyes at this error rate. They are smaller than the gaps between the traces, because these show only a few hundred symbols, and the worst combinations are rare. The colored area between them is where such rare symbols get.\nThe number with a sign is what the last change has added or taken away.\nAfter a DFE the traces jump halfway between two samples, because its correction changes there.\nThe white marks show the height that is needed. This is a teaching model and not a compliance result.": "整條 link 最後三個眼之中最小的眼高，以無限長的隨機資料、在這個錯誤率下計算。\n接收端要分辨四個電壓，所以三個眼都要打開。在最後一級的眼圖上，三條黃色粗線就是它們的高度。\nPCIe 在這裡允許的錯誤比 NRZ 多，因為之後會再修正錯誤。\n黃色細線是這個錯誤率下的眼圖邊界。它比波形之間的空隙小，因為圖上只畫了幾百個 symbol，最差的組合很少出現。中間塗色的地方，就是這些少見的 symbol 會到的範圍。\n有正負號的數字是最後一次修改造成的增減。\nDFE 之後，波形在兩個取樣點中間會跳一下，因為修正量在那裡改變。\n白色標記是需要的眼高。這是教學模型，不是 compliance 結果。",
     "Switch the transmitter equalization off, which is Q0.": "關閉發送端的等化，也就是 Q0。",
     "Return to the line of the start: Lossy Line with 3 dB, without noise, jitter and crosstalk.": "回到一開始的線路：3 dB 的 Lossy Line，沒有 noise、jitter 和 crosstalk。",
     "Switch the CTLE and the DFE off, and return to 3 DFE taps.": "關閉 CTLE 和 DFE，並回到 3 個 DFE tap。",
