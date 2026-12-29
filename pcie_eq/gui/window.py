@@ -123,11 +123,11 @@ class PCIeTxEqSimulator(
         )
         self.nrz_sweep = SweepWindow(
             self, "NRZ Parameter Sweep", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
-            lambda: self.channel_menu,
+            lambda: self.channel_menu, self.nrz_search_config,
         )
         self.pam4_sweep = SweepWindow(
             self, "PAM4 Parameter Sweep", True, lambda: (self.pam4_config(), self.pam4_rx_stage()),
-            lambda: self.pam4_channel_menu,
+            lambda: self.pam4_channel_menu, self.pam4_search_config,
         )
         self.nrz_tap_map = TapMapWindow(
             self, "NRZ TX Tap Map", False, lambda: (self.nrz_config(), self.nrz_rx_stage()),
@@ -174,6 +174,13 @@ class PCIeTxEqSimulator(
     starts_with_mv = False
     # Whether the window of the sweep begins with the loss of the line, if there is one.
     sweeps_loss_first = False
+
+    def lesson_states(self):
+        """The lessons that belong to the settings. This window has none."""
+        return ()
+
+    def restore_lessons(self, states):
+        """Go back to lesson_states()."""
 
     def window_setup(self, name):
         """What to select for an analysis window."""

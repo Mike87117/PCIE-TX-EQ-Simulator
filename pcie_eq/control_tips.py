@@ -148,7 +148,7 @@ NRZ_TIPS = COMMON_TIPS | {
         "A slow channel delays the bit, so the best time can be above 1, after the next bit has started."
     ),
     "auto_phase": (
-        "While all DFE taps are 0: find the phase with the largest eye height after CTLE for the current waveform.\n"
+        "While all DFE taps are 0: find the phase with the largest eye height after CTLE for random bits.\n"
         "Phases with more wrong bits than others are ruled out first.\n"
         "With DFE taps: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
         "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away from the eye's edges.\n"
@@ -163,7 +163,7 @@ NRZ_TIPS = COMMON_TIPS | {
     ),
     "auto_dfe": (
         "Set the three DFE taps from the first three post-cursors, fine-tune them for eye height,\n"
-        "and show the DFE view. Press again after changing TX EQ, the channel, or CTLE."
+        "and show the signal after the DFE. Press again after changing TX EQ, the channel, or CTLE."
     ),
     **{
         f"dfe{number}": (
@@ -206,9 +206,9 @@ PAM4_TIPS = COMMON_TIPS | {
     ),
     "auto_ctle": (
         "Find the Adc with the largest statistical eye height at an error rate of 1e-6,\n"
-        "after the DFE in the DFE view and after CTLE otherwise. The smallest of the three eyes counts.\n"
+        "after the DFE where the DFE is measured, and after CTLE otherwise. The smallest of the three eyes counts.\n"
         "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
-        "In the DFE view it also sets the DFE taps, because they depend on Adc.\n"
+        "With the DFE it also sets the DFE taps, because they depend on Adc.\n"
         "Press again after changing other settings."
     ),
     "tap_count": (
@@ -217,7 +217,7 @@ PAM4_TIPS = COMMON_TIPS | {
         "of the PCIe 6.0 reference receiver, which can leave a part of a strong reflection."
     ),
     "auto_dfe": (
-        "Set all DFE taps from the first post-cursors, and show the DFE view.\n"
+        "Set all DFE taps from the first post-cursors, and show the signal after the DFE.\n"
         "Press again after changing TX EQ, the channel, or CTLE."
     ),
     **{

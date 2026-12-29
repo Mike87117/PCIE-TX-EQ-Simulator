@@ -394,7 +394,7 @@ def test_all_settings_of_a_stage_are_shown(page, stage):
     page.more_buttons[stage].click()
     QApplication.processEvents()
     assert [key for key, panel in page.controls.panels.items() if panel.isVisible()] == [stage]
-    assert page.controls.panels[stage].findChildren(QSlider)[0].isVisible()
+    assert any(slider.isVisible() for slider in page.controls.panels[stage].findChildren(QSlider))
     page.more_buttons[stage].click()
     assert not page.settings_panel.isVisible()
 

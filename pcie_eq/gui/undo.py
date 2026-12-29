@@ -22,7 +22,7 @@ _PAM4 = (
     "pam4_ctle_boost_current", "pam4_symbols",
 )
 # These change only what is shown. They are restored with a step, but are not a step themselves.
-_VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results")
+_VIEW = ("rx_view_mode", "pam4_rx_view_mode", "pam4_eye_mode", "auto_results", "lessons")
 # Both tabs use these.
 _SHARED = {"tx_swing", "eye_limits"}
 _NRZ_KEYS = {*_NRZ, "pattern", "channel", "crosstalk", "ctle"}
@@ -46,6 +46,7 @@ def _capture(window):
     state["tx_swing"] = window.units.swing_mv
     state["eye_limits"] = tuple(window.units.limits.items())
     state["auto_results"] = tuple(hint.tuned for hint in window.auto_hints)
+    state["lessons"] = window.lesson_states()
     return state
 
 
@@ -118,6 +119,18 @@ class UndoHistory(Steps):
         self.nrz_steps += bool(names & _NRZ_KEYS)
         self.pam4_steps += bool(names - _NRZ_KEYS - _SHARED)
 
+    def update_lessons(self):
+        """A lesson has changed after the last redraw. This is no step."""
+        if self._current is not None and not self._is_restoring:
+            self._current = {**self._current, "lessons": self._window.lesson_states()}
+
+    def has_changed_tab(self, state, is_pam4):
+        """Whether a setting of a tab is not as in an earlier state, or None for an unknown one."""
+        if state is None or self._current is None:
+            return True
+        names = differences(state, self._current) - set(_VIEW) - _SHARED
+        return any((name not in _NRZ_KEYS) == is_pam4 for name in names)
+
     def current_state(self):
         """The settings after the last redraw, for restore_tab()."""
         return self._current
@@ -163,6 +176,7 @@ class UndoHistory(Steps):
             self._restore(state)
         finally:
             self._is_restoring = False
+        self.update_lessons()  # The user can have shown or hidden the lesson since then.
         # Show the tab where something changed.
         names -= _SHARED
         if names and names <= _NRZ_KEYS:
@@ -190,6 +204,7 @@ class UndoHistory(Steps):
             window.pam4_ctle_menu.restore_state(state["pam4_ctle"])
             for hint, tuned in zip(window.auto_hints, state["auto_results"]):
                 hint.tuned = tuned
+            window.restore_lessons(state["lessons"])
         window.units.redraw()
 
     def _is_slider_down(self):

@@ -268,7 +268,7 @@ tap 下方的文字顯示第一個 tap 幾乎已經到達上限：`tap 1 is 0.54
 |---|---|
 | 線路中間有反射會怎樣 | **Channel Model** 選 **Lossy Line + Reflection** ，比較 3 個和 16 個 tap |
 | 旁邊的線路會干擾嗎 | **Crosstalk** 選 **Near-end (NEXT)** 或 **Far-end (FEXT)** |
-| 三個 TX tap 怎麼互相影響 | **View** → **TX Tap Map** （`Ctrl+M`） |
+| 兩個 TX tap（C-1 和 C+1）怎麼互相影響 | **View** → **TX Tap Map** （`Ctrl+M`） |
 | DFE 判斷錯誤會不會連續出錯 | **View** → **PAM4 Error Bursts** （`Ctrl+U`） |
 | 修改合格線，或改用相對值顯示 | **View** → **Units and Eye Limits** （`Ctrl+I`） |
 | 改一個設定，前後差多少 | **View** → **Compare with Reference** （`Ctrl+K`） |

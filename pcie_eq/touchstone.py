@@ -197,6 +197,7 @@ def _parse(lines, ports):
     rows, pending = [], []
     reading = True
     in_information = False
+    keyword = "reference"
     for number, line in enumerate(lines, start=1):
         line = line.split("!", 1)[0].strip()
         if not line:
@@ -217,7 +218,7 @@ def _parse(lines, ports):
             elif name in ("noise data", "end"):
                 break
             elif not in_information:
-                seen[name] = [value]
+                seen[name], keyword = [value], name
                 if name == "version":
                     version = 2
                 elif name == "network data":
@@ -230,8 +231,8 @@ def _parse(lines, ports):
             continue
         cells = line.split()
         if version == 2 and "network data" not in seen:
-            # The resistances of [Reference] may continue on the next lines.
-            seen.setdefault("reference", []).append(line)
+            # The values of a keyword, above all the resistances of [Reference], may continue on the next lines.
+            seen.setdefault(keyword, []).append(line)
             continue
         if option is None:
             raise ValueError(f'Line {number} comes before the option line, which starts with "#".')

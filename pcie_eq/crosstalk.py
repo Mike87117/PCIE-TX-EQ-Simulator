@@ -26,7 +26,9 @@ __all__ = ["COUPLED_UI", "FAR_END", "MAX_STRENGTH", "NEAR_END", "Crosstalk", "cr
 NEAR_END, FAR_END = "near_end", "far_end"
 MAX_STRENGTH = 0.1
 COUPLED_UI = 0.25
-_CROSSTALK_STREAM = 2  # impairments.py uses 0 and 1.
+# impairments.py uses 0 to 2. It takes another kind of numbers from stream 2, so the two stay independent. Another
+# stream here would change the simulated waves of all saved settings.
+_CROSSTALK_STREAM = 2
 
 
 @dataclass(frozen=True)

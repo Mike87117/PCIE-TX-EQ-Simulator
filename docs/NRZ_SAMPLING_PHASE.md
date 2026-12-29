@@ -7,7 +7,7 @@ The **Auto** button of the sampling phase, the preset comparison, the search, th
 
 | View | Largest eye height | Jitter |
 |---|---|---|
-| Channel, CTLE | After the CTLE, for the current waveform | The eye has to stay open while the edges move by 7 times the RMS jitter, plus half of the [DJ and DCD](JITTER.md) |
+| Channel, CTLE | After the CTLE, for fixed random bits, whatever the Test Pattern is | The eye has to stay open while the edges move by 7 times the RMS jitter, plus half of the [DJ and DCD](JITTER.md) |
 | DFE | After a DFE that is tuned for each phase, for fixed random bits | The same |
 
 In the DFE view, **Auto** also sets the DFE taps, because they belong to the phase. **Auto DFE** only sets the taps for

@@ -67,6 +67,14 @@ class TapMapView:
         index = cell_index(cm1, cp1)
         return next((cell for cell in self.cells if cell_index(cell.cm1, cell.cp1) == index), None)
 
+    def nearest_cell(self, cm1, cp1):
+        """Return the cell for these taps, also right at the limit, where no cell has its middle. None: outside the map."""
+        def distance(cell):
+            return max(abs(cell.cm1 - cm1), abs(cell.cp1 - cp1))
+
+        nearest = min(self.cells, key=distance)
+        return nearest if distance(nearest) <= MAP_STEP else None
+
     def describe(self, config, stage, target_text, current):
         """Return the lines below the map. current are the present C-1 and C+1."""
         units, cells, largest = self._units, self.cells, self.height(self.best)
@@ -91,8 +99,8 @@ class TapMapView:
                 lines.append(f"Best preset: {self.preset_name(preset)}, {units.voltage(self.height(preset))}")
             else:
                 lines.append("The eye is closed with every shown preset.")
-        nearest = self.cell_at(*current)
-        height = "" if nearest is None else f", {units.voltage(self.height(nearest))} in this cell"
+        nearest = self.nearest_cell(*current)
+        height = "" if nearest is None else f", {units.voltage(self.height(nearest))} in the nearest cell"
         lines.append(f"Current taps: {_format_taps(*current)}{height}")
         if not isinstance(config, NrzSimulationConfig):
             lines.append(no_negative_zero(f"C-2 stays at {config.cm2:.3f}. Presets with another C-2 are not shown."))

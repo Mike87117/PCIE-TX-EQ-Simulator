@@ -1,6 +1,6 @@
 """Window with the statistical eye height and width for many values of one setting."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import numpy as np
@@ -40,12 +40,14 @@ class SweepWindow(KeyedWindow):
     """
     Follows the settings while it is open. Only the swept setting itself needs no new calculation.
 
-    inputs() returns (simulation config, stage name), and channel_menu() the ChannelMenu of the tab.
+    inputs() returns (simulation config, stage name), and channel_menu() the ChannelMenu of the tab. search_config()
+    returns the config whose type of CTLE is tried where the sweep sets the CTLE. This CTLE can be off at present.
     """
 
-    def __init__(self, main_window, title, is_pam4, inputs, channel_menu):
+    def __init__(self, main_window, title, is_pam4, inputs, channel_menu, search_config):
         super().__init__(main_window, title)
         self._is_pam4, self._config, self._channel_menu = is_pam4, inputs, channel_menu
+        self._search_config = search_config
 
     def _build(self):
         self.setting_combo = QComboBox()
@@ -122,8 +124,14 @@ class SweepWindow(KeyedWindow):
         setting, is_automatic = self.setting_combo.currentData(), self.automatic_box.isChecked()
         is_auto_ctle = setting != CTLE and self.auto_ctle_box.isChecked()
         stage = sweep_stage(setting, stage, is_auto_ctle)
+        is_off = False
+        if setting == CTLE or is_auto_ctle:
+            present, config = config, self._search_config()
+            is_off = present.reference_ctle is None and config.reference_ctle is not None
         menu = self._channel_menu()
         sweep = make_sweep(setting, config, menu.channel_config, menu.line_loss_db, menu.line_channel)
+        if is_off and setting == CTLE:
+            sweep = replace(sweep, current=None)
         key = None if sweep is None else (setting, *sweep_key(sweep, stage, is_automatic, is_auto_ctle))
         return _Inputs(setting, sweep, stage, is_automatic, is_auto_ctle, key, menu.line_rate)
 
@@ -160,6 +168,7 @@ class SweepWindow(KeyedWindow):
         self._shade(None)
         if not has_result:
             self.summary.clear()
+            self.head.add_reading()
             self.head.show_answer(
                 Answer(PLAIN, Phrase("This setting is not in use")) if is_missing else self._missing_answer()
             )
@@ -176,7 +185,9 @@ class SweepWindow(KeyedWindow):
         ):
             line.setData(sweep.values, values)
             points.setData(sweep.values, values, data=chosen)
-            marker.setValue(current)
+            marker.setVisible(current is not None)
+            if current is not None:
+                marker.setValue(current)
             plot.setLabel("bottom", view.axis(shown.line_rate))
             plot.setXRange(sweep.values[0], sweep.values[-1], padding=0.02)
             plot.setYRange(0.0, max(*values, 0.1) * 1.1, padding=0)

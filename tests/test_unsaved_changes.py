@@ -7,7 +7,7 @@ from PyQt5.QtCore import QSaveFile
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from main import PCIeTxEqSimulator
-from pcie_eq.gui import settings_file
+from pcie_eq.gui import safe_file, settings_file
 
 # The shared test setup replaces this function.
 ASK_TO_SAVE = settings_file.ask_to_save
@@ -133,7 +133,7 @@ def test_failed_save_keeps_the_old_file(win, monkeypatch, tmp_path, failure):
             self.cancelWriting()
             return super().commit()
 
-    monkeypatch.setattr(settings_file, "QSaveFile", FullDisk)
+    monkeypatch.setattr(safe_file, "QSaveFile", FullDisk)
     win.slider_alpha["slider"].setValue(50)
     with pytest.raises(OSError):
         win.save_settings(str(path))

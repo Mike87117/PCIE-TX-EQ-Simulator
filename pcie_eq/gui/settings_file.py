@@ -7,12 +7,12 @@ A file is checked completely before anything in the window changes. pcie_eq/sett
 import os
 
 import numpy as np
-from PyQt5.QtCore import QIODevice, QSaveFile
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from pcie_eq.gui.constants import SPB
 from pcie_eq.gui.help_language import set_tip
 from pcie_eq.gui.report_export import on_export_report
+from pcie_eq.gui.safe_file import write_safely
 from pcie_eq.help_texts import FILE_TIPS
 from pcie_eq.settings_format import (
     FILE_NAME, FORMAT, VERSION, channel_settings, check_settings, pam4_from_digits, pam4_to_digits,
@@ -127,13 +127,6 @@ def apply_settings(window, settings):
 
 
 # ---------- File menu ----------
-
-def write_safely(path, text):
-    """Write a text file, or raise OSError. An existing file is replaced only after everything is written."""
-    file, data = QSaveFile(os.fspath(path)), text.encode("utf-8")
-    if not file.open(QIODevice.WriteOnly) or file.write(data) != len(data) or not file.commit():
-        raise OSError(file.errorString())
-
 
 def ask_to_save(window):
     """Ask what to do with unsaved changes. Returns QMessageBox.Save, Discard or Cancel."""

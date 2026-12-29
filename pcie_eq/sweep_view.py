@@ -100,6 +100,8 @@ class SweepView:
             lowest, highest = (self._format_ctle(limit(used)) for limit in (min, max))
             settings = highest if lowest == highest else f"{lowest} to {highest}"
             lines.append(f"Auto CTLE: {name} {settings} where the eye is open. Point at a value to see its setting.")
+        if current is None:
+            return [*lines, "Current value: off"]
         is_outside = not sweep.values[0] <= current <= sweep.values[-1]
         lines.append(f"Current value: {self.format(current)}" + (", outside the plot" if is_outside else ""))
         return lines

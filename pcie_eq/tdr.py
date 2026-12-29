@@ -18,6 +18,9 @@ RISE_PER_SIGMA = 1.6832
 END_ANGLE = 2.8
 STEPS_PER_SIGMA = 6
 MAX_STEPS = 2 ** 22
+# The part of the period that is left for what comes before the first reflection, and how much of the edge has to fit.
+LEAD = 0.1
+LEAD_SIGMAS = 5
 # One period (1 / frequency step) must hold the way to the far end and back, and the echoes after it.
 MIN_PERIOD = 2.5
 # Largest way to the far end and back in periods of the first frequency. The value at 0 Hz would otherwise be a guess.
@@ -48,6 +51,8 @@ class Tdr:
         """
         edge = min(1.5 * self.rise_time_s / RISE_PER_SIGMA, self.delay_s / 4)
         inside = (self.position_s >= edge) & (self.position_s <= self.delay_s - edge)
+        if not inside.any():  # A channel that is much shorter than the edge has no position between its ends.
+            inside[np.argmin(np.abs(self.position_s - self.delay_s / 2))] = True
         position = self.position_s[inside]
         ohm = np.where(position <= self.delay_s / 2, self.near_ohm[inside], self.far_ohm[inside])
         return tuple((float(ohm[index]), float(position[index])) for index in (ohm.argmin(), ohm.argmax()))
@@ -55,7 +60,11 @@ class Tdr:
 
 def fastest_rise_time(data):
     """Return the fastest 20% to 80% rise time in seconds that the file's highest frequency allows."""
-    return RISE_PER_SIGMA * END_ANGLE / (2 * np.pi * float(data.frequency_hz[-1]))
+    return RISE_PER_SIGMA * _fastest_sigma(data.frequency_hz)
+
+
+def _fastest_sigma(frequency):
+    return END_ANGLE / (2 * np.pi * float(frequency[-1]))
 
 
 def calculate_tdr(data, rise_time_s=0.0):
@@ -101,15 +110,23 @@ def _step_reflection(frequency, curve, delay, step, rise_time):
     # The reflections come between 0 and twice the delay, so the curve is slowest without the delay in the middle.
     step, spectrum = resample(frequency, curve, delay, extrapolate_reflection(frequency, curve), step)
     sigma = rise_time / RISE_PER_SIGMA
+    # A slower edge than this would not fit before the first reflection. Its start would come back at the end of the period.
+    first = min(sigma, max(_fastest_sigma(frequency), LEAD / LEAD_SIGMAS / step))
     angular = 2 * np.pi * step * np.arange(spectrum.size)
-    spectrum = spectrum * np.exp(-(angular * sigma) ** 2 / 2)
-    count = max(2 * spectrum.size, min(MAX_STEPS, int(np.ceil(STEPS_PER_SIGMA / (step * sigma)))))
+    spectrum = spectrum * np.exp(-(angular * first) ** 2 / 2)
+    count = max(2 * spectrum.size, min(MAX_STEPS, int(np.ceil(STEPS_PER_SIGMA / (step * first)))))
     # The impulse response times its time step.
     impulse = np.fft.irfft(spectrum, count)
-    before = count // 10
+    before = round(count * LEAD)
     impulse = np.roll(impulse, before)
+    if first < sigma:  # The rest of the edge is added with enough room on both sides.
+        rest = np.sqrt(sigma ** 2 - first ** 2) * count * step
+        room = int(np.ceil(LEAD_SIGMAS * rest))
+        impulse, before = np.pad(impulse, room), before + room
+        turn = 2 * np.pi * np.fft.rfftfreq(impulse.size)
+        impulse = np.fft.irfft(np.fft.rfft(impulse) * np.exp(-(turn * rest) ** 2 / 2), impulse.size)
     response = np.cumsum(impulse) - impulse / 2
-    times = (np.arange(count) - before) / (count * step)
+    times = (np.arange(impulse.size) - before) / (count * step)
     return lambda time: np.interp(time, times, response)
 
 

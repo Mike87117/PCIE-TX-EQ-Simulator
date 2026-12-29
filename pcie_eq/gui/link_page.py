@@ -155,6 +155,7 @@ class LinkPage(QWidget):
         self.controls = self.find_controls()
         self.link_history = LinkHistory()
         self.shown_stage = "Channel"
+        self._state_without_lesson = None
         self._signal_range = self._eye_range = self._first_bit = self._symbols = self._stage_state = self._drawn = None
         self._build_tiles()
         self._build_plots()
@@ -280,6 +281,7 @@ class LinkPage(QWidget):
         self.alpha_knob = SettingKnob("Alpha", controls.alpha["slider"], lambda value: f"{value / 1000:.3f}")
         channel.rows.addWidget(self.loss_knob)
         channel.rows.addWidget(self.alpha_knob)
+        self.loss_text = channel.add_text_row()
         self.channel_text = channel.add_text_row()
         self.noise_knob = SettingKnob(
             "Noise", controls.noise["slider"], lambda _value: f"{self.setting('noise'):.3f}", _HIGHEST_NOISE
@@ -394,7 +396,6 @@ class LinkPage(QWidget):
         menu.addAction("What Is Simulated...").triggered.connect(self.controls.detail_slot)
         self.analyze_button.setMenu(menu)
         self.lesson_button = small_button("Lesson", TOOLBAR_TIPS["Lesson"], is_checkable=True)
-        self.lesson_button.toggled.connect(self._on_lesson_toggled)
         self.find_button = QPushButton("Find Best Equalization")
         self.find_button.clicked.connect(self.controls.find_action.trigger)
         set_tip(self.find_button, english_tip(self.controls.find_action))
@@ -414,6 +415,7 @@ class LinkPage(QWidget):
         self.verdict.buttons.addWidget(button)
         is_shown = preferences().value(self.lesson_preference, "shown") != "hidden"
         self.lesson_button.setChecked(is_shown)
+        self.lesson_button.toggled.connect(self._on_lesson_toggled)
         self.lesson_strip.setVisible(is_shown)
         return toolbar
 
@@ -438,15 +440,40 @@ class LinkPage(QWidget):
         self._show_plot_titles()
         self.opening_marks.show_names()
         self._show_ctle_knobs(is_in_use(self.config())["CTLE"])
+        self._show_channel_knobs()
 
     def _on_lesson_toggled(self, is_shown):
-        if is_shown and self.lesson_strip.is_finished:
-            self.lesson_strip.go(0)
-        elif is_shown and self.lesson_strip.is_paused:
-            self.lesson_strip.go(self.lesson_strip.index)  # Its task does not fit the settings of the example.
+        """The user shows or hides the lesson."""
+        strip, history = self.lesson_strip, self.win.undo_history
+        if not is_shown:
+            self._state_without_lesson = history.current_state()
+        elif strip.is_finished:
+            strip.go(0)
+        elif strip.is_paused or history.has_changed_tab(self._state_without_lesson, self.is_pam4):
+            strip.go(strip.index)  # Its task does not fit to other settings.
+        strip.setVisible(is_shown)
+        history.update_lessons()
+        preferences().setValue(self.lesson_preference, "shown" if is_shown else "hidden")
+
+    def show_lesson(self, is_shown):
+        """Show or hide the lesson only for now. This is not the choice of the user, which is kept for the next start."""
+        self.lesson_button.blockSignals(True)
+        self.lesson_button.setChecked(is_shown)
+        self.lesson_button.blockSignals(False)
         self.lesson_strip.setVisible(is_shown)
-        if not self.lesson_strip.is_paused:  # An example hides the lesson only for now.
-            preferences().setValue(self.lesson_preference, "shown" if is_shown else "hidden")
+
+    def lesson_state(self):
+        return *self.lesson_strip.state(), self.lesson_button.isChecked()
+
+    def restore_lesson(self, state):
+        """Go back to a lesson_state(). What an example or a file has hidden comes back, but not what the user has hidden."""
+        strip, (*lesson, was_shown) = self.lesson_strip, state
+        was_paused = strip.is_paused
+        strip.restore(lesson)
+        if strip.is_paused:
+            self.show_lesson(False)
+        elif was_paused:
+            self.show_lesson(was_shown)
 
     def _show_left_plot(self, plot):
         self._left_plots.setCurrentWidget(plot)
@@ -468,9 +495,13 @@ class LinkPage(QWidget):
 
     def use_example(self, setup):
         """Begin with an example. The lesson is about other settings, so it makes room."""
-        self.lesson_strip.is_paused = True
-        self.lesson_button.setChecked(False)
+        self.lesson_strip.is_paused = True  # Before the settings change, because they must not fulfill its task.
         self.use_setup(setup)
+        self.show_lesson(False)
+
+    def forget_last_change(self):
+        """The next result is not compared with the one before."""
+        self.link_history = LinkHistory()
 
     def use_setup(self, setup):
         """Begin with the settings of an example or a lesson. Undo goes back."""
@@ -548,7 +579,7 @@ class LinkPage(QWidget):
                 return
             menu = self.controls.ctle_menu
             if -position > menu.adc_row["slider"].maximum():
-                menu.reset()
+                self._switch_ctle_off()
             else:
                 menu.restore_state((PCIE_REFERENCE, -position))
             if self.is_slider_down():
@@ -681,7 +712,7 @@ class LinkPage(QWidget):
         if is_tx:
             self.opening_marks.hide_opening(has_marked)
         else:
-            shown_rate = 1 / picture.measured
+            shown_rate = 1 / (picture.measured or BIT_COUNT)  # Nothing is measured without all levels in the data.
             # A stage that is off has the eye of the one before it.
             measured = next(name for name in reversed(_STAGES[:_STAGES.index(stage) + 1]) if name in openings)
             self.opening_marks.show_openings(
@@ -745,7 +776,9 @@ class LinkPage(QWidget):
         self.dfe_text.setText(no_negative_zero(f"Tap 2 {taps[1]:.3f}, Tap 3 {taps[2]:.3f}{others}"))
         self.dfe_auto.setChecked(self.taps_hint.is_auto_result())
         self.dfe_off.setEnabled(used["DFE"] or self.taps_hint.is_auto_result())
-        self.lesson_strip.follow(Situation(height, needed, self.preset(), used["CTLE"], used["DFE"]))
+        if self.lesson_button.isChecked():
+            if self.lesson_strip.follow(Situation(height, needed, self.preset(), used["CTLE"], used["DFE"])):
+                self.win.undo_history.update_lessons()
 
     def _show_channel_knobs(self):
         menu = self.controls.channel_menu
@@ -755,11 +788,14 @@ class LinkPage(QWidget):
             knob.setVisible(is_shown)
             knob.follow()
         has_reflection = menu.model == LINE_REFLECTION
+        loss, delay = menu.line_now()
         self.channel_text.setVisible(has_reflection or not has_loss and not has_alpha)
         self.channel_text.setText(
-            f"Reflection {menu.strength:.3g} after {menu.line_now()[1]:.3g} UI" if has_reflection
-            else menu.describe(self.setting("alpha"))
+            f"Reflection {menu.strength:.3g} after {delay:.3g} UI" if has_reflection else menu.describe(self.setting("alpha"))
         )
+        # The knob has the loss at the data rate of the kept line, which is not the loss of the present signal.
+        self.loss_text.setVisible(has_loss and menu.line_rate != menu.rate)
+        self.loss_text.setText(translate(f"At {menu.rate}: {loss:.1f} dB"))
         self.noise_knob.follow()
 
     def _show_ctle_knobs(self, is_on):
