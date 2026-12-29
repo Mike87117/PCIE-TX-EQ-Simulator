@@ -17,12 +17,15 @@ __all__ = [
     "auto_pam4_dfe_taps",
     "auto_receiver",
     "auto_sampling_phase",
+    "training_symbols",
     "measure_config_channel",
 ]
 
 # Fixed bits, so that the DFE taps and the sampling phase for the DFE do not depend on the displayed test pattern.
 DFE_TRAINING_SEED = 99
 DFE_TRAINING_BITS = 512
+# The same for the sampling phase after the CTLE. These are the random bits with which the program starts.
+PHASE_TRAINING_SEED = 7
 
 
 def _without_noise(config):
@@ -35,23 +38,27 @@ def _without_noise(config):
     return replace(config, noise_rms=0.0, crosstalk=None)
 
 
-def _training_symbols():
-    return 2 * generate_random_nrz_bits(DFE_TRAINING_BITS, seed=DFE_TRAINING_SEED) - 1
+def training_symbols(stage):
+    """Return the symbols for which the sampling phase of a stage is chosen."""
+    seed = DFE_TRAINING_SEED if stage == "DFE" else PHASE_TRAINING_SEED
+    return 2 * generate_random_nrz_bits(DFE_TRAINING_BITS, seed=seed) - 1
 
 
 def auto_sampling_phase(config, stage="CTLE"):
     """
     Return the sampling phase with the largest eye after the CTLE, or for the DFE stage after a DFE that is
     tuned for this phase. The channel stage has the phase of the CTLE stage.
+
+    The symbols of the config do not count. A pattern without isolated bits would hide what random data needs.
     """
     # The jitter is part of the choice, but a short simulation does not have its rare large values.
     clean = replace(_without_noise(config), jitter_rms=0.0, jitter_dj=0.0, jitter_dcd=0.0)
     reach = jitter_reach_samples(config, NRZ_JITTER_REACH)
+    symbols = training_symbols(stage)
+    wave = run_simulation(replace(clean, symbols=symbols)).ctle_wave
     if stage == "DFE":
-        symbols = _training_symbols()
-        wave = run_simulation(replace(clean, symbols=symbols)).ctle_wave
         return resolve_dfe_sampling_phase(wave, symbols, reach, config.spb)
-    return resolve_nrz_sampling_phase(run_simulation(clean).ctle_wave, config.symbols, config.spb, reach)
+    return resolve_nrz_sampling_phase(wave, symbols, config.spb, reach)
 
 
 def auto_dfe_taps(config, response=None):
@@ -62,7 +69,7 @@ def auto_dfe_taps(config, response=None):
         response, nrz_tx_taps(config.pre_db, config.de_db), config.sampling_phase,
         config.spb, config.ctle_gain, config.ctle_alpha, config.reference_ctle,
     )
-    symbols = _training_symbols()
+    symbols = training_symbols("DFE")
     training = run_simulation(replace(_without_noise(config), symbols=symbols))
     taps = tune_dfe_taps(training.dfe_input_samples, symbols, ideal_dfe_taps(cursors))
     # Match the three decimals that the sliders and boxes can show.

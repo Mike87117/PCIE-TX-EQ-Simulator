@@ -1,6 +1,6 @@
 """One line above the plots with a short lesson: a question, one thing to do, and what it shows."""
 
-from PyQt5.QtCore import pyqtSignal
+from PyQt5.QtCore import QSize, pyqtSignal
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 
 from pcie_eq.gui.help_language import set_tip, translate
@@ -9,6 +9,40 @@ from pcie_eq.gui.theme import LESSON_STYLE
 from pcie_eq.overview_texts import LESSON_TIPS
 
 __all__ = ["LessonStrip"]
+
+
+class _Text(QLabel):
+    """
+    A text that gets as many lines as its width needs, because a long result would be cut off in a narrow window.
+
+    A usual label with word wrap would ask for the height that it needs at its smallest width. The window could then not
+    be low enough for a small screen.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setMinimumWidth(1)
+
+    def hasHeightForWidth(self):
+        return False
+
+    def sizeHint(self):
+        return QSize(1, self.fontMetrics().height())
+
+    minimumSizeHint = sizeHint
+
+    def fit(self):
+        self.setFixedHeight(max(self.heightForWidth(self.width()), self.fontMetrics().height()))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.fit()  # The text can have changed while it was hidden.
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.fit()
 
 
 class LessonStrip(QFrame):
@@ -24,8 +58,7 @@ class LessonStrip(QFrame):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         # is_paused: An example has replaced the settings of the lesson.
         self.index, self.is_done, self.is_finished, self.is_paused = 0, False, False, False
-        self.label = QLabel()
-        self.label.setMinimumWidth(1)
+        self.label = _Text()
         self.back_button, self.next_button, self.close_button = (
             small_button(name, LESSON_TIPS[name]) for name in ("Back", "Next", "Free Mode")
         )
@@ -55,10 +88,20 @@ class LessonStrip(QFrame):
         self.show_text()
 
     def follow(self, situation):
-        """See whether the task is done. It stays done, so that the user can go on trying."""
-        if not self.is_paused and not self.is_done and self.lesson.is_done(situation):
-            self.is_done = True
-            self.show_text()
+        """Return whether the task has just been done. It stays done, so that the user can go on trying."""
+        if self.is_paused or self.is_done or not self.lesson.is_done(situation):
+            return False
+        self.is_done = True
+        self.show_text()
+        return True
+
+    def state(self):
+        """Undo goes back to the lesson that belongs to the settings."""
+        return self.index, self.is_done, self.is_finished, self.is_paused
+
+    def restore(self, state):
+        self.index, self.is_done, self.is_finished, self.is_paused = state
+        self.show_text()
 
     def show_text(self):
         lesson = self.lesson
@@ -72,3 +115,5 @@ class LessonStrip(QFrame):
         self.setProperty("done", self.is_done)
         self.style().unpolish(self)
         self.style().polish(self)
+        if self.label.isVisible():  # Before, its width is not known yet.
+            self.label.fit()

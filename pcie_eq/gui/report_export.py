@@ -9,6 +9,7 @@ from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtWidgets import QFileDialog, QMessageBox, QProgressDialog
 
 from pcie_eq.gui.background_job import BackgroundJob
+from pcie_eq.gui.safe_file import write_safely
 from pcie_eq.gui.settings_summary import settings_rows
 from pcie_eq.gui.statistical_window import POLL_MS, StatisticalWindow
 from pcie_eq.report_html import Picture, report_html
@@ -101,8 +102,7 @@ class ReportExporter(QObject):
                 results, self._config, self._stage, settings=self._settings, units=self._units, target_text=self._target,
                 time=self._time, plots=self._plots, statistical_plots=self._statistical_plots(results.eye),
             ))
-            with open(self.path, "w", encoding="utf-8") as file:
-                file.write(text)
+            write_safely(self.path, text)
         except Exception as error:
             self._finish(False)
             QMessageBox.warning(self._window, "Export Report", f"Could not create {name}.\n\n{error}")

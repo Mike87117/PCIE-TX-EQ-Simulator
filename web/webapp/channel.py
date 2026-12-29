@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from pcie_eq.cascade import (
     EXAMPLES, FILE_FIELDS, FREQUENCY_LIMITS_GHZ, MAX_PARTS, OHM_LIMITS, PART_FIELDS, Part, calculate_cascade,
-    cascade_channel, clean_name, describe_loss, use_file,
+    cascade_channel, clean_name, describe_loss, loss_frequency, use_file,
 )
 from pcie_eq.channel_config import ChannelConfig
 from pcie_eq.channel_models import (
@@ -262,7 +262,7 @@ class Channel(ChannelSettings):
                 {"field": "loss_frequency_ghz", "label": "Loss Given at (GHz)", "text": f"{cascade.loss_frequency_ghz:g}"},
                 {"field": "termination_ohm", "label": "Termination (Ω)", "text": f"{cascade.termination_ohm:g}"},
             ],
-            "headings": ["Part", *(heading for heading, _, _ in PART_FIELDS), f"At {nyquist / 1e9:g} GHz (dB)"],
+            "headings": ["Part", *(heading for heading, _, _ in PART_FIELDS), f"At {loss_frequency(cascade, nyquist) / 1e9:.4g} GHz (dB)"],
             "rows": [
                 {
                     "file": part.file_name,

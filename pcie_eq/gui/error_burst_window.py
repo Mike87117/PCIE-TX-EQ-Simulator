@@ -78,7 +78,7 @@ class ErrorBurstWindow(KeyedWindow):
                           symbolPen=None, symbolBrush=pg.mkBrush(color), name=name)
                 for (_, name, color, is_dashed, _), symbol in zip(RECEIVERS, _POINTS)
             ])
-        charts = QHBoxLayout()
+        self._charts = charts = QHBoxLayout()
         for plot in self.plots:
             charts.addWidget(plot)
 
@@ -128,6 +128,7 @@ class ErrorBurstWindow(KeyedWindow):
         self.head.show_answer(answer)
         for widget in (self.table, *self.plots):
             widget.setVisible(not answer.has_nothing)
+        self.layout().setStretchFactor(self._charts, 0 if answer.has_nothing else 1)
         if result is None:
             self.summary.setText("")
             return

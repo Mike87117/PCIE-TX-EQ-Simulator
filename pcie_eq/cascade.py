@@ -20,7 +20,7 @@ from pcie_eq.touchstone import (
 __all__ = [
     "CAPACITANCE_LIMITS_FF", "Cascade", "DELAY_LIMITS_PS", "EXAMPLES", "FILE_FIELDS", "FREQUENCY_LIMITS_GHZ",
     "LOSS_LIMITS_DB", "MAX_NAME", "MAX_PARTS", "OHM_LIMITS", "PART_FIELDS", "Part", "calculate_cascade", "cascade_channel",
-    "clean_name", "describe_loss", "part_ends", "part_loss", "use_file",
+    "clean_name", "describe_loss", "loss_frequency", "part_ends", "part_loss", "use_file",
 ]
 
 MAX_PARTS = 8
@@ -201,14 +201,24 @@ def part_loss(cascade, part, frequency_hz):
     return float(loss_at_ratio(part.loss_db, frequency_hz / (cascade.loss_frequency_ghz * 1e9)))
 
 
+def loss_frequency(cascade, nyquist_hz):
+    """Return the Nyquist frequency, or the end of the shortest file if this is lower, because nothing is known beyond it."""
+    return min(nyquist_hz, *(float(part.data.frequency_hz[-1]) for part in cascade.parts if part.data is not None), np.inf)
+
+
 def describe_loss(cascade, nyquist_hz):
-    """Return the loss of each part alone at the Nyquist frequency, and a text about the whole channel."""
+    """Return the loss of each part alone at loss_frequency(), and a text about the whole channel."""
+    end_hz = loss_frequency(cascade, nyquist_hz)
+    place = f"at Nyquist ({nyquist_hz / 1e9:g} GHz)"
+    if end_hz < nyquist_hz:
+        place = f"at {end_hz / 1e9:.4g} GHz, where a file ends before Nyquist ({nyquist_hz / 1e9:g} GHz)"
+    nyquist_hz = end_hz
     losses = [part_loss(cascade, part, nyquist_hz) for part in cascade.parts]
     # Rounded first, so that the shown numbers add up.
     total, alone = round(calculate_cascade(cascade).loss_db(nyquist_hz), 1), round(sum(losses), 1)
     largest = max(range(len(losses)), key=losses.__getitem__)
     return losses, (
-        f"Whole channel at Nyquist ({nyquist_hz / 1e9:g} GHz): {total:.1f} dB = {alone:.1f} dB of the parts "
+        f"Whole channel {place}: {total:.1f} dB = {alone:.1f} dB of the parts "
         f"{'-' if total < alone else '+'} {abs(total - alone):.1f} dB from reflections and capacitances\n"
         f"Largest loss: {cascade.parts[largest].name}, {losses[largest]:.1f} dB"
         + (f" ({losses[largest] / alone:.0%} of the parts)" if alone > 0 else "")

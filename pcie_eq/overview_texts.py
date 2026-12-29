@@ -101,7 +101,7 @@ LESSON_TIPS = {
     "Back": "Go to the lesson before, with its settings.",
     "Next": "Go to the next lesson, with its settings. Undo brings yours back.",
     "Finish": "Hide the lesson. The button Lesson starts it again.",
-    "Free Mode": "Hide the lesson. The button Lesson shows it again.",
+    "Free Mode": "Hide the lesson. The button Lesson shows it again, with its settings if you have changed some.",
 }
 
 # These screens always measure at the end of the link, so there is no RX Eye/Wave View to choose. Instead of WINDOW_SETUP.

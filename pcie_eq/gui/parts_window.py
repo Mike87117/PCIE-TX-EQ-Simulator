@@ -11,7 +11,7 @@ from PyQt5.QtWidgets import (
 
 from pcie_eq.cascade import (
     EXAMPLES, FILE_FIELDS, FREQUENCY_LIMITS_GHZ, MAX_NAME, MAX_PARTS, OHM_LIMITS, PART_FIELDS, Part, clean_name,
-    describe_loss, use_file,
+    describe_loss, loss_frequency, use_file,
 )
 from pcie_eq.control_tips import PART_COLUMN_TIPS, PART_TIPS
 from pcie_eq.gui.channel_menu import CASCADE
@@ -133,7 +133,7 @@ class PartsWindow(QDialog):
         losses, summary = describe_loss(cascade, nyquist)
         row = max(0, self.table.currentRow())
         self.table.blockSignals(True)
-        self.table.horizontalHeaderItem(_RESULT).setText(f"At {nyquist / 1e9:g} GHz (dB)")
+        self.table.horizontalHeaderItem(_RESULT).setText(f"At {loss_frequency(cascade, nyquist) / 1e9:.4g} GHz (dB)")
         self.table.setRowCount(len(cascade.parts))
         for index, (part, loss) in enumerate(zip(cascade.parts, losses)):
             self._set_cell(index, _NAME, part.name, True)

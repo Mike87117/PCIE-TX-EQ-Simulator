@@ -246,7 +246,7 @@ def test_the_colors_mean_the_same_in_every_window(height, state, monkeypatch):
     monkeypatch.setattr(window_answers, "changed_settings", lambda *_: [("Preset", "P4", "P5")])
     opening = SmallestOpening(height, 0.7, 1e-14)
     view = SimpleNamespace(
-        best=SimpleNamespace(openings={1e-12: opening}), height=lambda cell: cell.openings[1e-12].height, cell_at=lambda *_: None,
+        best=SimpleNamespace(openings={1e-12: opening}), height=lambda cell: cell.openings[1e-12].height, nearest_cell=lambda *_: None,
         taps_text=lambda _: "here", height_text=lambda _: "",
     )
     assert map_answer(view, (0.0, 0.0), 1e-12, UNITS).state == state

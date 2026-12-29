@@ -138,7 +138,7 @@ CURSOR_TIP = (
 MENU_TIPS = {
     "Density Eye": (
         "Color both eye diagrams by how often the signal passes each point.\n"
-        "Brighter means more often, on a logarithmic scale. The DFE view is not affected."
+        "Brighter means more often, on a logarithmic scale. The signal after the DFE is not affected."
     ),
     "Compare Presets": (
         "Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk."
@@ -308,8 +308,8 @@ MENU_DETAILS = {
         "Precoding: errors in a burst that alternate between too high and too low cancel, but its end becomes a "
         "new error.",
         "The plots show how often a burst has at least this many wrong symbols, and at least this length.",
-        "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
-        "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
+        "Always measured after the DFE with its current taps, for random symbols, at the sampling phase for "
+        "the DFE. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
         "symbols. There is no error correction. This is a teaching model and not a compliance result.",
     )),
     "Jitter Breakdown": "\n".join((
@@ -353,7 +353,7 @@ MENU_DETAILS = {
         "results into mV, and changes no result.",
         "The limits are compared with the smallest statistical eye, at an error rate of 1e-12 for NRZ and 1e-6 for "
         "PAM4. Simulated eyes are not compared.",
-        "They are meant for the eye after the equalization of the receiver, so choose the DFE view.",
+        "They are meant for the eye after the equalization of the receiver, at the end of the link.",
         "The limits at the start come from published receiver tests: 15 mV and 0.3 UI at 16 and 32 GT/s, 6 mV and "
         "0.1 UI at 64 GT/s. No reliable values were found for the other data rates.",
         "The swing and the limits are saved in the settings file. The unit is kept for the next start.",

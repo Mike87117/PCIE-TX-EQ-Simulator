@@ -283,8 +283,8 @@ CHINESE_TEXTS = {
         "關閉 CTLE 和 DFE，並在 bit 的正中間取樣。TX EQ 和 channel 不變。"
     ),
     "Set the three DFE taps from the first three post-cursors, fine-tune them for eye height,\n"
-    "and show the DFE view. Press again after changing TX EQ, the channel, or CTLE.": (
-        "由前三個 post-cursor 設定三個 DFE tap，再依 eye height 微調，並切換到 DFE view。\n"
+    "and show the signal after the DFE. Press again after changing TX EQ, the channel, or CTLE.": (
+        "由前三個 post-cursor 設定三個 DFE tap，再依 eye height 微調，並顯示 DFE 之後的訊號。\n"
         "改變 TX EQ、channel 或 CTLE 之後，要再按一次。"
     ),
     "When each bit is sampled. 0 is the start of the bit and 0.5 is the middle.\n"
@@ -292,13 +292,13 @@ CHINESE_TEXTS = {
         "每個 bit 的取樣時間。0 是 bit 的開頭，0.5 是正中間。\n"
         "反應慢的 channel 會讓 bit 延遲，所以最好的時間可能大於 1，也就是下一個 bit 開始之後。"
     ),
-    "While all DFE taps are 0: find the phase with the largest eye height after CTLE for the current waveform.\n"
+    "While all DFE taps are 0: find the phase with the largest eye height after CTLE for random bits.\n"
     "Phases with more wrong bits than others are ruled out first.\n"
     "With DFE taps: find the phase with the largest eye height after the DFE, and set the DFE taps for it too.\n"
     "Noise and crosstalk are left out, because they are equal at every phase. With jitter, Auto stays away "
     "from the eye's edges.\n"
     "Press again after changing other settings.": (
-        "DFE tap 全部是 0 時：找出目前波形在 CTLE 之後 eye height 最大的 phase。\n"
+        "DFE tap 全部是 0 時：用隨機 bit 找出 CTLE 之後 eye height 最大的 phase。\n"
         "會先排除錯誤 bit 比較多的 phase。\n"
         "有 DFE tap 時：找出 DFE 之後 eye height 最大的 phase，並一起設定適合它的 DFE tap。\n"
         "Noise 和 crosstalk 在每個 phase 都一樣，所以不計入。有 jitter 時，Auto 會避開 eye 的邊緣。\n"
@@ -369,20 +369,20 @@ CHINESE_TEXTS = {
     "Switch CTLE and DFE off, and return to 3 DFE taps. TX EQ and the channel stay as they are.": (
         "關閉 CTLE 和 DFE，並回到 3 個 DFE tap。TX EQ 和 channel 不變。"
     ),
-    "Set all DFE taps from the first post-cursors, and show the DFE view.\n"
+    "Set all DFE taps from the first post-cursors, and show the signal after the DFE.\n"
     "Press again after changing TX EQ, the channel, or CTLE.": (
-        "由前幾個 post-cursor 設定所有 DFE tap，並切換到 DFE view。\n"
+        "由前幾個 post-cursor 設定所有 DFE tap，並顯示 DFE 之後的訊號。\n"
         "改變 TX EQ、channel 或 CTLE 之後，要再按一次。"
     ),
     "Find the Adc with the largest statistical eye height at an error rate of 1e-6,\n"
-    "after the DFE in the DFE view and after CTLE otherwise. The smallest of the three eyes counts.\n"
+    "after the DFE where the DFE is measured, and after CTLE otherwise. The smallest of the three eyes counts.\n"
     "The eye in this window is a short simulation, so it can be larger at another Adc.\n"
-    "In the DFE view it also sets the DFE taps, because they depend on Adc.\n"
+    "With the DFE it also sets the DFE taps, because they depend on Adc.\n"
     "Press again after changing other settings.": (
         "找出在錯誤率 1e-6 下 statistical eye height 最大的 Adc，以三個 eye 中最小的為準。\n"
-        "在 DFE view 中以 DFE 之後為準，其他 view 以 CTLE 之後為準。\n"
+        "量測 DFE 時以 DFE 之後為準，否則以 CTLE 之後為準。\n"
         "這個視窗的 eye 來自短時間模擬，所以可能在另一個 Adc 比較大。\n"
-        "在 DFE view 中也會一起設定 DFE tap，因為它們和 Adc 有關。\n"
+        "量測 DFE 時也會一起設定 DFE tap，因為它們和 Adc 有關。\n"
         "改變其他設定之後，要再按一次。"
     ),
     "3 taps remove what the last three symbols leave behind, and 16 taps also later reflections.\n"
@@ -402,9 +402,9 @@ CHINESE_TEXTS = {
     "Take back the last change of a setting, in either tab.": "取消最近一次的設定變更，兩個分頁都適用。",
     "Repeat the change that was taken back last.": "重做剛才取消的變更。",
     "Color both eye diagrams by how often the signal passes each point.\n"
-    "Brighter means more often, on a logarithmic scale. The DFE view is not affected.": (
+    "Brighter means more often, on a logarithmic scale. The signal after the DFE is not affected.": (
         "依訊號經過每個點的次數，為兩個分頁的 eye diagram 上色。\n"
-        "越亮代表次數越多，採用對數刻度。DFE view 不受影響。"
+        "越亮代表次數越多，採用對數刻度。DFE 之後的訊號不受影響。"
     ),
     "Measure every TX preset of the shown tab with its current channel, noise, jitter and crosstalk.": (
         "用目前分頁的 channel、noise、jitter 和 crosstalk，量測每個 TX Preset。"
@@ -536,8 +536,8 @@ CHINESE_TEXTS = {
     "PAM4. Simulated eyes are not compared.": (
         "合格線是和最小的 statistical eye 比較，NRZ 用 1e-12 的錯誤率，PAM4 用 1e-6。Simulated Eye 不會拿來比較。"
     ),
-    "They are meant for the eye after the equalization of the receiver, so choose the DFE view.": (
-        "合格線是給接收端等化之後的 eye 用的，所以要選 DFE view。"
+    "They are meant for the eye after the equalization of the receiver, at the end of the link.": (
+        "合格線是給接收端等化之後的 eye 用的，也就是整條線路的最後。"
     ),
     "The limits at the start come from published receiver tests: 15 mV and 0.3 UI at 16 and 32 GT/s, 6 mV and "
     "0.1 UI at 64 GT/s. No reliable values were found for the other data rates.": (
@@ -865,10 +865,10 @@ CHINESE_TEXTS = {
         "Symbol 越多，越能看到罕見的錯誤，但需要更久。\n"
         "看到足夠多的錯誤時，模擬會提早結束。"
     ),
-    "Always measured after the DFE with its current taps, for random symbols, at the sampling phase of the "
-    "DFE view. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
+    "Always measured after the DFE with its current taps, for random symbols, at the sampling phase for "
+    "the DFE. A burst ends after as many correct symbols as the DFE has taps, so it can contain correct "
     "symbols. There is no error correction. This is a teaching model and not a compliance result.": (
-        "固定在 DFE 之後量測，使用目前的 tap、隨機 symbol，以及 DFE view 的 sampling phase。連續正確的 symbol 數"
+        "固定在 DFE 之後量測，使用目前的 tap、隨機 symbol，以及 DFE 使用的 sampling phase。連續正確的 symbol 數"
         "達到 DFE 的 tap 數時，一個 burst 才算結束，所以 burst 中可能包含正確的 symbol。這裡沒有錯誤更正。這是教"
         "學模型，不是 compliance 結果。"
     ),
@@ -1104,10 +1104,12 @@ CHINESE_TEXTS = {
     "File Menu": "File 選單",
     "Edit Menu": "Edit 選單",
     "View Menu": "View 選單",
+    "Help Menu": "Help 選單",
     "Tabs and Plots": "分頁和圖表",
     "PAM4: Differences from NRZ": "PAM4：和 NRZ 不同的功能",
     "Signal Chain": "訊號流程",
     "NRZ Screen": "NRZ 畫面",
+    "PAM4 Screen": "PAM4 畫面",
     "NRZ: Results": "NRZ：眼圖下方的數值",
     "The transmitter: which bits it sends, and how it prepares them for the channel.": (
         "發送端：送出哪些 bit，以及事先怎麼調整訊號來應付 channel。"
@@ -1201,6 +1203,7 @@ CHINESE_TEXTS = {
     "Makes bits at a change stand out": "讓變化處的 bit 相對更大",
     "Weakens fast changes the most": "變化越快，減弱越多",
     "Weakens slow parts, not fast noise": "壓低慢的部分，高頻 noise 不變",
+    "At {}: {} dB": "在 {} 是 {} dB",
     "Keeps {}% of the slow parts": "慢的部分保留 {}%",
     "Subtracts the effect of past bits": "扣掉前面 bit 的影響",
     "Why: one bit disturbs the others": "原因：bit 干擾前後的 bit",
@@ -1286,7 +1289,9 @@ CHINESE_TEXTS = {
     "Go to the lesson before, with its settings.": "回到上一課，並使用它的設定。",
     "Go to the next lesson, with its settings. Undo brings yours back.": "到下一課，並使用它的設定。Undo 可以回到你原本的設定。",
     "Hide the lesson. The button Lesson starts it again.": "隱藏課程。按 Lesson 可以從頭開始。",
-    "Hide the lesson. The button Lesson shows it again.": "隱藏課程。按 Lesson 可以再打開。",
+    "Hide the lesson. The button Lesson shows it again, with its settings if you have changed some.": (
+        "隱藏課程。按 Lesson 可以再打開；如果改過設定，會回到這一課的設定。"
+    ),
     "The eye is closed.": "眼圖閉合了。",
     "Move Loss to the left until the result is green (Open).": "把 Loss 往左拉，直到右下的結果變成綠色 Open。",
     "After several equal bits, a single other bit has too little time to cross the middle. Less loss gives it more reach.": (
@@ -1451,6 +1456,7 @@ CHINESE_TEXTS = {
     "The eye is {} lower": "變差了，眼高減少 {}",
     "It is still large enough.": "還是夠大。",
     "Now it is at {}.": "現在的值是 {}。",
+    "Now it is off.": "現在是關閉的。",
     "The eye is largest at {}, with {}.": "在 {} 時眼圖最大，眼高 {}。",
     "The eye is large enough at every value": "每個值的眼圖都夠大",
     "The eye is closed at every value": "每個值的眼圖都是閉合的",
@@ -1461,7 +1467,11 @@ CHINESE_TEXTS = {
     "The eye is large enough from {} to {}": "從 {} 到 {}，眼圖都夠大",
     "The eye is closed everywhere on the map": "整張圖上的眼圖都是閉合的",
     "You are there already.": "你現在就在這裡。",
+    "You are right next to it.": "你現在的設定就在它旁邊。",
+    "Next to your present setting, the eye is closed.": "離你的設定最近的一格，眼圖是閉合的。",
+    "Next to your present setting, it is {}.": "離你的設定最近的一格，眼高是 {}。",
     "At your present setting, the eye is closed.": "你現在的設定，眼圖是閉合的。",
+    "Your present setting is outside the map.": "你現在的設定不在這張圖的範圍內。",
     "At your present setting, it is {}.": "你現在的設定，眼高是 {}。",
     "Best at {}, with a height of {}": "最好的位置是 {}，眼高 {}",
     "random jitter (RJ)": "隨機 jitter（RJ）",

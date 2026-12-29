@@ -82,8 +82,6 @@ class KeyedWindow(FollowingWindow):
         self.progress.setVisible(self.is_busy())
 
     def hideEvent(self, event):
-        if not event.spontaneous():  # Not when the window is only minimized.
-            self._timer.stop()  # A change that still waits is calculated when the window opens again.
-            if self._job is not None:
-                self._background.is_stopped = True
+        if not event.spontaneous() and self._job is not None:  # Not when the window is only minimized.
+            self._background.is_stopped = True
         super().hideEvent(event)

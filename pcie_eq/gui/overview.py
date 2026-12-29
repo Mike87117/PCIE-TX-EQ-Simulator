@@ -114,8 +114,25 @@ class OverviewSimulator(PCIeTxEqSimulator):
             return "DFE"
         return "CTLE" if self.pam4_ctle_menu.is_reference or self.pam4_ctle_boost_current > 0.0 else "Channel"
 
+    def lesson_states(self):
+        return tuple(page.lesson_state() for page in self.pages)
+
+    def restore_lessons(self, states):
+        for page, state in zip(self.pages, states):
+            page.restore_lesson(state)
+
     def load_settings(self, path):
-        super().load_settings(path)
+        lessons = self.lesson_states()
+        for page in self.pages:
+            page.lesson_strip.is_paused = True  # The file must not fulfill the task.
+        try:
+            super().load_settings(path)
+        except (OSError, ValueError):
+            self.restore_lessons(lessons)
+            raise
+        for page in self.pages:
+            page.show_lesson(False)
+            page.forget_last_change()
         # A file does not say what Auto has chosen. The phase goes on following if it is the automatic one.
         # The taps come first, because the best phase depends on whether they are automatic.
         for hint in (self.dfe_hint, self.phase_hint, self.pam4_dfe_hint):

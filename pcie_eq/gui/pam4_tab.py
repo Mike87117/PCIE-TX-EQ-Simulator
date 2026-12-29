@@ -159,6 +159,9 @@ def build_pam4_tab(owner):
     owner.pam4_slider_cp1["edit"].set_range(-0.25, 0.0, 4)
     owner.pam4_slider_alpha["edit"].set_range(0.001, 0.3, 3)
 
+    owner.pam4_slider_alpha["widget"] = QWidget()
+    owner.pam4_slider_alpha["layout"].setContentsMargins(0, 0, 0, 0)
+    owner.pam4_slider_alpha["widget"].setLayout(owner.pam4_slider_alpha["layout"])
     owner.pam4_channel_menu = ChannelMenu(owner, owner.pam4_slider_alpha, "PAM4 Channel", PAM4_RATES)
     owner.pam4_channel_menu.changed.connect(owner.on_pam4_channel_menu_change)
     owner.pam4_channel_menu.parts_button.clicked.connect(owner.pam4_parts.show_window)
@@ -186,7 +189,7 @@ def build_pam4_tab(owner):
     owner.pam4_boxes["tx"] = _box(
         row["layout"] for row in (owner.pam4_slider_cm2, owner.pam4_slider_cm1, owner.pam4_slider_cp1)
     )
-    owner.pam4_boxes["channel"] = _box([owner.pam4_slider_alpha["layout"], owner.pam4_channel_menu])
+    owner.pam4_boxes["channel"] = _box([owner.pam4_slider_alpha["widget"], owner.pam4_channel_menu])
     owner.pam4_boxes["noise"] = _box([
         owner.pam4_slider_noise["layout"], owner.pam4_slider_jitter["layout"], owner.pam4_slider_dj["layout"],
         owner.pam4_slider_dcd["layout"], owner.pam4_crosstalk_menu,

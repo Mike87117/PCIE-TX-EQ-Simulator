@@ -97,7 +97,7 @@ class PresetTable(QDialog):
         self.target_combo = make_target_combo(is_pam4)
         self.target_combo.currentIndexChanged.connect(self._draw)
         top = QHBoxLayout()
-        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo))
+        top.addWidget(link_label(QLabel("Target Error Rate"), self.target_combo))
         top.addWidget(self.target_combo)
         top.addStretch()
         self.table = QTableWidget()
@@ -141,6 +141,7 @@ class PresetTable(QDialog):
         """Recalculate soon if the window is open. Repeated calls wait for the last one."""
         if self.isVisible():
             self._timer.start()
+            self.head.set_waiting(True)
 
     def on_units_changed(self):
         """Show the results in another unit, or with other limits."""
@@ -158,8 +159,14 @@ class PresetTable(QDialog):
             for result in self.results
         ]
         self._start_job()
+        self.head.set_waiting(False)
         self._draw()
         self._select_current()
+
+    def hideEvent(self, event):
+        if not event.spontaneous():  # Not when the window is only minimized.
+            self._timer.stop()  # A change that still waits is calculated when the window opens again.
+        super().hideEvent(event)
 
     def _start_job(self):
         """Calculate the first missing statistical eye. One at a time, so that changes take effect soon."""

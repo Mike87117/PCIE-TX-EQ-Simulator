@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from pcie_eq.auto_tune import auto_dfe_taps
+from pcie_eq.auto_tune import auto_dfe_taps, training_symbols
 from pcie_eq.pipeline import run_simulation
 from pcie_eq.result_texts import no_negative_zero
 
@@ -32,7 +32,8 @@ def phase_advice(config, is_dfe, better):
 
     better is the sampling phase in samples that Auto would choose. Return None if the present one is good enough.
     """
-    config = replace(config, noise_rms=0.0)
+    # Judged for the same bits for which Auto chooses, so the test pattern does not count.
+    config = replace(config, symbols=training_symbols("DFE" if is_dfe else "CTLE"), noise_rms=0.0, crosstalk=None)
 
     def eye(phase):
         tuned = replace(config, sampling_phase=phase)

@@ -153,7 +153,7 @@ def test_map_and_summary(win, calls):
         "Measured after: Channel, at an error rate of 1e-12",
         "Largest height: 0.5000 at C-1 -0.100, C+1 -0.200. 5 of 202 cells reach at least 90% of it.",
         "178 of 202 cells reach the limit of 0.0375 at 16 GT/s. The width is not checked here.",
-        "Best preset: P8, 0.3183", "Current taps: C-1 0.000, C+1 0.000, 0.0000 in this cell",
+        "Best preset: P8, 0.3183", "Current taps: C-1 0.000, C+1 0.000, 0.0000 in the nearest cell",
     ]
     assert (window.best_mark.getData()[0][0], window.best_mark.getData()[1][0]) == BEST
     # The column and row of a cell, a closed eye, and a cell that the limits do not allow.
@@ -200,7 +200,7 @@ def test_click_uses_nrz_taps_without_a_new_calculation(win, calls):
     assert win.de_db_current == pytest.approx(20 * np.log10(0.6))
     assert (win.dfe_tap1_current, win.dfe_tap2_current, win.dfe_tap3_current) == (0.1, 0.05, -0.02)
     assert win.slider_cp1["slider"].value() == -200 and not window.is_busy()
-    assert "0.5000 in this cell" in window.summary.text()
+    assert "0.5000 in the nearest cell" in window.summary.text()
     assert not win.dfe_hint.is_marked() and win.dfe_hint.tuned == (0.1, 0.05, -0.02)
 
     _click(window, -0.1658, -0.2494)

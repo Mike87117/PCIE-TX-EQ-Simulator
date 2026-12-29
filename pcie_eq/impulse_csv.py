@@ -49,6 +49,8 @@ def load_impulse_csv(path, spb=32):
         values, zero_index = weights, int(np.argmax(np.abs(weights)))
     else:
         values, zero_index = _resample(rows[:, 0], weights, spb)
+        if np.abs(values).max() <= 1e-9 * total:
+            raise ValueError("The positive and negative values cancel each other, so no signal would be left.")
 
     if values.size > MAX_SAMPLES:
         raise ValueError(f"The response lasts {values.size / spb:.0f} UI. The limit is {MAX_SAMPLES / spb:.0f} UI.")

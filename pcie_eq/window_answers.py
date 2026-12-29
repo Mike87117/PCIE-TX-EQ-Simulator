@@ -306,17 +306,19 @@ def compare_answer(reference, current, target, new):
 # ---------- Parameter Sweep ----------
 
 def sweep_answer(view, points, current, target, units):
-    """view is the SweepView, points are the SweepPoint of each value, and current is the present value."""
+    """view is the SweepView, points are the SweepPoint of each value, and current is the present value, or None if it is off."""
     openings, values = [point.opening for point in points], view.values
     good = np.array([is_large_enough(opening, target, units) for opening in openings])
     heights = np.array([opening.height for opening in openings])
     best = int(np.argmax(heights))
-    now = _say("Now it is at {}.", view.format(current))
+    now = _say("Now it is off.") if current is None else _say("Now it is at {}.", view.format(current))
     notes = now,
     if heights[best] > 0.0:
         notes = _say("The eye is largest at {}, with {}.", view.format(values[best]), units.voltage(heights[best])), now
     # The nearest point tells how the eye is now.
-    state = _state(openings[int(np.argmin(np.abs(np.asarray(values, dtype=float) - current)))], target, units)
+    state = PLAIN if current is None else _state(
+        openings[int(np.argmin(np.abs(np.asarray(values, dtype=float) - current)))], target, units,
+    )
     has_size = units.is_checked(target)
     notes += _size_notes(openings[best], target, units) if not has_size else ()
     if good.all():
@@ -350,13 +352,19 @@ def map_answer(view, current, target, units):
         return Answer(BAD, _say("The eye is closed everywhere on the map"), (
             _say("Less loss can help, or a CTLE and a DFE that are still off."),
         ))
-    here = view.cell_at(*current)
-    if here is view.best:
-        note = _say("You are there already.")
-    elif here is None or view.height(here) <= 0.0:
-        note = _say("At your present setting, the eye is closed.")
-    else:
+    here = view.nearest_cell(*current)
+    # The map has only the middles of its cells. The eye of a setting between them is a little different.
+    is_exact = here is not None and max(abs(here.cm1 - current[0]), abs(here.cp1 - current[1])) < 0.0005
+    if here is None:
+        note = _say("Your present setting is outside the map.")
+    elif here is view.best:
+        note = _say("You are there already.") if is_exact else _say("You are right next to it.")
+    elif view.height(here) <= 0.0:
+        note = _say("At your present setting, the eye is closed.") if is_exact else _say("Next to your present setting, the eye is closed.")
+    elif is_exact:
         note = _say("At your present setting, it is {}.", view.height_text(here))
+    else:
+        note = _say("Next to your present setting, it is {}.", view.height_text(here))
     # The map has only heights. The widths would take much longer.
     opening = replace(view.best.openings[target], width_ui=1.0)
     return Answer(

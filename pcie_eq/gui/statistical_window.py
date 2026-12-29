@@ -81,6 +81,11 @@ class FollowingWindow(QDialog):
             self._timer.start()
             self._set_status("Calculating...")
 
+    def hideEvent(self, event):
+        if not event.spontaneous():  # Not when the window is only minimized.
+            self._timer.stop()  # A change that still waits is calculated when the window opens again.
+        super().hideEvent(event)
+
     def update_now(self):
         self._timer.stop()
         if self._job is not None:

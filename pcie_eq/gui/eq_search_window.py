@@ -50,7 +50,7 @@ class EqSearchWindow(QDialog):
         set_tip(self.search_button, "Search again with the present settings.")
         self.search_button.clicked.connect(self.start_search)
         top = QHBoxLayout()
-        top.addWidget(link_label(QLabel("Target error rate:"), self.target_combo))
+        top.addWidget(link_label(QLabel("Target Error Rate"), self.target_combo))
         top.addWidget(self.target_combo)
         top.addStretch()
         top.addWidget(self.search_button)

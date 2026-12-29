@@ -6,7 +6,7 @@
 
 1. The reflections S11 and S22 are read from the file. For a four-port file they are SDD11 and SDD22 of the port pairs in use, for example SDD11 = (S11 - S13 - S31 + S33) / 2 with the inputs 1 and 3.
 2. If the file has no 0 Hz point, the value there is extrapolated from the first points. The real part of a reflection is an even function of frequency, so it is continued as a polynomial of the squared frequency.
-3. The reflections are interpolated onto even frequency steps and multiplied by the spectrum of a Gaussian edge with the chosen rise time.
+3. The reflections are interpolated onto even frequency steps and multiplied by the spectrum of a Gaussian edge with the chosen rise time. A part of a slow edge that would not fit into one period is added after the transformation, with enough room on both sides.
 4. An inverse Fourier transform and a running sum give the reflected voltage of a step, ρ(t).
 5. The impedance is Z = Zref · (1 + ρ) / (1 - ρ). Zref is the resistance in the option line or in `[Reference]`. It is twice that value for a four-port file, because the two lines of a pair are in series.
 6. The edge passes each place on its way there and back, so the position is half of the time. The delay of the whole channel comes from S21. The curve from the output is drawn backwards, so that both curves show the same place at the same position.
