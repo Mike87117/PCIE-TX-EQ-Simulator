@@ -7,11 +7,14 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from pcie_eq.gui.help_language import set_tip, translate
 from pcie_eq.gui.overview_plots import MARKED_COLOR, PlotNames
 from pcie_eq.gui.plot import Plot
+from pcie_eq.gui.tab_layout import CHANNEL_COLOR
 
 __all__ = ["BitPlot"]
 
 _BEFORE, _AFTER, _MOVED, _WRONG = "w", (100, 200, 255), (255, 176, 0), (255, 80, 80)
-_REFERENCE = (165, 172, 182)
+# The signal before the CTLE looks as in the tile of the channel, but stays in the background.
+_WITHOUT_EQ = pg.mkPen((165, 172, 182), width=1, style=Qt.DashLine)
+_BEFORE_CTLE, _BEFORE_CTLE_NAME = pg.mkPen((*CHANNEL_COLOR, 120), width=1), pg.mkPen((*CHANNEL_COLOR, 200), width=2)
 _TARGET_BRUSH, _MARKED_BRUSH = (120, 170, 255, 62), (*MARKED_COLOR, 60)
 _TARGET_NAME = (48, 66, 98)  # As the shaded half looks on the black background.
 _BITS, _FEW_BITS = 16, 9
@@ -58,7 +61,7 @@ class BitPlot(Plot):
             axis.setGrid(False)
             axis.setStyle(tickLength=0)
             axis.setTextPen("w")
-        self.reference = self.plot(pen=pg.mkPen(_REFERENCE, width=1, style=Qt.DashLine))
+        self.reference = self.plot(pen=_WITHOUT_EQ)
         self.curve = self.plot()
         self.marked_curve = self.plot(pen=pg.mkPen(MARKED_COLOR, width=3))
         self.moves = self.plot(pen=pg.mkPen(_MOVED, width=3), connect="pairs")
@@ -70,13 +73,11 @@ class BitPlot(Plot):
         self.addItem(self.separator, ignoreBounds=True)
         # The dots of the plot have a color each, which the name cannot show. Without a point it would not have a color.
         after_look = pg.PlotDataItem([0], [0], pen=None, symbol="o", symbolSize=9, symbolBrush=_AFTER, symbolPen=None)
-        self.names = PlotNames(self, (0, 0), texts.plot_names, (
-            ("target", pg.mkPen(_TARGET_NAME, width=12)),
-            *([("limit", self.limits[0].pen)] if self._has_level_names else []), ("without_eq", self.reference.opts["pen"]),
-            ("before_ctle", self.reference.opts["pen"]), ("old", self.before),
-            ("moved", pg.mkPen(_MOVED, width=3)), ("new", after_look),
-            ("wrong", pg.mkPen(_WRONG, width=8)),
-        ), columns=3)
+        self.names = PlotNames(self, texts.plot_names, (
+            ("old", self.before), ("moved", pg.mkPen(_MOVED, width=3)), ("new", after_look),
+            ("target", pg.mkPen(_TARGET_NAME, width=12)), *([("limit", self.limits[0].pen)] if self._has_level_names else []),
+            ("without_eq", _WITHOUT_EQ), ("before_ctle", _BEFORE_CTLE_NAME), ("wrong", pg.mkPen(_WRONG, width=8)),
+        ))
         set_tip(self, texts.bits_tip)
         self.bits = np.array([], dtype=int)
         self.marked_bit = None
@@ -109,6 +110,7 @@ class BitPlot(Plot):
         bits = self.bits = np.arange(first, min(first + (_FEW_BITS if self.is_narrow else _BITS), count))
         self.curve.setPen(pg.mkPen(color, width=2 if before is None else 1))
         self.curve.setData(*self._part(self._wave, bits[0], bits[-1], 0.5))
+        self.reference.setPen(_BEFORE_CTLE if reference_name == "before_ctle" else _WITHOUT_EQ)
         self.reference.setData(*(([], []) if reference is None else self._part(reference, bits[0], bits[-1], 0.5)))
         positions = bits - first
         for line, threshold in zip(self.limits, thresholds):
@@ -162,11 +164,8 @@ class BitPlot(Plot):
         self.setYRange(-end, end, padding=0)
         has_wrong = is_wrong[bits].any() or (not self.is_narrow and is_wrong[warmup:].any())
         dfe_names = ("old", "moved", "new") if has_before else ()
-        # With the names of the levels at the right edge, a narrow plot has no space for two columns.
-        has_limit = self._has_level_names and not self.is_narrow
-        names = [*dfe_names, "target", "limit" if has_limit else None, reference_name, "wrong" if has_wrong else None]
-        self.names.setColumnCount(3 if not self.is_narrow else 1 if self._has_level_names else 2)
-        self.names.show_names([name for name in names if name])
+        names = [*dfe_names, "target", "limit" if self._has_level_names else None, reference_name, "wrong" if has_wrong else None]
+        self.names.show_names([name for name in names if name], ["wrong"])
         self._worst = int(bits[np.argmin(margins(samples)[bits])])
         self._mark()
 
