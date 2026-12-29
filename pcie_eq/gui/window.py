@@ -175,6 +175,10 @@ class PCIeTxEqSimulator(
     # Whether the window of the sweep begins with the loss of the line, if there is one.
     sweeps_loss_first = False
 
+    def plot_help(self, name, text):
+        """The explanation of a plot, if the one of PLOT_TEXTS does not fit to this window."""
+        return text
+
     def lesson_states(self):
         """The lessons that belong to the settings. This window has none."""
         return ()

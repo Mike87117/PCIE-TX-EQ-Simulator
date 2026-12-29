@@ -29,6 +29,7 @@ from pcie_eq.help_texts import (
     PAM4_STATUS_TIPS, WINDOW_SETUP,
 )
 from pcie_eq.help_zh import CHINESE_TEXTS, to_chinese
+from pcie_eq.overview_texts import OVERVIEW_PLOTS
 from pcie_eq.sweep_view import MISSING
 
 CHINESE_CHARACTER = re.compile("[\u4e00-\u9fff]")
@@ -60,6 +61,14 @@ def _build_dialogs(win):
 
 
 # ---------- Texts ----------
+
+def test_the_feature_guide_describes_the_plots_of_the_usual_window():
+    window = main.OverviewSimulator()
+    plots = dict(next(entries for title, entries in window.help_window.sections if title == "Tabs and Plots"))
+    assert OVERVIEW_PLOTS.keys() <= plots.keys()
+    assert all(plots[name] == text for name, text in OVERVIEW_PLOTS.items())
+    window.close()
+
 
 def test_placeholders_of_the_translations_match():
     for english, chinese in CHINESE_TEXTS.items():

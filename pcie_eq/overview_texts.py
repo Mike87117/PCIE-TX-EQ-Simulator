@@ -89,7 +89,11 @@ TOOLBAR_TIPS = {
         "Begin with a line that shows something typical. Undo brings your settings back.\n"
         "This hides the lesson. The button Lesson starts it again."
     ),
-    "Lesson": "Show or hide the short lesson. It is kept for the next start.",
+    "Lesson": (
+        "Show or hide the short lesson. It is kept for the next start.\n"
+        "Opening a settings file also hides it for now. If you have changed settings without the lesson, it begins again "
+        "with its own settings."
+    ),
     "Analyze": "Windows that examine the link more closely, and other plots.",
 }
 RESET_TIPS = {
@@ -132,10 +136,35 @@ OVERVIEW_DETAILS = {
             "stricter, so the eye gets smaller."
         ),
     },
+    "Parameter Sweep": {
+        0: (
+            "How to use it: choose the Setting. The others stay as in the main window, except for those with a checked "
+            "Auto box. While the CTLE is off, CTLE and Auto CTLE try the same CTLE that Auto on the card CTLE would "
+            "switch on."
+        ),
+    },
     "TX Tap Map": {
         0: "How to use it: it is measured at the end of the link. Click a cell or a preset to use its taps.",
     },
 }
+
+
+# Instead of these entries of PLOT_TEXTS.
+OVERVIEW_PLOTS = {
+    "Eye Diagram": (
+        "Many symbols drawn over each other. The larger the gap in the middle, the easier the levels are told apart.\n"
+        "The small eyes are the signal after each stage. Closed in red means that no gap is left there."
+    ),
+    "DFE View": (
+        "Earlier symbols leave a part of their voltage behind. The DFE knows which symbols these were, and removes it.\n"
+        "Click the plot of the card DFE to see it. White circles are the samples before the DFE, blue dots after it, and an "
+        "orange line shows how far the DFE moves a sample. A red dot is a wrong decision.\n"
+        "At the right edge are all samples, before and after the DFE. Afterwards, the gap between the groups should be "
+        "larger. The DFE removes what earlier symbols left behind, but not the noise.\n"
+        "Move Tap 1 to see how the orange lines change."
+    ),
+}
+_KEEP_LINE = "With Keep Line at another data rate, the card also shows the loss at the present one."
 
 
 @dataclass(frozen=True)
@@ -157,7 +186,7 @@ class ScreenTexts:
 
 NRZ_TEXTS = ScreenTexts(
     SENTENCES,
-    {"tx": STAGE_TIPS["TX EQ"], "channel": STAGE_TIPS["Channel"], "ctle": STAGE_TIPS["CTLE"], "dfe": STAGE_TIPS["Sampling / DFE"]},
+    {"tx": STAGE_TIPS["TX EQ"], "channel": f"{STAGE_TIPS['Channel']}\n{_KEEP_LINE}", "ctle": STAGE_TIPS["CTLE"], "dfe": STAGE_TIPS["Sampling / DFE"]},
     "Bit", BITS_TITLE, BITS_TIP, CAUSE_TITLE, CAUSE_TIP, RESULT_TITLES, NARROW_RESULT_TITLES, PLOT_NAMES, VERDICT_TIP, RESET_TIPS,
 )
 PAM4_TEXTS = ScreenTexts(
@@ -172,7 +201,7 @@ PAM4_TEXTS = ScreenTexts(
             "The transmitter: it sends two bits at once, as one of four levels. Such a step is called a symbol.\n"
             "Here it can prepare the symbols for the channel."
         ),
-        "channel": STAGE_TIPS["Channel"],
+        "channel": f"{STAGE_TIPS['Channel']}\n{_KEEP_LINE}",
         "ctle": STAGE_TIPS["CTLE"],
         "dfe": (
             "The last part of the receiver: it removes what earlier symbols left behind.\n"
