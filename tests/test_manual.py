@@ -15,7 +15,7 @@ from pcie_eq.gui.units import DEFAULT_LIMITS
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs"))
-from build_manual import build_manual  # noqa: E402
+from build_manual import build_documents  # noqa: E402
 
 GITHUB = "https://github.com/Mike87117/PCIE-TX-EQ-Simulator/blob/main/"
 
@@ -123,8 +123,7 @@ def test_the_usual_limits():
 
 
 def test_the_manual_can_be_given_away_as_one_file(tmp_path):
-    path = build_manual(tmp_path)
-    assert [file.name for file in tmp_path.iterdir()] == [path.name]
+    path = build_documents(tmp_path)[0]
     single = _Manual(path.read_text(encoding="utf-8"))
     assert single.text == MANUAL.text and len(single.pictures) == len(MANUAL.pictures) > 0
     for picture, source in zip(single.pictures, MANUAL.pictures):

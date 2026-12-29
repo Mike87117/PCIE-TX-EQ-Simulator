@@ -1,6 +1,9 @@
 """The program still shows what docs/USER_GUIDE_zh-TW.md says."""
 
+import base64
 import re
+import sys
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -10,6 +13,10 @@ import user_guide_walk as walk
 from main import OverviewSimulator
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "docs"))
+import build_manual  # noqa: E402
+from build_manual import GITHUB, build_documents  # noqa: E402
+
 GUIDE = (ROOT / "docs" / "USER_GUIDE_zh-TW.md").read_text(encoding="utf-8")
 # Maps the number of a step to its text.
 SECTIONS = {int(part[0]): part for part in GUIDE.split("\n## ") if part[0].isdigit()}
@@ -84,6 +91,38 @@ def test_names_and_shortcuts_exist(window):
     written = re.findall(r"\*\*([^*]+)\*\* （`(Ctrl\+.)`）", GUIDE)
     assert len(written) == GUIDE.count("Ctrl+")
     assert {name: shortcuts[name] for name, _ in written} == dict(written)
+
+
+def test_the_guide_can_be_given_away_as_one_file(tmp_path):
+    manual, path = build_documents(tmp_path)
+    assert sorted(tmp_path.iterdir()) == sorted((manual, path))
+    page = path.read_text(encoding="utf-8")
+    pictures = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", GUIDE)
+    shown = re.findall(r'src="([^"]+)"', page)
+    assert [base64.b64decode(picture.removeprefix("data:image/png;base64,")) for picture in shown] == [
+        (ROOT / "docs" / picture).read_bytes() for picture in pictures
+    ]
+    # Every word of the guide is there, and no sign of Markdown is left.
+    body = re.sub(r'src="[^"]+"', "", page[page.index("<body>"):page.index("<script>")])
+    text = unescape(re.sub("<[^>]+>", "", re.sub("<nav.*?</nav>", "", body, flags=re.S)))
+    assert not re.search(r"\*\*|\]\(|`|^#|^\|", text, re.M)
+    source = re.sub(r"```\w*|^\|[-|]+\|$|^#+ |^- |^\d+\. (?!.*\n\n)|!?\[([^\]]+)\]\([^)]+\)", lambda found: found[1] or "", GUIDE, flags=re.M)
+    assert _letters(text) == _letters(source)
+    for link in re.findall(r'href="([^"]+)"', body):
+        if link.startswith("#"):
+            assert f'id="{link[1:]}"' in body
+        else:
+            assert link == manual.name or (ROOT / "docs" / link.removeprefix(GITHUB)).is_file(), link
+
+
+@pytest.mark.parametrize("text", ["> A quotation", "#### Too deep", "- first\n  - inside", "| a | b |\n|---|\n| c |", "```\nopen"])
+def test_the_page_refuses_what_it_cannot_show(text):
+    with pytest.raises(ValueError):
+        build_manual._block(text)
+
+
+def _letters(text):
+    return re.sub(r"[\s*`|\d.]", "", text)
 
 
 def test_pictures_and_links_exist():

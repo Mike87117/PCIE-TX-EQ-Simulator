@@ -5,10 +5,12 @@
 
 - 圖片和數字都是程式實際產生的。照著步驟做，你會看到相同的數字。
 - 粗體字是程式畫面上的名稱。
-- 只想查某個功能怎麼用，請用瀏覽器開啟 `docs` 資料夾裡的[使用說明](MANUAL_zh-TW.html)。
+- 只想查某個功能怎麼用，請用瀏覽器開啟[使用說明](MANUAL_zh-TW.html)。
 - 這是教學模型，不是 PCI-SIG 合規測試。數字適合用來比較設定，不能當成真實硬體的設計值。
 
 ## 開始之前
+
+直接執行 `PCIE-TX-EQ-Simulator.exe`，不需要安裝 Python。沒有這個檔案時，也可以從 Python 啟動：
 
 ```powershell
 pip install -r requirements.txt
